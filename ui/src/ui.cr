@@ -6,6 +6,7 @@ require "./burl_ui/nuklear"
 require "./burl_ui/demo_seed"
 require "./burl_ui/fonts"
 require "./burl_ui/clipboard"
+require "./burl_ui/shaders"
 require "./burl_ui/app"
 require "./burl_ui/app_draw"
 require "./burl_ui/app_body"
@@ -161,8 +162,24 @@ end
 # partial-busy pacer (nanosleep ~95% of the wait, spin the last ~5%);
 # measured afterwards at ~2.5-6% of one core, same `ps`/`top` method.
 # VSyncHint stays: still correct to request for tearing, does no harm.
-Raylib.set_config_flags((Raylib::ConfigFlags::WindowResizable | Raylib::ConfigFlags::VSyncHint).value)
-Raylib.init_window(800, 450, "burl")
+#
+# A frame effect (`BURL_UI_SHADER=fire-frame|frost-frame`) adds two more
+# flags and grows the window, and both have to happen *here*: undecorated
+# and transparent are `SetConfigFlags` decisions GLFW acts on while
+# creating the window, and cannot be taken afterwards. The window becomes
+# `content + 2 * INSET` so that the app keeps its usual 800x450 of actual
+# room and the extra pixels are the band the effect burns (or freezes) --
+# see `burl_ui/shaders.cr` for why this is invisible to the rest of the
+# app.
+shader_name = ENV["BURL_UI_SHADER"]?
+window_flags = Raylib::ConfigFlags::WindowResizable | Raylib::ConfigFlags::VSyncHint
+frame_inset = 0
+if Burl::UI::Shaders.frame_shape?(shader_name)
+  window_flags |= Raylib::ConfigFlags::WindowUndecorated | Raylib::ConfigFlags::WindowTransparent
+  frame_inset = Burl::UI::Shaders::INSET
+end
+Raylib.set_config_flags(window_flags.value)
+Raylib.init_window(800 + frame_inset * 2, 450 + frame_inset * 2, "burl")
 
 # GLFW/GLX init failure leaves raylib's window handle unset; every raylib
 # call after that dereferences it and segfaults rather than raising a
@@ -224,6 +241,18 @@ Raylib.set_window_min_size(500, 300)
 # editor correctly closed it back to Tree mode for one frame, then the
 # whole process exited before the next frame ever drew.
 Raylib.set_exit_key(Raylib::KeyboardKey::Null)
+
+# BURL_UI_SHADER -- the opt-in post-process prototype (ticket #5's
+# question: can a theme hand the renderer a fragment shader?). Loaded
+# here because it needs a GL context (it compiles a shader and allocates
+# an offscreen framebuffer), which is the same reason the font above is
+# loaded here and not earlier. Nil unless the variable is set, and the
+# frame loop's default branch is then exactly what it was -- see
+# `burl_ui/shaders.cr` for why that matters to the render harness.
+post = Burl::UI::Shaders.load(shader_name)
+# The band doubles as the title bar an undecorated window no longer has
+# -- see `Shaders::Drag`.
+window_drag = Burl::UI::Shaders.drag_handler
 
 # ---------------------------------------------------------------------
 # THROWAWAY SMOKE TEST -- delete once Nuklear is really integrated.
@@ -296,12 +325,27 @@ end
 # Both ways out land on the same `app.shutdown!` below, so quitting from
 # the menu saves exactly as much as closing the window does.
 until Raylib.close_window? || app.quit_requested?
+  # Before the app sees the frame: a press in the effect band is a
+  # window drag, not application input (frame shapes only; nil
+  # otherwise, and then this is one nil check per frame).
+  window_drag.try &.update
   app.update
 
-  Raylib.begin_drawing
-  Raylib.clear_background(Burl::UI::App::BACKGROUND)
-  app.draw
-  Raylib.end_drawing
+  # The default path is deliberately untouched by the shader prototype:
+  # with no `BURL_UI_SHADER`, `post` is nil and these are the same three
+  # calls in the same order they have always been, drawing straight to
+  # the backbuffer. That is what keeps all 86 committed goldens valid --
+  # a post-process pass touches every pixel of every frame, so it has to
+  # be *absent*, not merely disabled, on the path they were recorded
+  # from. See `burl_ui/shaders.cr`.
+  if post
+    post.frame(app.frame, Burl::UI::App::BACKGROUND) { app.draw }
+  else
+    Raylib.begin_drawing
+    Raylib.clear_background(Burl::UI::App::BACKGROUND)
+    app.draw
+    Raylib.end_drawing
+  end
 
   if screenshot_path && app.frame >= screenshot_frames
     # Basename only, and after end_drawing: see the chdir note above for
@@ -319,6 +363,10 @@ end
 # GL textures are freed while the window they belong to still exists --
 # hence before `close_window`, not after.
 app.shutdown!
+# Freed before the window goes, like Nuklear's textures above: a render
+# texture and a compiled shader are both GL objects owned by this
+# context.
+post.try &.unload
 Raylib.close_window
 
 # Written after the loop, from the records captured on the frame that was

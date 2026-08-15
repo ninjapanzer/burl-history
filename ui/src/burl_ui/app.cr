@@ -9,6 +9,7 @@ require "raylib-widgets/scrollbar"
 require "raylib-widgets/popup_menu"
 require "raylib-widgets/clipboard"
 require "./nuklear"
+require "./shaders"
 require "./edit_controller"
 require "./autosaver"
 require "./settings"
@@ -2216,8 +2217,14 @@ module Burl
       # live mouse: this is the layout that follows from the divider's
       # position, not the input that moves it.
       private def recompute_layout! : Nil
-        @window_w = Raylib.get_screen_width
-        @window_h = Raylib.get_screen_height
+        # Minus the shader prototype's border band, which is zero unless
+        # `BURL_UI_SHADER` asked for a frame effect (`shaders.cr`). The
+        # app is drawn into an offscreen target of exactly this size and
+        # blitted inset, and `Raylib.set_mouse_offset` shifts the pointer
+        # to match -- so these two lines are the *only* place in the
+        # codebase that has to know the window is bigger than the app.
+        @window_w = Raylib.get_screen_width - Shaders.window_inset * 2
+        @window_h = Raylib.get_screen_height - Shaders.window_inset * 2
         @tree_pane_width = @splitter.position
         @panel_w = @tree_pane_width - 8
         # `content_h`, not `@window_h`: the footer owns the bottom

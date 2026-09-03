@@ -1,0 +1,248 @@
+{
+  "window": {
+    "w": 800,
+    "h": 450
+  },
+  "panel": {
+    "x": 4,
+    "y": 8,
+    "w": 372,
+    "h": 418
+  },
+  "colors": {
+    "background": [
+      245,
+      245,
+      245
+    ],
+    "highlight": [
+      102,
+      191,
+      255
+    ]
+  },
+  "regions": [
+    {
+      "name": "tree",
+      "bbox": [
+        0,
+        0,
+        380,
+        430
+      ]
+    },
+    {
+      "name": "divider",
+      "bbox": [
+        379,
+        0,
+        2,
+        430
+      ]
+    },
+    {
+      "name": "footer",
+      "bbox": [
+        0,
+        430,
+        800,
+        20
+      ]
+    },
+    {
+      "name": "body",
+      "bbox": [
+        400,
+        0,
+        210,
+        430
+      ]
+    },
+    {
+      "name": "context",
+      "bbox": [
+        629,
+        0,
+        171,
+        430
+      ]
+    },
+    {
+      "name": "footer.menu",
+      "bbox": [
+        0,
+        431,
+        64,
+        19
+      ]
+    },
+    {
+      "name": "footer.save",
+      "bbox": [
+        653,
+        432,
+        139,
+        16
+      ]
+    },
+    {
+      "name": "footer.chips",
+      "bbox": [
+        587,
+        432,
+        58,
+        16
+      ]
+    },
+    {
+      "name": "footer.file",
+      "bbox": [
+        72,
+        432,
+        108,
+        16
+      ]
+    }
+  ],
+  "mode": "Tree",
+  "shaders": {
+    "count": 0,
+    "trusted": false,
+    "enabled": false,
+    "offer_visible": false,
+    "offer_buttons": []
+  },
+  "overlay": null,
+  "conflicts": {
+    "queued": 0,
+    "index": -1
+  },
+  "footer": {
+    "file": "no file - in-memory",
+    "save": "unsaved -- never written",
+    "chip": "nav"
+  },
+  "backlinks": [],
+  "links_out": [],
+  "attachments": [],
+  "task_counts": "",
+  "completed_tasks": "",
+  "todo_labels": [],
+  "todo_tags": {
+    "project": "",
+    "context": "",
+    "pairs": "",
+    "panel": "",
+    "pairs_panel": ""
+  },
+  "theme": {
+    "id": "burl",
+    "slots": [
+      "#f5f5f5",
+      "#c8c8c8",
+      "#66bfff",
+      "#828282",
+      "#828282",
+      "#505050",
+      "#000000",
+      "#000000",
+      "#0079f1",
+      "#be2137",
+      "#be2137",
+      "#00752c",
+      "#701f7e",
+      "#000000",
+      "#0052ac",
+      "#0052ac",
+      "#0052ac"
+    ],
+    "slot": -1,
+    "hex": ""
+  },
+  "settings": {
+    "font_size": 18,
+    "autosave_interval_seconds": 30,
+    "save_on_close": true,
+    "wrap_at": "window",
+    "attachment_link_threshold_mb": 50,
+    "tab_size": 4,
+    "image_scale_percent": 100,
+    "spellcheck": true
+  },
+  "find": {
+    "query": "",
+    "scope": "all",
+    "results": 0,
+    "error": null
+  },
+  "tasks": {
+    "filter": "all",
+    "count": 0,
+    "tags": []
+  },
+  "dictionary": {
+    "words": [],
+    "armed": ""
+  },
+  "link_picker": {
+    "open": false,
+    "query": "",
+    "selected": 0,
+    "rows": []
+  },
+  "icon_picker": {
+    "open": false,
+    "selected": 0,
+    "note_id": null,
+    "rows": []
+  },
+  "menu": [],
+  "body_links": [],
+  "body_images": [],
+  "body_selection": [],
+  "body_lines": 1,
+  "body_text": "",
+  "body_drawn": "",
+  "format": "markdown",
+  "extension": "",
+  "rich_spans": "[]",
+  "rename_text": "",
+  "rename_select_all": false,
+  "text_field": {
+    "text": "",
+    "caret": -1,
+    "anchor": -1
+  },
+  "selected": 0,
+  "rows": [
+    {
+      "index": 0,
+      "depth": 0,
+      "marker": "",
+      "title": "New note",
+      "text": "  New note",
+      "selected": true,
+      "rendered_as": "text",
+      "text_bbox": [
+        10,
+        10,
+        78,
+        18
+      ],
+      "band_bbox": [
+        4,
+        8,
+        372,
+        22
+      ],
+      "slot_bbox": [
+        27,
+        10,
+        18,
+        18
+      ],
+      "icon": "",
+      "slot_paint": "marker"
+    }
+  ]
+}

@@ -1,0 +1,254 @@
+{
+  "window": {
+    "w": 800,
+    "h": 450
+  },
+  "panel": {
+    "x": 4,
+    "y": 8,
+    "w": 372,
+    "h": 418
+  },
+  "colors": {
+    "background": [
+      245,
+      245,
+      245
+    ],
+    "highlight": [
+      102,
+      191,
+      255
+    ]
+  },
+  "regions": [
+    {
+      "name": "tree",
+      "bbox": [
+        0,
+        0,
+        380,
+        430
+      ]
+    },
+    {
+      "name": "divider",
+      "bbox": [
+        379,
+        0,
+        2,
+        430
+      ]
+    },
+    {
+      "name": "footer",
+      "bbox": [
+        0,
+        430,
+        800,
+        20
+      ]
+    },
+    {
+      "name": "body",
+      "bbox": [
+        400,
+        0,
+        210,
+        430
+      ]
+    },
+    {
+      "name": "context",
+      "bbox": [
+        629,
+        0,
+        171,
+        430
+      ]
+    },
+    {
+      "name": "footer.menu",
+      "bbox": [
+        0,
+        431,
+        64,
+        19
+      ]
+    },
+    {
+      "name": "footer.save",
+      "bbox": [
+        723,
+        432,
+        69,
+        16
+      ]
+    },
+    {
+      "name": "footer.chips",
+      "bbox": [
+        657,
+        432,
+        58,
+        16
+      ]
+    },
+    {
+      "name": "footer.file",
+      "bbox": [
+        72,
+        432,
+        187,
+        16
+      ]
+    }
+  ],
+  "mode": "Find",
+  "shaders": {
+    "count": 0,
+    "trusted": false,
+    "enabled": false,
+    "offer_visible": false,
+    "offer_buttons": []
+  },
+  "overlay": null,
+  "conflicts": {
+    "queued": 0,
+    "index": -1
+  },
+  "footer": {
+    "file": "scenario.burl - 262.1 KB - 6 notes",
+    "save": "saved 14:32",
+    "chip": "find"
+  },
+  "backlinks": [],
+  "links_out": [
+    "-> Getting started"
+  ],
+  "attachments": [],
+  "task_counts": "",
+  "completed_tasks": "",
+  "todo_labels": [],
+  "todo_tags": {
+    "project": "",
+    "context": "",
+    "pairs": "",
+    "panel": "",
+    "pairs_panel": ""
+  },
+  "theme": {
+    "id": "burl",
+    "slots": [
+      "#f5f5f5",
+      "#c8c8c8",
+      "#66bfff",
+      "#828282",
+      "#828282",
+      "#505050",
+      "#000000",
+      "#000000",
+      "#0079f1",
+      "#be2137",
+      "#be2137",
+      "#00752c",
+      "#701f7e",
+      "#000000",
+      "#0052ac",
+      "#0052ac",
+      "#0052ac"
+    ],
+    "slot": -1,
+    "hex": ""
+  },
+  "settings": {
+    "font_size": 18,
+    "autosave_interval_seconds": 30,
+    "save_on_close": true,
+    "wrap_at": "window",
+    "attachment_link_threshold_mb": 50,
+    "tab_size": 4,
+    "image_scale_percent": 100,
+    "spellcheck": true
+  },
+  "find": {
+    "query": "ne.ted",
+    "scope": ".re",
+    "results": 1,
+    "error": null
+  },
+  "tasks": {
+    "filter": "all",
+    "count": 0,
+    "tags": []
+  },
+  "dictionary": {
+    "words": [],
+    "armed": ""
+  },
+  "link_picker": {
+    "open": false,
+    "query": "",
+    "selected": 0,
+    "rows": []
+  },
+  "icon_picker": {
+    "open": false,
+    "selected": 0,
+    "note_id": null,
+    "rows": []
+  },
+  "menu": [],
+  "body_links": [
+    {
+      "target": "Getting started",
+      "bbox": [
+        400,
+        120,
+        130,
+        22
+      ]
+    }
+  ],
+  "body_images": [],
+  "body_selection": [],
+  "body_lines": 14,
+  "body_text": "# A nested note\n\nDepth 2, with a **bold** claim, an *italic* aside, and some `inline` code.\nIt also points at [[Getting started]], which is what gives D7 a link to\ndraw, to list and to follow.\n\n- first item\n- second item\n  - a nested one\n\n```crystal\nputs \"hello\"\n```",
+  "body_drawn": "A nested note\n\nDepth 2, with a bold claim,\nan italic aside, and some\ninline code. It also points at\n[[Getting started]], which is\nwhat gives D7 a link to draw,\nto list and to follow.\n\n- first item\n- second item\n- a nested one\n\nputs \"hello\"",
+  "format": "markdown",
+  "extension": "",
+  "rich_spans": "[]",
+  "rename_text": "",
+  "rename_select_all": false,
+  "text_field": {
+    "text": "ne.ted",
+    "caret": 6,
+    "anchor": 6
+  },
+  "selected": 3,
+  "rows": [
+    {
+      "index": 0,
+      "depth": 0,
+      "marker": "",
+      "title": "A nested note",
+      "text": "A nested note",
+      "selected": true,
+      "rendered_as": "text",
+      "text_bbox": [
+        10,
+        108,
+        100,
+        18
+      ],
+      "band_bbox": [
+        4,
+        106,
+        372,
+        22
+      ],
+      "icon": "",
+      "slot_paint": "none"
+    }
+  ]
+}

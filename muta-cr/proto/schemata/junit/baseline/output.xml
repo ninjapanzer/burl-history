@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<testsuite tests="3" skipped="0" errors="0" failures="0" time="8.1413e-5" timestamp="2026-09-14T14:46:08Z" hostname="nixos">
+  <testcase file="/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/schemata/spec/calc_spec.cr" classname="spec.calc_spec" name="calc combine adds" line="9" time="1.498e-6"/>
+  <testcase file="/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/schemata/spec/calc_spec.cr" classname="spec.calc_spec" name="calc positive? is strict about zero" line="13" time="1.106e-6"/>
+  <testcase file="/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/schemata/spec/calc_spec.cr" classname="spec.calc_spec" name="calc nth reads the element in bounds" line="17" time="9.25e-7"/>
+</testsuite>

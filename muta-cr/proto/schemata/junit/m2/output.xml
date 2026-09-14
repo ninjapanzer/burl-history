@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<testsuite tests="3" skipped="0" errors="0" failures="1" time="0.000129885" timestamp="2026-09-14T14:46:08Z" hostname="nixos">
+  <testcase file="/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/schemata/spec/calc_spec.cr" classname="spec.calc_spec" name="calc combine adds" line="9" time="1.573e-6"/>
+  <testcase file="/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/schemata/spec/calc_spec.cr" classname="spec.calc_spec" name="calc positive? is strict about zero" line="13" time="4.6042e-5">
+    <failure message="Expected: false
+     got: true">/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/methods.cr:82:5 in &#39;fail&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/expectations.cr:470:9 in &#39;should&#39;
+spec/calc_spec.cr:14:5 in &#39;-&gt;&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/example.cr:50:13 in &#39;internal_run&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/example.cr:38:16 in &#39;run&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/context.cr:20:23 in &#39;internal_run&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/context.cr:364:14 in &#39;run&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/context.cr:20:23 in &#39;internal_run&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/context.cr:173:7 in &#39;run&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/dsl.cr:219:7 in &#39;execute_examples&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/spec/dsl.cr:194:13 in &#39;-&gt;&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/crystal/at_exit_handlers.cr:18:17 in &#39;run&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/crystal/main.cr:64:14 in &#39;exit&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/crystal/main.cr:50:5 in &#39;main&#39;
+/nix/store/y8fqdnahxff3w6zycgw1wbxrq4hi69kr-crystal-1.18.2-lib/crystal/crystal/system/unix/main.cr:9:3 in &#39;main&#39;
+/nix/store/qqiqd3ah10x8hzsif4j1y4xc1miw23nx-glibc-2.42-67/lib/libc.so.6 in &#39;??&#39;
+/nix/store/qqiqd3ah10x8hzsif4j1y4xc1miw23nx-glibc-2.42-67/lib/libc.so.6 in &#39;__libc_start_main&#39;
+./calc_spec_bin in &#39;_start&#39;
+???</failure>
+  </testcase>
+  <testcase file="/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/schemata/spec/calc_spec.cr" classname="spec.calc_spec" name="calc nth reads the element in bounds" line="17" time="1.196e-6"/>
+</testsuite>

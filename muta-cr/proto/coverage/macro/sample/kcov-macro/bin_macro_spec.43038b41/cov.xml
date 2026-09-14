@@ -1,0 +1,18 @@
+<?xml version="1.0" ?>
+<!DOCTYPE coverage SYSTEM 'http://cobertura.sourceforge.net/xml/coverage-04.dtd'>
+<coverage line-rate="1.000" lines-covered="1" lines-valid="1" branch-rate="1.0" branches-covered="1.0" branches-rate="1.0" complexity="1.0" version="1.9" timestamp="1789397986">
+	<sources>
+		<source>/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/coverage/macro/sample/src/macro_sample.cr/</source>
+	</sources>
+	<packages>
+		<package name="bin_macro_spec" line-rate="1.000" lines-covered="1" lines-valid="1" branch-rate="1.0" complexity="1.0">
+			<classes>
+				<class name="macro_sample_cr__0" filename="/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/coverage/macro/sample/src/macro_sample.cr" branch-rate="1.0" complexity="1.0" line-rate="1.000">
+					<lines>
+						<line number="10" hits="2"/>
+					</lines>
+				</class>
+			</classes>
+		</package>
+	</packages>
+</coverage>

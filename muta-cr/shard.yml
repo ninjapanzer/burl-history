@@ -1,0 +1,10 @@
+name: muta-cr
+version: 0.1.0
+crystal: ">= 1.19.0"
+license: MIT
+
+# Reverse-coverage / mutation tooling for Crystal, built inside burl as
+# its FIRST USER and meant to be extracted. HARD RULE: this shard must
+# never require or import `Burl::` anything. It treats a target as "a
+# Crystal project with a spec suite" and takes paths/config only. See
+# burl.burl note 142.

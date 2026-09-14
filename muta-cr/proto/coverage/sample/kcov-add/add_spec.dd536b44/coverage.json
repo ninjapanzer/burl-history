@@ -1,0 +1,12 @@
+{
+  "files": [
+    {"file": "/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/coverage/sample/src/calc.cr", "percent_covered": "100.00", "covered_lines": "2", "total_lines": "2"}
+  ],
+  "percent_covered": "100.00",
+  "covered_lines": 2,
+  "total_lines": 2,
+  "percent_low": 25,
+  "percent_high": 75,
+  "command": "add_spec",
+  "date": "2026-09-14 10:18:32"
+}

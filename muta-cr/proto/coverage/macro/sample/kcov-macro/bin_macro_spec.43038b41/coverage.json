@@ -1,0 +1,12 @@
+{
+  "files": [
+    {"file": "/home/paulscoder/repos/burl-muta-proto/muta-cr/proto/coverage/macro/sample/src/macro_sample.cr", "percent_covered": "100.00", "covered_lines": "1", "total_lines": "1"}
+  ],
+  "percent_covered": "100.00",
+  "covered_lines": 1,
+  "total_lines": 1,
+  "percent_low": 25,
+  "percent_high": 75,
+  "command": "bin_macro_spec",
+  "date": "2026-09-14 10:59:46"
+}

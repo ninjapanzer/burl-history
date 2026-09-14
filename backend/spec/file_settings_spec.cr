@@ -245,9 +245,13 @@ describe Burl::FileSettings do
         Burl::Merkle.accepted_tags("root").should eq(["burl-tree-v2", "burl-tree-v1"])
         # Current first, then every superseded tag a reader still
         # accepts -- v4 (#60) added itself to the front and pushed v3
-        # into the list rather than replacing v2.
+        # into the list rather than replacing v2, and v5 (#525's POC)
+        # did the same to v4. **v4 is the one that matters here**: it is
+        # the tag every `.burl` in the world is written in today, so its
+        # absence would report the whole existing corpus as unreadable
+        # rather than stale.
         Burl::Merkle.accepted_tags("note")
-          .should eq(["burl-note-v4", "burl-note-v3", "burl-note-v2"])
+          .should eq(["burl-note-v5", "burl-note-v4", "burl-note-v3", "burl-note-v2"])
         Burl::Merkle.accepted_tags("nonsense").should be_empty
       end
     end

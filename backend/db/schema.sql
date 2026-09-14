@@ -844,7 +844,14 @@ CREATE TABLE objects (
     -- and the reason it is one object rather than a field per key is
     -- the same reason a note's blocks are: the root hashes one child
     -- hash, and the diff descends into it only when that hash differs.
-    kind TEXT NOT NULL CHECK (kind IN ('note', 'root', 'block', 'settings')),
+    --
+    -- `'guidance'` joined with `burl-note-v5` (#525's POC, MUST NOT
+    -- MERGE): a note's guidance as one object, named by that *note* in
+    -- a field of its own rather than among its blocks or children --
+    -- `'settings'`' trick above, one level down. Its members are
+    -- ordinary `'block'` objects, which is what buys it the three-way
+    -- line merge a scalar field could not have.
+    kind TEXT NOT NULL CHECK (kind IN ('note', 'root', 'block', 'settings', 'guidance')),
     -- The **byte** length of `body`, stored: the same denormalisation
     -- `files.size_raw` above already makes, for a sharper reason.
     --
@@ -1266,6 +1273,43 @@ CREATE TABLE file_settings (
     device     TEXT NOT NULL
 ) STRICT;
 
+-- ------------------------------------------------------------ guidance
+--
+-- #525's POC, and the branch carrying it MUST NOT MERGE.
+--
+-- A note's guidance for a model: the cascading `CLAUDE.md` idea, stored
+-- as an object of its own kind hung off the note by a named field
+-- (`burl-note-v5`'s `guidance`), never as a child note.
+--
+-- **Not a note, and that is a security decision rather than a tidiness
+-- one.** A guidance note would be a tree node with the full MCP write
+-- surface on it -- rename, move, icon, format, children -- so an agent
+-- working from the tool schemas alone could reshape the thing holding
+-- the instructions it is about to follow, without doing anything the
+-- schemas call wrong. Paul ruled on exactly that, 2026-09-12.
+--
+-- **Deliberately `blocks`' shape to the column, `rich_spans` included.**
+-- Nothing writes guidance spans today and the UI is outside the POC. The
+-- column is here because the POC's question is *can a second
+-- block-structured thing merge*, and `Import`'s block merge has four
+-- text tiers and a rich-spans carve-out above them. A row that could not
+-- carry a span would route around that carve-out and answer a narrower
+-- question while looking like it had answered this one.
+--
+-- `stable_id` is UNIQUE across the file for `blocks.stable_id`'s reason,
+-- and `Checkout` restores these in the same two-phase delete-then-insert
+-- it already uses there, for the same reason: a line that moved between
+-- two rewritten notes would collide with its old row.
+CREATE TABLE guidance_blocks (
+    id         INTEGER PRIMARY KEY,
+    note_id    INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    ordinal    TEXT NOT NULL,
+    text       TEXT NOT NULL DEFAULT '',
+    rich_spans TEXT,
+    stable_id  TEXT NOT NULL UNIQUE,
+    UNIQUE (note_id, ordinal)
+) STRICT;
+
 -- ------------------------------------------------------------- version
 --
 -- The schema version this file *is*, stamped into the database header so
@@ -1383,4 +1427,4 @@ CREATE TABLE file_settings (
 -- file grows and its ZIP end-of-central-directory stops being where the
 -- tail says. Eight examples failed that way here, in five different
 -- spec files, and only three of them were about a version number.
-PRAGMA user_version = 20;
+PRAGMA user_version = 21;

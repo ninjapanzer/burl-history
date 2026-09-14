@@ -186,11 +186,41 @@ module Burl
     # root's, so the bump fires nothing on its own. `Migrate.to_v18`
     # drops the live root (ADR-0025, rule 4), which is what makes the
     # rehash happen; see `Migrate.live_root_tag_current?`.
-    NOTE_TAG     = "burl-note-v4"
+    # ## The third child kind, one level down (#525's POC -- MUST NOT MERGE)
+    #
+    # `file_settings` above is the trick applied at the *root*: an
+    # object of its own kind, named by a field in front of the
+    # children rather than among them, so every walker over notes
+    # keeps walking notes with no edit. `burl-note-v5` applies the
+    # same trick one level down -- a note names its **guidance**
+    # object in an `opt` field, and the guidance object is a counted
+    # list of `BLOCK_TAG` hashes.
+    #
+    # **Reusing `BLOCK_TAG` rather than inventing a guidance-line tag
+    # is the whole reason this shape was chosen over a scalar field**
+    # (#525 option D over option B). A block is what `Import`'s
+    # three-way merge is written over, so guidance that is made of
+    # blocks can merge line by line; a scalar could only take
+    # last-writer-wins, which on prose discards one side silently.
+    #
+    # Its hash goes **first** in the note's `object_edges`, matching
+    # `#root_edges`' settings-first ordering for the same reason: the
+    # partition a reader needs is in the *body*, and the edge list is
+    # flat, ordered and kind-blind.
+    NOTE_TAG     = "burl-note-v5"
     ROOT_TAG     = "burl-tree-v2"
     ROOT_TAG_V1  = "burl-tree-v1"
     BLOCK_TAG    = "burl-block-v1"
     SETTINGS_TAG = "burl-settings-v1"
+    GUIDANCE_TAG = "burl-guidance-v1"
+
+    # The note serialisation immediately before #525's POC, and the one
+    # every `.burl` in the world is written in today. Read for
+    # `NOTE_TAG_V2`'s reason and parsed positionally off the tag: a v4
+    # body has no guidance field, and probing for one would take
+    # `files`' count for the guidance marker and shift every remaining
+    # field.
+    NOTE_TAG_V4 = "burl-note-v4"
 
     # The one superseded note serialisation `.parse_note` still reads
     # (#387), and the reason it reads it rather than refusing it.
@@ -370,7 +400,13 @@ module Burl
       # default: those bytes did not cover attachments, so there is no
       # v3 note whose attachments were anything else *as far as its
       # hash was concerned*. See `NOTE_TAG_V3`.
-      attached : Attached = Attached.none
+      attached : Attached = Attached.none,
+      # #525's POC. The note's guidance object's hash, or nil for a note
+      # carrying none -- which is also what a v2, v3 or v4 object reads
+      # back as, and for `attached`'s reason rather than as a default:
+      # those bytes did not cover guidance, so there is no v4 note whose
+      # guidance was anything else *as far as its hash was concerned*.
+      guidance : String? = nil
 
     # A parsed block object.
     record BlockObject,
@@ -393,6 +429,17 @@ module Burl
     record RootObject,
       settings : String?,
       children : Array(String)
+
+    # A parsed guidance object (#525's POC): the block hashes of the
+    # guidance attached to one note, in `ordinal` order.
+    #
+    # It is deliberately the *same* list shape a note's blocks take, and
+    # its members are ordinary `BLOCK_TAG` objects, so
+    # `Merkle#block_object` reads them and `Import`'s three-way block
+    # merge is the same code rather than a second copy of it.
+    record GuidanceObject,
+      hash : String,
+      blocks : Array(String)
 
     # An object ready to be written: hash, kind, the bytes, its children.
     record Blob,
@@ -468,7 +515,8 @@ module Burl
     # nothing at all, which is the whole failure this excludes.
     def self.serialize_note(row : Row, parent_stable_id : String?,
                             blocks : Array(String), children : Array(String),
-                            attached : Attached = Attached.none) : String
+                            attached : Attached = Attached.none,
+                            guidance : String? = nil) : String
       String.build do |io|
         net(io, NOTE_TAG)
         net(io, row.stable_id)
@@ -484,6 +532,17 @@ module Burl
         opt(io, row.extension)
         opt(io, row.icon)
         opt(io, row.rich_spans)
+        # Since `burl-note-v5` (#525's POC). The guidance object's hash,
+        # or `-` for a note carrying none.
+        #
+        # Here rather than at the end for the reason `extension` is
+        # where it is: this is the note's own content, and the
+        # attachment lists, the blocks and the children below it are
+        # its structure. It is also what makes the edge list readable
+        # -- `#recompute_now!` writes this hash **first**, matching
+        # `#root_edges`, so "the first edge, when the marker is `+`"
+        # is the whole partition rule.
+        opt(io, guidance)
         # Since `burl-note-v4` (#60, ADR-0042). Three lists rather than
         # one because the three kinds carry different identities:
         # tier 1 is named by a filename the schema keeps unique per
@@ -557,6 +616,29 @@ module Burl
         opt(io, settings)
         net(io, children.size.to_s)
         children.each { |child| net(io, child) }
+      end
+    end
+
+    # The bytes a note's guidance hashes to (#525's POC): a counted list
+    # of `BLOCK_TAG` hashes in `ordinal` order, and nothing else.
+    #
+    # **No note id and no stable id of its own**, deliberately. A
+    # guidance object is named by exactly one note's `guidance` field,
+    # so its identity is already carried by the thing that points at
+    # it; putting the note's id inside would mean two notes with
+    # identical guidance hash differently, which costs deduplication
+    # and buys nothing a reader can use. This is the same reasoning
+    # `serialize_settings` applies to a file's pins one level up.
+    #
+    # The consequence to know rather than discover: **two notes whose
+    # guidance reads the same share one object.** That is correct for a
+    # content-addressed store and it means a guidance object's hash
+    # cannot be used to work out which note it belongs to.
+    def self.serialize_guidance(blocks : Array(String)) : String
+      String.build do |io|
+        net(io, GUIDANCE_TAG)
+        net(io, blocks.size.to_s)
+        blocks.each { |block| net(io, block) }
       end
     end
 
@@ -636,7 +718,7 @@ module Burl
       # `NOTE_TAG_V2` carries the whole argument for why a second tag is
       # accepted here and why that is not a weaker backstop. Anything
       # that is neither raises exactly as it always did.
-      unless tag == NOTE_TAG || tag == NOTE_TAG_V3 || tag == NOTE_TAG_V2
+      unless tag == NOTE_TAG || tag == NOTE_TAG_V4 || tag == NOTE_TAG_V3 || tag == NOTE_TAG_V2
         raise Error.new("#{hash} is not a #{NOTE_TAG} object (tag #{tag.inspect})")
       end
       stable_id = reader.net
@@ -654,8 +736,20 @@ module Burl
       extension = tag == NOTE_TAG_V2 ? nil : reader.opt
       icon = reader.opt
       rich_spans = reader.opt
+      # Since `burl-note-v5` (#525's POC), and positional off the tag
+      # for the reason directly above: a v4 body's next field is the
+      # *files count*, a `net`, and reading it as this `opt` would take
+      # the count's first digit for a `+`/`-` marker.
+      guidance = tag == NOTE_TAG ? reader.opt : nil
+      # **`NOTE_TAG_V4` belongs in this condition and its absence would
+      # be silent.** The gate used to read `tag == NOTE_TAG` when
+      # `NOTE_TAG` *was* v4; with v5 above it, a v4 object would take
+      # the `else` branch and read back as having no attachments at
+      # all -- which is wrong about the bytes (v4 covered them), parses
+      # cleanly, and would only surface as a note that lost its files
+      # on a rehash.
       attached =
-        if tag == NOTE_TAG
+        if tag == NOTE_TAG || tag == NOTE_TAG_V4
           files = Array(FileEntry).new
           reader.net.to_i.times do
             files << FileEntry.new(reader.net, reader.opt, reader.net)
@@ -677,7 +771,22 @@ module Burl
       children = read_children(reader)
       reader.done!
       NoteObject.new(hash, stable_id, parent_stable_id, sort_key, title,
-        format, extension, icon, rich_spans, blocks, children, attached)
+        format, extension, icon, rich_spans, blocks, children, attached, guidance)
+    end
+
+    # #525's POC. Strict for `.parse_note`'s reason: a guidance object
+    # that does not open with its own tag is not a guidance object, and
+    # saying so here beats returning an empty list that reads as "this
+    # note has no guidance".
+    def self.parse_guidance(hash : String, text : String) : GuidanceObject
+      reader = Reader.new(text)
+      tag = reader.net
+      unless tag == GUIDANCE_TAG
+        raise Error.new("#{hash} is not a #{GUIDANCE_TAG} object (tag #{tag.inspect})")
+      end
+      blocks = read_children(reader)
+      reader.done!
+      GuidanceObject.new(hash, blocks)
     end
 
     def self.parse_block(hash : String, text : String) : BlockObject
@@ -796,6 +905,7 @@ module Burl
       when "root"     then ROOT_TAG
       when "block"    then BLOCK_TAG
       when "settings" then SETTINGS_TAG
+      when "guidance" then GUIDANCE_TAG
       end
     end
 
@@ -823,7 +933,11 @@ module Burl
     def self.accepted_tags(kind : String) : Array(String)
       case kind
       when "root" then [ROOT_TAG, ROOT_TAG_V1]
-      when "note" then [NOTE_TAG, NOTE_TAG_V3, NOTE_TAG_V2]
+        # `NOTE_TAG_V4` joins for #525's POC, and it is the tag every
+        # `.burl` in the world is written in right now -- so it is the
+        # one whose absence here would report the entire existing corpus
+        # as unreadable rather than stale.
+      when "note" then [NOTE_TAG, NOTE_TAG_V4, NOTE_TAG_V3, NOTE_TAG_V2]
       else
         expected_tag(kind).try { |tag| [tag] } || [] of String
       end
@@ -971,7 +1085,21 @@ module Burl
       # means; the query does not know about `.accepted_tags` on purpose,
       # so that the count of what is written stays one scan and one
       # answer whatever the reader learns to accept later.
-      @db.query(<<-SQL, NOTE_TAG, ROOT_TAG, BLOCK_TAG, SETTINGS_TAG) do |rs|
+      # **The `CASE` has no `ELSE`, and that is a hole rather than a
+      # style (found adding `'guidance'`, #525's POC).** A kind this
+      # arm list does not name yields NULL, `x <> NULL` is NULL, NULL is
+      # not true -- so an object of that kind can never be reported as
+      # mismatched **however it is written**. The detector goes quiet
+      # for exactly the kind nobody remembered, which is the kind most
+      # likely to be wrong.
+      #
+      # Left as arms rather than given an `ELSE` that reports everything
+      # unknown, because `objects.kind` has a CHECK: the admitted set is
+      # closed, and a new member has to pass through `widen_object_kinds`
+      # anyway. So the real guard is that those two lists agree, and
+      # `merkle_spec` holds them together the way it already holds
+      # `.accepted_tags` to its parsers.
+      @db.query(<<-SQL, NOTE_TAG, ROOT_TAG, BLOCK_TAG, SETTINGS_TAG, GUIDANCE_TAG) do |rs|
         SELECT hash, kind, substr(body, 1, instr(body, ',')) AS head
         FROM objects
         WHERE substr(body, 1, instr(body, ',') - 1) <> (
@@ -980,6 +1108,7 @@ module Burl
             WHEN 'root'     THEN length(:root)     || ':' || :root
             WHEN 'block'    THEN length(:block)    || ':' || :block
             WHEN 'settings' THEN length(:settings) || ':' || :settings
+            WHEN 'guidance' THEN length(:guidance) || ':' || :guidance
           END)
           OR instr(body, ',') = 0
         SQL
@@ -1201,6 +1330,18 @@ module Burl
       Merkle.parse_settings(hash, text)
     end
 
+    # #525's POC: the guidance object a note names, or nil for a note
+    # carrying none. `#root_settings`' shape one level down.
+    def note_guidance(hash : String) : GuidanceObject?
+      guidance_hash = note_object(hash).guidance || return nil
+      guidance_object(guidance_hash)
+    end
+
+    def guidance_object(hash : String) : GuidanceObject
+      text = object(hash) || raise Error.new("no object #{hash}")
+      Merkle.parse_guidance(hash, text)
+    end
+
     # The hash the tree at `hash` takes when **restated in the
     # serialisation this build writes** -- the same tree, the same words,
     # the same order, spelled with today's tags (ticket #479).
@@ -1280,7 +1421,15 @@ module Burl
         Merkle.digest(Merkle.serialize_note(row, note.parent_stable_id,
           note.blocks.map { |block| restated(block) },
           note.children.map { |child| restated(child) },
-          note.attached))
+          note.attached,
+          # #525's POC. Restated rather than passed through for the
+          # settings field's reason one level up: a stale guidance
+          # object under a stale note would otherwise make the note
+          # restate to bytes naming an object nobody would rebuild.
+          note.guidance.try { |guidance| restated(guidance) }))
+      when "guidance"
+        Merkle.digest(Merkle.serialize_guidance(
+          guidance_object(hash).blocks.map { |block| restated(block) }))
       when "block"
         block = block_object(hash)
         Merkle.digest(Merkle.serialize_block(block.stable_id, block.text, block.rich_spans))
@@ -1484,13 +1633,30 @@ module Burl
       # child-before-parent discipline `#compute` builds its `blobs` array
       # in, for the same reason.
       store_leaves(block_blobs)
+      # #525's POC. Its own leaves first, then the object naming them,
+      # then the note naming that -- the same child-before-parent
+      # discipline one level deeper.
+      guidance = guidance_blob(note_id)
+      if guidance
+        store_leaves(guidance[1])
+        store(guidance[0])
+      end
+      guidance_hash = guidance.try(&.[0].hash)
       text = Merkle.serialize_note(row, parent_stable_id_of(row.parent_id), block_hashes, children,
-        attached_of(note_id))
-      # `object_edges` gets one flat ordered list: blocks, then child
-      # notes. GC only asks what is reachable, and a block object that no
-      # edge named would be collected out from under the note that hashes
-      # it.
-      hash = store(Blob.new(Merkle.digest(text), "note", text, block_hashes + children))
+        attached_of(note_id), guidance_hash)
+      # `object_edges` gets one flat ordered list: the guidance object if
+      # there is one, then blocks, then child notes. GC only asks what is
+      # reachable, and a block object that no edge named would be
+      # collected out from under the note that hashes it.
+      #
+      # **Guidance first, matching `#root_edges`.** The list is flat and
+      # carries no kind of its own, so the partition a reader needs is
+      # the body's -- a `+` guidance marker means edge 0 is the guidance
+      # object, and the counted block and child lists say where the rest
+      # divide. That is the rule `.parse_root_object` has followed since
+      # ADR-0040, one level up.
+      edges = guidance_hash ? [guidance_hash] + block_hashes + children : block_hashes + children
+      hash = store(Blob.new(Merkle.digest(text), "note", text, edges))
       @db.exec(<<-SQL, note_id, hash)
         INSERT INTO note_hashes (note_id, hash) VALUES (:note_id, :hash)
         ON CONFLICT(note_id) DO UPDATE SET hash = excluded.hash
@@ -2168,6 +2334,45 @@ module Burl
       blocks
     end
 
+    # #525's POC: a note's guidance lines, in `ordinal` order.
+    #
+    # `Blocks::Block` unchanged, because the rows are the same shape --
+    # which is the point rather than a convenience. Every block these
+    # become is an ordinary `BLOCK_TAG` object, so `Import`'s three-way
+    # merge is the same code and not a second copy of it.
+    private def guidance_blocks_of(note_id : Int64) : Array(Blocks::Block)
+      blocks = [] of Blocks::Block
+      @db.query(<<-SQL, note_id) do |rs|
+        SELECT id, note_id, ordinal, text, rich_spans, stable_id
+        FROM guidance_blocks WHERE note_id = :note_id ORDER BY ordinal
+        SQL
+        rs.each { blocks << read_block(rs) }
+      end
+      blocks
+    end
+
+    # The guidance blob for a note, or nil for a note carrying none
+    # (#525's POC).
+    #
+    # **Nil rather than an empty-list object, and the two are different
+    # hashes.** A note with no guidance must serialise the way a v4
+    # note did -- a `-` marker and no edge -- or every existing note
+    # would acquire a guidance object on rehash and the store would
+    # grow by one object per note for a feature nobody used.
+    #
+    # Returns the leaf blobs beside it because the caller has to store
+    # them *before* the object that names them, the same
+    # child-before-parent discipline `#recompute_now!` already applies
+    # to a note's own blocks.
+    private def guidance_blob(note_id : Int64) : {Blob, Array(Blob)}?
+      rows = guidance_blocks_of(note_id)
+      return nil if rows.empty?
+      leaves = rows.map { |block| Merkle.block_blob(block) }
+      hashes = leaves.map(&.hash)
+      text = Merkle.serialize_guidance(hashes)
+      {Blob.new(Merkle.digest(text), "guidance", text, hashes), leaves}
+    end
+
     private def read_block(rs : DB::ResultSet) : Blocks::Block
       Blocks::Block.new(
         id: rs.read(Int64),
@@ -2221,10 +2426,13 @@ module Burl
       # `merkle_spec` assertion, so a query per note would make proving the
       # invariant cost more than maintaining it.
       blocks = all_blocks
+      # #525's POC, and one query for the reason directly above.
+      guidance = all_guidance_blocks
 
       hashes = {} of Int64 => String
       blobs = [] of Blob
-      children = hash_children(nil, by_parent, blocks, stable_ids, hashes, blobs, attached_by_note)
+      children = hash_children(nil, by_parent, blocks, stable_ids, hashes, blobs, attached_by_note,
+        guidance)
       settings = settings_blob
       blobs << settings if settings
       root_text = Merkle.serialize_root(children, settings.try(&.hash))
@@ -2265,18 +2473,39 @@ module Burl
                               stable_ids : Hash(Int64, String),
                               hashes : Hash(Int64, String),
                               blobs : Array(Blob),
-                              attached : Hash(Int64, Attached) = Hash(Int64, Attached).new) : Array(String)
+                              attached : Hash(Int64, Attached) = Hash(Int64, Attached).new,
+                              guidance : Hash(Int64, Array(Blocks::Block)) = Hash(Int64, Array(Blocks::Block)).new) : Array(String)
       (by_parent[parent_id]? || [] of Row).map do |row|
-        kids = hash_children(row.id, by_parent, blocks, stable_ids, hashes, blobs, attached)
+        kids = hash_children(row.id, by_parent, blocks, stable_ids, hashes, blobs, attached, guidance)
         block_hashes = (blocks[row.id]? || [] of Blocks::Block).map do |block|
           blob = Merkle.block_blob(block)
           blobs << blob
           blob.hash
         end
+        # #525's POC. Built here rather than through `#guidance_blob`
+        # because this path is the *independent* answer `#consistent?`
+        # compares against, and it is given its rows rather than
+        # querying for them -- the same reason `blocks` arrives as an
+        # argument. The two must spell the same bytes, which is exactly
+        # what `#consistent?` asserts.
+        guidance_rows = guidance[row.id]? || [] of Blocks::Block
+        guidance_hash =
+          unless guidance_rows.empty?
+            hashes_of = guidance_rows.map do |block|
+              blob = Merkle.block_blob(block)
+              blobs << blob
+              blob.hash
+            end
+            text = Merkle.serialize_guidance(hashes_of)
+            blob = Blob.new(Merkle.digest(text), "guidance", text, hashes_of)
+            blobs << blob
+            blob.hash
+          end
         parent_stable_id = row.parent_id.try { |pid| stable_ids[pid]? }
         text = Merkle.serialize_note(row, parent_stable_id, block_hashes, kids,
-          attached[row.id]? || Attached.none)
-        blob = Blob.new(Merkle.digest(text), "note", text, block_hashes + kids)
+          attached[row.id]? || Attached.none, guidance_hash)
+        edges = guidance_hash ? [guidance_hash] + block_hashes + kids : block_hashes + kids
+        blob = Blob.new(Merkle.digest(text), "note", text, edges)
         blobs << blob
         hashes[row.id] = blob.hash
         blob.hash
@@ -2372,6 +2601,19 @@ module Burl
       @db.query(<<-SQL) do |rs|
         SELECT id, note_id, ordinal, text, rich_spans, stable_id
         FROM blocks ORDER BY note_id, ordinal
+        SQL
+        rs.each { block = read_block(rs); grouped[block.note_id] << block }
+      end
+      grouped
+    end
+
+    # `#all_blocks` for guidance (#525's POC), and one query for the
+    # same reason: `#compute` is asked on every `merkle_spec` assertion.
+    private def all_guidance_blocks : Hash(Int64, Array(Blocks::Block))
+      grouped = Hash(Int64, Array(Blocks::Block)).new { |h, k| h[k] = [] of Blocks::Block }
+      @db.query(<<-SQL) do |rs|
+        SELECT id, note_id, ordinal, text, rich_spans, stable_id
+        FROM guidance_blocks ORDER BY note_id, ordinal
         SQL
         rs.each { block = read_block(rs); grouped[block.note_id] << block }
       end

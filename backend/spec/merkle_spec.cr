@@ -140,7 +140,7 @@ describe Burl::Merkle do
       note = Burl::Merkle.serialize_note(sample_row, nil, [] of String, [] of String)
       root = Burl::Merkle.serialize_root([] of String)
       note.should_not eq(root)
-      note.should start_with("12:burl-note-v4,")
+      note.should start_with("12:burl-note-v5,")
       root.should start_with("12:burl-tree-v2,")
     end
 
@@ -213,22 +213,32 @@ describe Burl::Merkle do
       # The fixture is only a fixture if it really is v2, so both halves
       # are asserted rather than trusted: the tag, and *exactly the
       # bytes the newer serialisations added* -- the single `-` marker
-      # standing for the `extension` v3 has, plus v4's three empty
-      # attachment lists at `1:0,` each. A fixture that had quietly
-      # become current would make every claim below pass for the wrong
-      # reason, which is the shape of failure this ticket is about in
-      # the first place.
+      # standing for the `extension` v3 has, v4's three empty attachment
+      # lists at `1:0,` each, and v5's single `-` for a note with no
+      # guidance. A fixture that had quietly become current would make
+      # every claim below pass for the wrong reason, which is the shape
+      # of failure this ticket is about in the first place.
       #
       # Spelled as the arithmetic rather than as a number, so the next
       # tag bump has to state what it added instead of editing a
       # constant until the example goes green.
+      #
+      # **That worked, and #525's POC is the bump it worked on.** The
+      # `start_with` above went red on the tag and was the loud half;
+      # this sum went red on *one byte* afterwards and is the half that
+      # made the bump say what it cost. `guidance_marker` is that byte.
+      # The variable is `current` rather than `v4` for the same reason:
+      # it was named for the tag it happened to be built in, and outlived
+      # it by exactly one bump.
       v2.should start_with("12:burl-note-v2,")
-      v4 = Burl::Merkle.serialize_note(
+      current = Burl::Merkle.serialize_note(
         sample_row(title: "START HERE", icon: "✓"), nil, blocks, [] of String)
-      v4.should start_with("12:burl-note-v4,")
+      current.should start_with("12:burl-note-v5,")
       extension_marker = 1
       empty_attachment_lists = 3 * "1:0,".bytesize
-      v2.bytesize.should eq(v4.bytesize - extension_marker - empty_attachment_lists)
+      guidance_marker = 1
+      v2.bytesize.should eq(
+        current.bytesize - extension_marker - empty_attachment_lists - guidance_marker)
 
       parsed = Burl::Merkle.parse_note(Burl::Merkle.digest(v2), v2)
       parsed.stable_id.should eq("a" * 32)
@@ -252,9 +262,17 @@ describe Burl::Merkle do
     # the half of the exact-tag check that was ever a backstop -- bytes
     # this build cannot interpret -- and it is untouched.
     it "still refuses a note tag it does not know" do
-      %w(burl-note-v1 burl-note-v5 burl-note-v30).each do |tag|
+      # **`burl-note-v5` was in this list and had to come out**, because
+      # #525's POC made it the *current* tag -- so an example asserting
+      # it is refused would now assert the opposite of the truth. It
+      # went red only because the error message names the current tag
+      # as well; had the message been fixed text, this would have gone
+      # on passing while testing nothing, and the next bump would have
+      # inherited it. A list of not-yet-real identifiers dates from the
+      # day it is written, `burl-note-v6` included.
+      %w(burl-note-v1 burl-note-v6 burl-note-v30).each do |tag|
         text = v2_note_body.sub("12:burl-note-v2,", "#{tag.bytesize}:#{tag},")
-        expect_raises(Burl::Merkle::Error, /is not a burl-note-v4 object/) do
+        expect_raises(Burl::Merkle::Error, /is not a burl-note-v5 object/) do
           Burl::Merkle.parse_note("x", text)
         end
       end
@@ -281,7 +299,7 @@ describe Burl::Merkle do
           rich_spans: parsed.rich_spans),
         parsed.parent_stable_id, parsed.blocks, parsed.children)
 
-      reserialised.should start_with("12:burl-note-v4,")
+      reserialised.should start_with("12:burl-note-v5,")
       Burl::Merkle.digest(reserialised).should_not eq(parsed.hash)
     end
   end
@@ -1417,9 +1435,53 @@ describe Burl::Merkle do
       matches.map { |m| m[1] }.select(&.includes?("'note'")).size.should eq(1)
       clause = matches.map { |m| m[1] }.find(&.includes?("'note'"))
       kinds = clause.not_nil!.scan(/'([a-z]+)'/).map(&.[1])
-      kinds.sort.should eq(%w[block note root settings])
+      kinds.sort.should eq(%w[block guidance note root settings])
       kinds.each { |kind| Burl::Merkle.expected_tag(kind).should_not be_nil }
       Burl::Merkle.expected_tag("dictionary").should be_nil
+    end
+
+    # **There is a THIRD list, and this example did not hold it** --
+    # found by #525's POC adding a kind, and the reason this is a
+    # separate example rather than three more lines above.
+    #
+    # The one above holds the schema's CHECK against `.expected_tag`.
+    # `#tag_mismatches` carries its own `CASE kind WHEN ...` inside SQL,
+    # and a kind that CASE does not name yields **NULL**: `x <> NULL` is
+    # NULL, NULL is not true, so an object of that kind can never be
+    # reported however it is written. The detector goes quiet for
+    # exactly the kind nobody remembered.
+    #
+    # Asserted as behaviour rather than by reading the SQL: for every
+    # kind the schema admits, store an object whose body carries the
+    # wrong tag and require it to come back. A source-text check would
+    # pass on a CASE whose arm existed and compared the wrong thing.
+    it "reports a mis-tagged object of EVERY kind the schema allows" do
+      with_scratch_path do |path|
+        db = Burl::Database.create(path)
+        begin
+          ddl = Burl::Database::SCHEMA_SQL.lines.map(&.sub(/--.*$/, "")).join("\n")
+          clause = ddl.scan(/CHECK\s*\(\s*kind\s+IN\s*\(([^)]+)\)\s*\)/)
+            .map { |m| m[1] }.find(&.includes?("'note'")).not_nil!
+          kinds = clause.scan(/'([a-z]+)'/).map(&.[1])
+          kinds.size.should be > 1
+
+          kinds.each_with_index do |kind, i|
+            # A body opening with a tag that is nobody's, so the row is
+            # wrong for its kind whatever the kind is. Distinct per kind
+            # so `hash` (the primary key) does not collide.
+            body = "10:not-a-tag,#{i}"
+            db.db.exec "INSERT INTO objects (hash, kind, size, body) VALUES (:h, :k, :s, :b)",
+              "deadbeef#{i}", kind, body.bytesize, body
+          end
+
+          reported = Burl::Merkle.new(db.db).tag_mismatches.map(&.kind).to_set
+          # Every one of them, and the set equality is the point: a
+          # missing arm shows up as a kind absent from this set.
+          reported.should eq(kinds.to_set)
+        ensure
+          db.close
+        end
+      end
     end
   end
 

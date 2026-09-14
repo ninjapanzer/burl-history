@@ -204,7 +204,13 @@ module Burl
     # below reads a note's tag and cannot see a root's, so the step
     # drops the live root and hands the rebuild to the branch that
     # already means *rebuild*.
-    CURRENT_VERSION = 20
+    #
+    # **21 is #525's POC and this branch MUST NOT MERGE.** It is
+    # `guidance_blocks`, `'guidance'` in `objects.kind`, and the note
+    # tag moving to `burl-note-v5`. **#542 also takes 21**: that
+    # collision is real, known and deliberate, and renumbering is part
+    # of what landing any of this would cost. See `#to_v21`.
+    CURRENT_VERSION = 21
 
     V1_INSERT = <<-SQL
       INSERT INTO notes_new
@@ -515,6 +521,15 @@ module Burl
             # it: the rehash reads that column, so the step that fills
             # it has to have run.
             migrated = true if to_v20(conn)
+            # v21 (#525's POC, MUST NOT MERGE): `guidance_blocks` and
+            # `'guidance'` in `objects.kind`. Above the rehash for
+            # `to_v18`'s reason exactly -- `Merkle#compute` reads
+            # `guidance_blocks` to build a note's guidance object, so
+            # the table has to exist before the tree is built. The note
+            # tag moves to `burl-note-v5` in the same step, and that
+            # needs no drop of its own: `#live_tree_current?` reads a
+            # *note's* tag, which is the case it was written for.
+            migrated = true if to_v21(conn)
             # The `burl-note-v2` -> `burl-note-v3` rehash (ticket #169),
             # and **it has no version number at all** -- not even a
             # skipped one. See `#live_tree_current?` for why the tag on
@@ -2530,6 +2545,60 @@ module Burl
       sql = conn.query_one?(
         "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'objects'", as: String?)
       !!sql.try(&.includes?("'settings'"))
+    end
+
+    # #525's POC, and this branch MUST NOT MERGE.
+    #
+    # `objects_allow_settings?`' technique for its reason: a CHECK has
+    # no `pragma_` to introspect it, so the stored DDL is the only place
+    # the answer is written.
+    private def self.objects_allow_guidance?(conn : DB::Connection) : Bool
+      sql = conn.query_one?(
+        "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'objects'", as: String?)
+      !!sql.try(&.includes?("'guidance'"))
+    end
+
+    # 20 -> 21: a note's guidance, as an object of its own kind hung off
+    # the note by a named field (#525, option D). **POC. MUST NOT MERGE.**
+    #
+    # ## Why the table is `blocks`' shape exactly, `rich_spans` included
+    #
+    # Nothing writes guidance spans and the UI is outside this POC's
+    # scope, so the column is dead weight on its own terms. It is here
+    # because the POC's question is *can a second block-structured
+    # thing merge*, and `Import`'s block merge has **four text tiers and
+    # a rich-spans carve-out**. A guidance row that could not carry a
+    # span would route around the carve-out, and the POC would answer a
+    # narrower question than the one asked while looking like it had
+    # answered this one. The shapes being identical is what lets the
+    # merge be the *same code* rather than a second copy of it.
+    #
+    # ## What this does NOT do
+    #
+    # No acceptance table, no `enable` pin, no cascade, no MCP tool, no
+    # UI. Those are #525's feature and this is its POC; the question
+    # here is only whether the shape merges and reverts.
+    private def self.to_v21(conn : DB::Connection) : Bool
+      changed = false
+      unless table?(conn, "guidance_blocks")
+        conn.exec <<-SQL
+          CREATE TABLE guidance_blocks (
+              id         INTEGER PRIMARY KEY,
+              note_id    INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+              ordinal    TEXT NOT NULL,
+              text       TEXT NOT NULL DEFAULT '',
+              rich_spans TEXT,
+              stable_id  TEXT NOT NULL UNIQUE,
+              UNIQUE (note_id, ordinal)
+          ) STRICT
+          SQL
+        changed = true
+      end
+      unless objects_allow_guidance?(conn)
+        widen_object_kinds(conn, %w[note root block settings guidance])
+        changed = true
+      end
+      changed
     end
 
     # Is the live root object itself written in the current root

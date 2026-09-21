@@ -1,6 +1,7 @@
 require "db"
 require "./sort_key"
 require "./device_id"
+require "./rehash_retained"
 require "./wiki_links"
 require "./rich_spans"
 require "./blocks"
@@ -614,6 +615,8 @@ module Burl
               Merkle.new(conn).rebuild!
               migrated = true
             end
+            # #566 PROTOTYPE: retained roots, after the live rebuild.
+            migrated = true if RehashRetained.run!(conn)
             conn.exec "PRAGMA user_version = #{CURRENT_VERSION}" if version < CURRENT_VERSION
             # Step 10 of SQLite's procedure, and it earns its place here
             # rather than being ceremony: foreign keys were off for the

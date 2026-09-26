@@ -99,6 +99,65 @@ module PlantUML
       build(raw, m["d1"]? || "", m["d2"]? || "", dashes, m["bs1"]? || m["bs2"]?)
     end
 
+    # An edge message's arrow (S7), from a match of `Parser::EXO_LEFT` or
+    # `EXO_RIGHT`: `CommandExoArrowAny.executeArg`
+    # (`CommandExoArrowAny.java:72-134`), read end for end like `build`.
+    # `edge_first` is the left form, the edge glyph written first.
+    def self.from_exo(m : Regex::MatchData, edge_first : Bool) : Arrow | String
+      both = m["both"]?
+      main = m["main1"]? || m["main2"]? || ""
+      points_right = !m["main1"]?.nil?
+      dashes = (m["xa1"]? || m["xa2"]? || "") + (m["xb1"]? || m["xb2"]? || "")
+      style = m["xs1"]? || m["xs2"]?
+      bracket = style.try { |s| "[#{s}]" }
+      raw = points_right ? "#{both}#{m["xa1"]}#{bracket}#{m["xb1"]}#{main}" : "#{main}#{m["xb2"]}#{bracket}#{m["xa2"]}"
+
+      # One head where the arrow points, and one at the other end only
+      # for `[<->`; a doubled main glyph makes every head async, and a
+      # doubled `both` glyph alone does not (probe p017: `[<<-> A` has
+      # two filled heads).
+      kind = main.size == 2 ? Java::Async : Java::Normal
+      right = kind if points_right || both
+      left = kind if !points_right || both
+
+      # `getMessageExoType(...).getDirection()`: +1 for a message drawn
+      # left to right. The half follows it, not the written side.
+      edge = m["edge"]? || ""
+      mirrored = edge_first ? edge.includes?(']') : edge.includes?('[')
+      rightward = mirrored ? !points_right : points_right
+      part = if main.includes?('/')
+               rightward ? :bottom : :top
+             elsif main.includes?('\\')
+               rightward ? :top : :bottom
+             end
+
+      # The `x`/`o` beside the edge glyph and the one beside the
+      # participant, by written side. `containsSymbol` is a plain
+      # `contains`, so an upper-case `X` or `O` matches the pattern and
+      # is then ignored (probe p035).
+      near = m["pxo"]? || ""
+      left_xo, right_xo = edge_first ? {edge, near} : {near, edge}
+      left = Java::Cross if left_xo.includes?('x')
+      right = Java::Cross if right_xo.includes?('x')
+      left_circle = left_xo.includes?('o')
+      right_circle = right_xo.includes?('o')
+
+      body_style, hidden = style_of(style, dashes.size)
+      return body_style if body_style.is_a?(String)
+
+      Arrow.new(
+        raw: raw,
+        style: body_style,
+        left_head: head(left, points_right ? nil : part, left_circle),
+        right_head: head(right, points_right ? part : nil, right_circle),
+        direction: both ? Direction::Bidirectional : (points_right ? Direction::LeftToRight : Direction::RightToLeft),
+        color: style,
+        left_circle: left_circle,
+        right_circle: right_circle,
+        hidden: hidden,
+      )
+    end
+
     # `CommandArrow.executeArg` (`CommandArrow.java:300-420`), read in
     # terms of the arrow's written ends rather than its sender and
     # receiver -- the two agree end for end, which is what lets burl keep
@@ -229,9 +288,25 @@ module PlantUML
     getter? creates : Bool
     getter? destroys : Bool
 
+    # The activation spec exactly as written -- `"++"`, `"--++"`, `"++--"`,
+    # or an edge message's free run such as `"+-*!"` -- so the order of a
+    # two-part spec survives: `--++` closes the sender's bar before
+    # opening the target's, `++--` the other way round (S4).
+    getter activation : String?
+    # `#colour` after the target: the activation bar's tint (T150),
+    # recorded whether or not an activation opens a bar (T77). Read, and
+    # not acted on.
+    getter life_color : String?
+    # `?` in place of an edge glyph: a short arrow, drawn a little way from
+    # the lifeline rather than from the diagram's edge (S7, T91). The
+    # endpoint is still `"["` or `"]"`, for the side the `?` is written on.
+    getter? short : Bool
+
     def initialize(@line_number, @source, @from, @to, @arrow, @label,
                    @activates = false, @deactivates = false,
-                   @creates = false, @destroys = false)
+                   @creates = false, @destroys = false,
+                   @activation = nil, @life_color = nil,
+                   @short = false)
     end
 
     # True when both ends are the same column.
@@ -242,35 +317,171 @@ module PlantUML
 
   # :nodoc:
   class Parser
-    MESSAGE = /
-      \A(?<left>#{ENDPOINT})[ \t]*
-      (?<arrow>#{Arrow::PATTERN})[ \t]*
-      (?<right>#{ENDPOINT})
-      (?<act>(?:[ \t]*(?:\+\+|--|\*\*|!!)(?:[ \t]*\#[A-Za-z0-9]+)?)*)
-      [ \t]*(?::(?<label>.*))?\z
-    /x
+    # G0 and G1 (`CommandArrow.java:99-144`), as strings so that they are
+    # compiled once, case-insensitively, the way `Pattern2` compiles
+    # every PlantUML pattern.
+    private Q        = %q(["\x{201C}\x{201D}])
+    private NQ       = %q([^"\x{201C}\x{201D}])
+    private CODE     = %q([\p{L}\p{N}_.@]+)
+    private WS       = Arrow::WS
+    private LABEL    = "(?::#{WS}*(?<label>.*))?"
+    private LIFE     = "(?<life>#[A-Za-z0-9_]+)?"
+    private STEREO   = "(?:#{WS}*(?<stereo><<.+?>>(?:#{WS}*<<.+?>>)*))?"
+    private URL      = "(?:#{WS}*(?<url>\\[\\[[^\\]]+\\]\\]))?"
+    private PARALLEL = "(?<parallel>&#{WS}*)?"
 
-    private def message(m : Regex::MatchData, raw, number)
-      arrow = Arrow.parse(m["arrow"])
-      unless arrow
-        unsupported(number, raw, m["arrow"], Unsupported::Reason::OutOfScope,
-          "not an arrow this grammar knows")
+    private def self.anchor(n) : String
+      "(?:\\{(?<#{n}>[\\p{L}\\p{N}_]+)\\}#{WS}+)?"
+    end
+
+    # The four spellings of an endpoint: `A`, `"A"`, `"Long" as A`,
+    # `A as "Long"`. The code is the id; the quoted text the drawn name.
+    private def self.part(n) : String
+      "(?:(?<#{n}c>#{CODE})|#{Q}(?<#{n}l>#{NQ}+)#{Q}" \
+      "|#{Q}(?<#{n}lcd>#{NQ}+)#{Q}#{WS}*as#{WS}+(?<#{n}lc>#{CODE})" \
+      "|(?<#{n}cl>#{CODE})#{WS}+as#{WS}*#{Q}(?<#{n}cld>#{NQ}+)#{Q})"
+    end
+
+    # A message between two participants (G1).
+    LINE = Regex.new(
+      "\\A#{PARALLEL}#{anchor("a0")}#{part("p1")}#{anchor("a1")}#{WS}*" \
+      "(?<d1>#{Arrow::DRESSING1})?#{Arrow::BODY}(?<d2>#{Arrow::DRESSING2})?#{WS}*" \
+      "#{part("p2")}(?<multicast>(?:#{WS}&#{WS}#{CODE})*)#{anchor("a2")}#{WS}*" \
+      "(?<act>\\+\\+|\\*\\*|!!|--|--\\+\\+|\\+\\+--)?#{WS}*#{LIFE}#{STEREO}#{URL}#{WS}*#{LABEL}\\z",
+      Regex::Options::IGNORE_CASE)
+
+    # The arrow of an edge message (G5, G6): a head is mandatory, and the
+    # `x`/`o` dressing lives outside it, with the edge glyph or with the
+    # participant.
+    private EXO_ARROW = "(?:(?<both><<?|//?|\\\\\\\\?)?(?<xa1>-+)(?:\\[(?<xs1>#{Arrow::STYLE})\\])?(?<xb1>-*)(?<main1>>>?|//?|\\\\\\\\?)" \
+                        "|(?<main2><<?|//?|\\\\\\\\?)(?<xb2>-*)(?:\\[(?<xs2>#{Arrow::STYLE})\\])?(?<xa2>-+))"
+    private EXO_PART = "(?<part>#{CODE}|#{Q}#{NQ}+#{Q})"
+    private EXO_TAIL = "#{WS}*(?<act>[+*!-]+)?#{WS}*#{LIFE}#{WS}*#{URL}#{WS}*#{LABEL}\\z"
+
+    # `[-> A`, `]<- A`, `?-> A`, `-> A` (`CommandExoArrowLeft.java:62-95`).
+    EXO_LEFT = Regex.new(
+      "\\A#{PARALLEL}#{anchor("a0")}(?<edge>[?\\[\\]][ox]?)?#{EXO_ARROW}(?<pxo>[ox]#{WS}+)?#{WS}*#{EXO_PART}#{EXO_TAIL}",
+      Regex::Options::IGNORE_CASE)
+
+    # `A ->]`, `A <-[`, `A ->?`, `A ->` (`CommandExoArrowRight.java:64-97`).
+    EXO_RIGHT = Regex.new(
+      "\\A#{PARALLEL}#{anchor("a0")}#{EXO_PART}#{WS}*(?<pxo>#{WS}+[ox])?#{EXO_ARROW}(?<edge>[ox]?[?\\]\\[])?#{EXO_TAIL}",
+      Regex::Options::IGNORE_CASE)
+
+    # "Is this line a message?" for the other areas' dispatch guards: a
+    # line one of the message grammars matches (G1, G5, G6), whether or
+    # not its arrow is then legal.
+    module MessageLine
+      def self.matches?(text : String) : Bool
+        LINE.matches?(text) || EXO_LEFT.matches?(text) || EXO_RIGHT.matches?(text)
+      end
+    end
+
+    MESSAGE = MessageLine
+
+    # `{a} <-> {b}`, the teoz anchor link (G7, `CommandLinkAnchor.java:61-68`).
+    LINK_ANCHOR = Regex.new(
+      "\\A\\{(?<a>[\\p{L}\\p{N}_]+)\\}#{WS}*<->#{WS}*\\{(?<b>[\\p{L}\\p{N}_]+)\\}#{WS}*#{LABEL}\\z",
+      Regex::Options::IGNORE_CASE)
+
+    # Area 03's line, if it is one: a message, an edge message, or an
+    # anchor link. The sequence factory's order is kept (G8): a line
+    # both could read is a message first. Returns false for a line none
+    # of them matches, which the dispatch then refuses.
+    private def message(text, raw, number) : Bool
+      if m = LINE.match(text)
+        message_line(m, raw, number)
+      elsif m = EXO_LEFT.match(text)
+        edge_message(m, raw, number, edge_first: true)
+      elsif m = EXO_RIGHT.match(text)
+        edge_message(m, raw, number, edge_first: false)
+      elsif m = LINK_ANCHOR.match(text)
+        unsupported(number, raw, "{#{m["a"]}} <-> {#{m["b"]}}", Unsupported::Reason::NotImplemented,
+          "an anchor link is a teoz duration between two anchored messages")
+      else
+        return false
+      end
+      true
+    end
+
+    # What a message line may carry that this shard reads and does not
+    # implement (D21), or nil.
+    private def not_implemented(m : Regex::MatchData) : String?
+      return "{#{m["a0"]}}" if m["a0"]?
+      return "{#{m["a1"]? || m["a2"]?}}" if m["a1"]? || m["a2"]?
+      return "&" if m["parallel"]?
+      return "& multicast" if m["multicast"]?.presence
+      return m["stereo"] if m["stereo"]?
+      return m["url"] if m["url"]?
+      return "as" if m["p1lc"]? || m["p1cl"]? || m["p2lc"]? || m["p2cl"]?
+      nil
+    end
+
+    private def message_line(m : Regex::MatchData, raw, number)
+      lexeme = "#{m["d1"]?}#{m["ba1"]? || m["ba2"]?}#{m["bs1"]?.try { |s| "[#{s}]" } || m["bs2"]?.try { |s| "[#{s}]" }}#{m["bb1"]? || m["bb2"]?}#{m["d2"]?}".strip
+      arrow = Arrow.from_match(lexeme, m)
+      if arrow.is_a?(String)
+        unsupported(number, raw, lexeme, Unsupported::Reason::OutOfScope, arrow)
+        return
+      end
+      if construct = not_implemented(m)
+        unsupported(number, raw, construct, Unsupported::Reason::NotImplemented)
         return
       end
 
-      from = unquote(m["left"])
-      to = unquote(m["right"])
+      from = m["p1c"]? || m["p1l"]
+      to = m["p2c"]? || m["p2l"]
       touch(from, number)
       touch(to, number)
 
-      act = m["act"]? || ""
+      # S4: the first character, and the third of a four-character spec.
+      act = m["act"]?
+      marks = act ? [act[0], act[2]?].compact : [] of Char
       @elements << Message.new(
         number, raw, from, to, arrow,
         m["label"]?.try(&.strip).presence,
-        activates: act.includes?("++"),
-        deactivates: act.includes?("--"),
-        creates: act.includes?("**"),
-        destroys: act.includes?("!!"),
+        activates: marks.includes?('+'),
+        deactivates: marks.includes?('-'),
+        creates: marks.includes?('*'),
+        destroys: marks.includes?('!'),
+        activation: act,
+        life_color: m["life"]?,
+      )
+    end
+
+    # An edge message: one participant, and `[` or `]` for the side of
+    # the diagram written in place of the other (S7).
+    private def edge_message(m : Regex::MatchData, raw, number, edge_first : Bool)
+      edge = m["edge"]? || ""
+      arrow = Arrow.from_exo(m, edge_first)
+      if arrow.is_a?(String)
+        unsupported(number, raw, edge, Unsupported::Reason::OutOfScope, arrow)
+        return
+      end
+      if construct = not_implemented(m)
+        unsupported(number, raw, construct, Unsupported::Reason::NotImplemented)
+        return
+      end
+
+      side = if edge_first
+               edge.includes?(']') ? "]" : "["
+             else
+               edge.includes?('[') ? "[" : "]"
+             end
+      participant = unquote(m["part"])
+      touch(participant, number)
+
+      # Only the first character of the run is read (G5).
+      act = m["act"]?
+      first = act.try(&.[0])
+      @elements << Message.new(
+        number, raw,
+        edge_first ? side : participant, edge_first ? participant : side,
+        arrow, m["label"]?.try(&.strip).presence,
+        activates: first == '+', deactivates: first == '-',
+        creates: first == '*', destroys: first == '!',
+        activation: act, life_color: m["life"]?,
+        short: edge.includes?('?'),
       )
     end
   end

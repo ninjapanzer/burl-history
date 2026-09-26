@@ -124,8 +124,8 @@ module PlantUML
         return reference(m[1].strip, raw, number, lines, index)
       when next_index = declaration(text, raw, number, lines, index)
         return next_index
-      when m = MESSAGE.match(text)
-        message(m, raw, number)
+      when message(text, raw, number)
+        # area 03, arrows.cr: a message, an edge message or an anchor link
       when hyphenated(text, raw, number)
       else
         unsupported(number, raw, text.split(/\s+/).first,

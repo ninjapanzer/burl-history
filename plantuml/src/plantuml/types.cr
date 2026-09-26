@@ -129,27 +129,29 @@ module PlantUML
                    @footbox, @complete)
     end
 
-    # Columns in the order they are drawn: **every participant without
-    # an `order` first, in the order it was introduced, and only then
-    # the ordered ones, ascending.**
+    # Columns in the order they are drawn: **a stable sort, by `order`,
+    # of the participants in the order they were last inserted, where a
+    # participant with no `order` counts as 0.**
     #
-    # This is measured behaviour and it is not what the keyword's name
-    # suggests. `order` does not place a participant among the others;
-    # it moves it out of the natural sequence entirely and into a group
-    # that always follows. `participant Big order 99` written as the
-    # *first* line of a diagram still draws last, and `order 1` written
-    # as the last line does not draw first -- both checked against the
-    # reference implementation, both the opposite of the obvious
-    # reading. See `CONFORMANCE.md` for the six cases this was pinned
-    # down with.
+    # That is the oracle's `addWithOrder`, which inserts before the first
+    # participant whose order is strictly greater. "Inserted" is first
+    # mention, first declaration, or any re-declaration, which moves a
+    # participant to the end of its order group and ignores the `order`
+    # it gives. So `participant Big order 99` written first still draws
+    # last, `order 0` keeps its place among the unordered, and a
+    # negative order draws before all of them (`02-participants.md`,
+    # *Column order*, transcripts 23-36).
     #
     # ```
     # d = PlantUML.parse("participant Big order 99\nZed -> Amy : x")
     # d.participants.map(&.id) # => ["Zed", "Amy", "Big"]
+    # d = PlantUML.parse("Zed -> Amy : x\nparticipant Neg order -1")
+    # d.participants.map(&.id) # => ["Neg", "Zed", "Amy"]
     # ```
     def participants : Array(Participant)
-      ordered, unordered = @participants.partition { |p| p.order }
-      unordered + ordered.sort_by! { |p| p.order.not_nil! }
+      @participants.each_with_index.to_a
+        .sort_by! { |(p, i)| {p.order || 0, i} }
+        .map(&.[0])
     end
 
     def participant?(id : String) : Participant?

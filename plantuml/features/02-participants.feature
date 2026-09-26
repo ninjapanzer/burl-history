@@ -207,9 +207,9 @@ Feature: Participants
     Then the oracle exits 200
     And the oracle reports a syntax error on line 2
 
-  # Transcript 8. DEFECT D7
-  @differs
-  Scenario: burl reads an unquoted id up to its first space and ignores the rest
+  # Transcript 8. D7, fixed
+  @parser
+  Scenario: burl refuses a space in an unquoted id
     Given the diagram:
       """
       @startuml
@@ -218,9 +218,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And participant "Foo" was declared
-    And there are 2 participants
+    Then line 2 is unsupported as "participant"
+    And it is not renderable
+    And participant "Foo" was not declared
 
   # Transcript 9
   @parser
@@ -267,9 +267,9 @@ Feature: Participants
     Then the oracle exits 200
     And the oracle reports a syntax error on line 2
 
-  # Transcript 10. DEFECT D7
-  @differs
-  Scenario: burl accepts a dollar sign in an unquoted id
+  # Transcript 10. D7, fixed
+  @parser
+  Scenario: burl refuses a dollar sign in an unquoted id
     Given the diagram:
       """
       @startuml
@@ -278,8 +278,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And participant "Foo$Bar" was declared
+    Then line 2 is unsupported as "participant"
+    And it is not renderable
+    And participant "Foo$Bar" does not exist
 
   # Transcript 11
   @oracle
@@ -295,9 +296,9 @@ Feature: Participants
     Then the oracle exits 0
     And the oracle draws, left to right: Foo Bar, X
 
-  # Transcript 11. DEFECT D8
-  @differs
-  Scenario: burl does not treat typographic double quotes as quotes
+  # Transcript 11. D8, fixed
+  @parser
+  Scenario: Typographic double quotes quote a declared id
     Given the diagram:
       """
       @startuml
@@ -306,9 +307,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then participant "“Foo" was declared
-    And participant "Foo Bar" was not declared
-    And there are 3 participants
+    Then participant "Foo Bar" was declared
+    And there are 2 participants
+    And the participants are ordered Foo Bar, X
 
   # Transcript 12
   @oracle
@@ -324,9 +325,9 @@ Feature: Participants
     Then the oracle exits 200
     And the oracle reports a syntax error on line 2
 
-  # Transcript 12. DEFECT D18
-  @differs
-  Scenario: burl accepts an empty quoted id
+  # Transcript 12. D18, fixed
+  @parser
+  Scenario: burl refuses an empty quoted id
     Given the diagram:
       """
       @startuml
@@ -335,8 +336,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And there are 3 participants
+    Then line 2 is unsupported as "participant"
+    And it is not renderable
+    And there are 2 participants
 
   # Transcript 13. CONFORMANCE.md: `reads an alias, a stereotype and a colour off one declaration`
   @parser
@@ -428,9 +430,9 @@ Feature: Participants
     Then the oracle exits 0
     And the oracle draws, left to right: Foo, X
 
-  # Transcript 16c. DEFECT D6
-  @differs
-  Scenario: burl reads a colour that abuts the id as part of the id
+  # Transcript 16c. D6, fixed
+  @parser
+  Scenario: A colour that abuts the id ends the id
     Given the diagram:
       """
       @startuml
@@ -439,9 +441,10 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then participant "Foo#red" was declared
-    And participant "Foo" was not declared
-    And there are 3 participants
+    Then participant "Foo" was declared
+    And participant "Foo" has colour "#red"
+    And participant "Foo#red" does not exist
+    And there are 2 participants
 
   # Transcript 16d
   @oracle
@@ -472,9 +475,9 @@ Feature: Participants
     Then the oracle exits 200
     And the oracle reports "No such color" on line 3
 
-  # Transcript 16f. DEFECT D6
-  @differs
-  Scenario: burl records an unknown colour name without checking it
+  # Transcript 16f. D6, fixed
+  @parser
+  Scenario: burl refuses an unknown colour name, naming the colour
     Given the diagram:
       """
       @startuml
@@ -484,8 +487,10 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And participant "Bar" has colour "#nosuchcolour"
+    Then line 3 is unsupported as "#nosuchcolour"
+    And it is not renderable
+    And participant "Foo" has colour "#ADD1B2"
+    And participant "Bar" was not declared
 
   # Transcript 16e
   @parser
@@ -531,9 +536,9 @@ Feature: Participants
     Then the oracle exits 200
     And the oracle reports a syntax error on line 2
 
-  # Transcript 18. DEFECT D5
-  @differs
-  Scenario: burl reads an order written after a colour
+  # Transcript 18. D5, fixed
+  @parser
+  Scenario: burl refuses a colour written before order
     Given the diagram:
       """
       @startuml
@@ -542,8 +547,8 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And participant "Foo" has order 1
+    Then line 2 is unsupported as "participant"
+    And it is not renderable
 
   # Transcript 18
   @oracle
@@ -744,9 +749,9 @@ Feature: Participants
     Then the oracle exits 0
     And the oracle draws, left to right: Neg, Zed, Amy
 
-  # Transcript 29. DEFECT D2
-  @differs
-  Scenario: burl cannot read a negative order and draws that participant last
+  # Transcript 29. D2, fixed
+  @parser
+  Scenario: A negative order draws before every participant without an order
     Given the diagram:
       """
       @startuml
@@ -755,8 +760,7 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then participant "Neg" has no order
-    And the participants are ordered Zed, Amy, Neg
+    Then the participants are ordered Neg, Zed, Amy
 
   # Transcript 30
   @oracle
@@ -771,9 +775,9 @@ Feature: Participants
     When it is run through the oracle
     Then the oracle draws, left to right: Zero, Zed, Amy
 
-  # Transcript 30. DEFECT D2
-  @differs
-  Scenario: burl puts an order 0 participant after every unordered one
+  # Transcript 30. D2, fixed
+  @parser
+  Scenario: Order 0 is the same as no order
     Given the diagram:
       """
       @startuml
@@ -783,7 +787,7 @@ Feature: Participants
       """
     When it is parsed
     Then participant "Zero" has order 0
-    And the participants are ordered Zed, Amy, Zero
+    And the participants are ordered Zero, Zed, Amy
 
   # Transcript 31
   @oracle
@@ -843,9 +847,9 @@ Feature: Participants
     Then the oracle exits 200
     And the oracle reports a syntax error on line 2
 
-  # Transcript 33. DEFECT D4
-  @differs
-  Scenario: burl accepts an order of eight digits
+  # Transcript 33. D4, fixed
+  @parser
+  Scenario: burl refuses an order of eight digits
     Given the diagram:
       """
       @startuml
@@ -854,8 +858,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And participant "Big" has order 12345678
+    Then line 2 is unsupported as "participant"
+    And it is not renderable
+    And participant "Big" does not exist
 
   # Transcript 33
   @oracle
@@ -885,9 +890,9 @@ Feature: Participants
     Then the oracle exits 0
     And the oracle draws, left to right: Zed, Amy, A
 
-  # Transcript 34. DEFECT D9
-  @differs
-  Scenario: burl reads an id that runs into the order keyword as one id
+  # Transcript 34. D9, fixed
+  @parser
+  Scenario: An id may run straight into the order keyword
     Given the diagram:
       """
       @startuml
@@ -896,8 +901,10 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then participant "Aorder" was declared
-    And participant "A" does not exist
+    Then participant "A" was declared
+    And participant "A" has order 1
+    And participant "Aorder" does not exist
+    And the participants are ordered Zed, Amy, A
 
   # Transcript 35
   @oracle
@@ -912,9 +919,9 @@ Feature: Participants
     When it is run through the oracle
     Then the oracle draws, left to right: Amy, Zed
 
-  # Transcript 35. DEFECT D3
-  @differs
-  Scenario: burl re-declares a participant in place
+  # Transcript 35. D3, fixed
+  @parser
+  Scenario: Re-declaring a participant moves it to the end of its order group
     Given the diagram:
       """
       @startuml
@@ -923,8 +930,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then the participants are ordered Zed, Amy
+    Then the participants are ordered Amy, Zed
     And participant "Zed" was declared
+    And element 2 is a ParticipantDecl
 
   # Transcript 36
   @oracle
@@ -939,9 +947,9 @@ Feature: Participants
     When it is run through the oracle
     Then the oracle draws, left to right: Amy, Zed
 
-  # Transcript 36. DEFECT D2, D3
-  @differs
-  Scenario: burl reads neither the move nor the negative order of a re-declaration
+  # Transcript 36. D2, D3, fixed
+  @parser
+  Scenario: Re-declaring a participant ignores the order it gives
     Given the diagram:
       """
       @startuml
@@ -950,7 +958,8 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then the participants are ordered Zed, Amy
+    Then the participants are ordered Amy, Zed
+    And participant "Zed" has no order
 
   # Transcript 37
   @oracle
@@ -966,9 +975,9 @@ Feature: Participants
     Then the oracle draws, left to right: Alice, Bob
     And the oracle's output contains "│Bob│"
 
-  # Transcript 37. DEFECT D3
-  @differs
-  Scenario: burl takes the kind of a re-declaration and keeps the position
+  # Transcript 37. D3, fixed
+  @parser
+  Scenario: Re-declaring a participant ignores the kind it gives
     Given the diagram:
       """
       @startuml
@@ -977,8 +986,8 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then participant "Bob" is a actor
-    And the participants are ordered Bob, Alice
+    Then participant "Bob" is a participant
+    And the participants are ordered Alice, Bob
 
   # Transcript 38
   @oracle
@@ -994,9 +1003,9 @@ Feature: Participants
     When it is run through the oracle
     Then the oracle draws, left to right: Foo, X
 
-  # Transcript 38. DEFECT D3
-  @differs
-  Scenario: burl replaces the display of a re-declared participant
+  # Transcript 38. D3, fixed
+  @parser
+  Scenario: Re-declaring a participant ignores the display it would default to
     Given the diagram:
       """
       @startuml
@@ -1006,7 +1015,8 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then participant "L2" is displayed as "L2"
+    Then participant "L2" is displayed as "Foo"
+    And the participants are ordered L2, X
 
   # Transcript 39. CONFORMANCE.md row "A participant's display name is not an addressable id"
   @parser
@@ -1199,9 +1209,9 @@ Feature: Participants
     When it is run through the oracle as svg
     Then the oracle draws an unlabelled box around A
 
-  # Transcript 44. DEFECT D10a
-  @differs
-  Scenario: burl records a participant in an unlabelled box as in no box
+  # Transcript 44. D10a, fixed: an unlabelled box has the empty label
+  @parser
+  Scenario: A box needs no label
     Given the diagram:
       """
       @startuml
@@ -1212,7 +1222,8 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then participant "A" is in no box
+    Then participant "A" is in box ""
+    And participant "B" is in no box
 
   # Transcript 45
   @oracle
@@ -1229,9 +1240,9 @@ Feature: Participants
     When it is run through the oracle as svg
     Then the oracle draws box "Plain Label" around A
 
-  # Transcript 45. DEFECT D10c
-  @differs
-  Scenario: burl refuses endbox
+  # Transcript 45. D10c, fixed
+  @parser
+  Scenario: A box label may be unquoted and endbox closes the box
     Given the diagram:
       """
       @startuml
@@ -1242,8 +1253,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then line 4 is unsupported as "endbox"
-    And it is not renderable
+    Then participant "A" is in box "Plain Label"
+    And participant "B" is in no box
+    And it is renderable
 
   # Transcript 46
   @oracle
@@ -1264,9 +1276,9 @@ Feature: Participants
     Then the oracle draws an unlabelled box around A
     And the oracle draws box "Grad" around B
 
-  # Transcript 46. DEFECT D10a
-  @differs
-  Scenario: burl reads the colour of an unlabelled box as its label
+  # Transcript 46. D10a, fixed
+  @parser
+  Scenario: A box may have a colour and no label
     Given the diagram:
       """
       @startuml
@@ -1280,7 +1292,7 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then participant "A" is in box "#red"
+    Then participant "A" is in box ""
     And participant "B" is in box "Grad"
 
   # Transcript 47. The classic renderer splits Outer around Inner
@@ -1305,9 +1317,9 @@ Feature: Participants
     And the oracle draws box "Inner" around B
     And the oracle draws box "Outer" around C
 
-  # Transcript 47. DEFECT D10b
-  @differs
-  Scenario: burl leaves no box open after an inner box closes
+  # Transcript 47. D10b, fixed: C's box is Outer, Inner's parent
+  @parser
+  Scenario: A participant declared after an inner box closes is still in the outer box
     Given the diagram:
       """
       @startuml
@@ -1325,7 +1337,7 @@ Feature: Participants
     When it is parsed
     Then participant "A" is in box "Outer"
     And participant "B" is in box "Inner"
-    And participant "C" is in no box
+    And participant "C" is in box "Outer"
 
   # Transcript 48
   @oracle
@@ -1363,9 +1375,9 @@ Feature: Participants
     Then the oracle exits 200
     And the oracle reports "Missing starting box" on line 2
 
-  # Transcript 49. DEFECT D10d
-  @differs
-  Scenario: burl accepts end box with no box open
+  # Transcript 49. D10d, fixed
+  @parser
+  Scenario: burl refuses end box with no box open
     Given the diagram:
       """
       @startuml
@@ -1374,7 +1386,8 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 2 is unsupported as "end box"
+    And it is not renderable
     And there are 2 participants
 
   # Transcript 50
@@ -1767,9 +1780,9 @@ Feature: Participants
     And the oracle's output contains "second line"
     And the oracle's output contains "=Title"
 
-  # Transcript 65. D13, not implemented
-  @differs
-  Scenario: burl refuses the multi-line participant block line by line
+  # Transcript 65. D13, fixed: the block is one ParticipantDecl, its display the body lines joined by newlines
+  @parser
+  Scenario: A participant block in square brackets gives a multi-line display
     Given the diagram:
       """
       @startuml
@@ -1782,9 +1795,44 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then line 3 is unsupported as "=Title"
-    And line 6 is unsupported as "]"
-    And it is not renderable
+    Then it is renderable
+    And element 1 is a ParticipantDecl
+    And there are 1 messages
+    And participant "Foo" was declared
+    And there are 2 participants
+
+  # Transcript 66. D13, fixed
+  @parser
+  Scenario: Text before the closing bracket of a participant block is dropped
+    Given the diagram:
+      """
+      @startuml
+      participant Foo [
+      first
+      last]
+      Foo -> X
+      @enduml
+      """
+    When it is parsed
+    Then participant "Foo" is displayed as "first"
+    And it is renderable
+
+  # Transcript 68. D13, fixed
+  @parser
+  Scenario: A participant block may carry an order
+    Given the diagram:
+      """
+      @startuml
+      participant Foo order 3 [
+      body
+      ]
+      participant Early order 1
+      Foo -> X
+      @enduml
+      """
+    When it is parsed
+    Then participant "Foo" has order 3
+    And the participants are ordered X, Early, Foo
 
   # Transcript 66
   @oracle
@@ -1848,7 +1896,8 @@ Feature: Participants
     When it is syntax-checked by the oracle
     Then the oracle's output contains "CLASS"
 
-  # Transcript 69. D14, deliberate
+  # Transcript 69. D14
+  # deliberate: CONFORMANCE.md's rule that burl keeps a sequence diagram a sequence diagram -- the oracle reclassifies the whole source as a class diagram on this line; burl refuses the opening line as a declaration the sequence grammar rejects, and each body line on its own
   @differs
   Scenario: burl keeps an actor block a sequence diagram and refuses its body
     Given the diagram:
@@ -1879,7 +1928,8 @@ Feature: Participants
     And the oracle's output contains "Line1"
     And the oracle's output contains "Line2"
 
-  # Transcript 70. D15, a renderer obligation: the display below is the two characters backslash and n
+  # Transcript 70. D15
+  # deliberate: a renderer obligation, not a parse difference -- the parser keeps a display verbatim, the two characters backslash and n, and the renderer must split the drawn name there
   @differs
   Scenario: burl keeps a backslash-n in a display verbatim
     Given the diagram:
@@ -1907,9 +1957,9 @@ Feature: Participants
     Then the oracle exits 200
     And the oracle reports a syntax error on line 3
 
-  # Transcript 71. DEFECT D7
-  @differs
-  Scenario: burl reads an unquoted id up to a backslash and ignores the rest
+  # Transcript 71. D7, fixed
+  @parser
+  Scenario: burl refuses a backslash-n in an unquoted id
     Given the diagram:
       """
       @startuml
@@ -1919,8 +1969,10 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And participant "Plain" was declared
+    Then line 3 is unsupported as "participant"
+    And it is not renderable
+    And participant "L" was declared
+    And participant "Plain" does not exist
 
   # Transcript 72
   @oracle
@@ -1938,7 +1990,8 @@ Feature: Participants
     When it is run through the oracle
     Then the oracle draws, left to right: A, B
 
-  # Transcript 72. D16, deliberate
+  # Transcript 72. D16
+  # deliberate: CONFORMANCE.md refuses `hide` of anything but the footbox by name; the oracle implements hide unlinked, burl says it does not draw it rather than drawing columns the author asked to hide
   @differs
   Scenario: burl refuses hide unlinked by name
     Given the diagram:
@@ -2047,9 +2100,9 @@ Feature: Participants
     And the oracle reports a syntax error on line 2
     And the oracle's output contains "Welcome to PlantUML!"
 
-  # Transcript 77. DEFECT D1
-  @differs
-  Scenario: burl reads an unquoted declared id up to its hyphen
+  # Transcript 77. D1, fixed
+  @parser
+  Scenario: burl refuses a hyphen in an unquoted declared id, naming the id
     Given the diagram:
       """
       @startuml
@@ -2057,8 +2110,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And participant "Foo" was declared
+    Then line 2 is unsupported as "Foo-Bar"
+    And it is not renderable
+    And participant "Foo" does not exist
     And participant "Foo-Bar" does not exist
 
   # Transcript 78
@@ -2103,9 +2157,9 @@ Feature: Participants
     Then the oracle exits 200
     And the oracle reports a syntax error on line 3
 
-  # Transcript 79. DEFECT D1
-  @differs
-  Scenario: burl accepts a hyphenated declaration that follows a valid line as its prefix
+  # Transcript 79. D1, fixed
+  @parser
+  Scenario: burl refuses a hyphenated declaration that follows a valid line
     Given the diagram:
       """
       @startuml
@@ -2114,8 +2168,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And the participants are ordered Alice, Bob, Foo
+    Then line 3 is unsupported as "Foo-Bar"
+    And it is not renderable
+    And the participants are ordered Alice, Bob
 
   # Transcript 80
   @oracle

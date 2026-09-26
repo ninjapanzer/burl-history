@@ -1617,9 +1617,9 @@ Feature: Errors and refusal
   # "Disagreements that are not deliberate" table says what to decide.
   # ---------------------------------------------------------------
 
-  # T8 -- N1: the oracle rejects this line; burl keeps "Foo" and drops "-Bar"
-  @parser @differs
-  Scenario: The parser reads participant Foo-Bar as a participant named Foo
+  # T8 -- N1, fixed in area 02 (participants.cr, participant_decl): refused, naming the hyphenated id
+  @parser
+  Scenario: The parser refuses participant Foo-Bar, naming Foo-Bar
     Given the diagram:
       """
       @startuml
@@ -1627,11 +1627,12 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then participant "Foo" exists
+    Then line 2 is unsupported as "Foo-Bar"
+    And participant "Foo" does not exist
 
-  # T8 -- N1
-  @parser @differs
-  Scenario: The parser calls a diagram declaring participant Foo-Bar renderable
+  # T8 -- N1, fixed in area 02 (participants.cr, participant_decl)
+  @parser
+  Scenario: The parser calls a diagram declaring participant Foo-Bar not renderable
     Given the diagram:
       """
       @startuml
@@ -1639,11 +1640,11 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then it is not renderable
 
-  # T12 -- N2: HYPHENATED looks only left of the arrow
-  @parser @differs
-  Scenario: The parser refuses a target-side hyphenated name under the source's name
+  # T12 -- N2, fixed in area 02 (participants.cr, HYPHENATED): both sides of the arrow are read
+  @parser
+  Scenario: The parser refuses a target-side hyphenated name under its own name
     Given the diagram:
       """
       @startuml
@@ -1651,7 +1652,7 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "Alice"
+    Then line 2 is unsupported as "Foo-Bar"
 
   # T84 -- N3: R8, the parse is total. Fixed by area 06 (autonumber.cr).
   @parser
@@ -1680,9 +1681,9 @@ Feature: Errors and refusal
     When it is parsed
     Then it is renderable
 
-  # T76 -- N4, and an R1 breach: the line leaves no element
-  @parser @differs
-  Scenario: The parser accepts end box with no box
+  # T76 -- N4, fixed in area 02 (participants.cr, box_command)
+  @parser
+  Scenario: The parser refuses end box with no box
     Given the diagram:
       """
       @startuml
@@ -1691,7 +1692,8 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "end box"
+    And it is not renderable
 
   # T74 -- N4, fixed in area 04 (lifelines.cr, refuse_activation_errors)
   @parser
@@ -1750,9 +1752,9 @@ Feature: Errors and refusal
     When it is parsed
     Then line 2 is unsupported as "autonumber"
 
-  # T86 -- N5
-  @parser @differs
-  Scenario: The parser accepts an order that is not a number
+  # T86 -- N5, fixed in area 02 (participants.cr, participant_decl)
+  @parser
+  Scenario: The parser refuses an order that is not a number
     Given the diagram:
       """
       @startuml
@@ -1761,7 +1763,8 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 2 is unsupported as "participant"
+    And it is not renderable
 
   # T79 -- N5
   @parser @differs

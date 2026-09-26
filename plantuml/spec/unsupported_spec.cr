@@ -55,17 +55,11 @@ module TranscriptProbes
   # `pending` example below; delete its row when its area lands and the
   # property above it covers it.
   NOT_YET_REFUSED = {
-    "T8"  => {"02", "N1: participant Foo-Bar is read as Foo"},
-    "T15" => {"02", "N1: participant Foo-Bar is read as Foo"},
     "T18" => {"01", "N7: a body of blank-looking lines"},
     "T63" => {"05", "N4: end with no open group"},
     "T64" => {"05", "N4: else with no open group"},
-    "T76" => {"02", "N4: end box with no box"},
-    "T77" => {"02", "N4: end box with no box"},
     "T79" => {"04", "N5: an activation colour the oracle does not know"},
-    "T80" => {"02", "N5: a participant colour the oracle does not know"},
     "T85" => {"05", "N5: a gap too large for an int"},
-    "T86" => {"02", "N5: order that is not a number"},
     "T91" => {"01", "N6: an empty title block"},
     "T92" => {"01", "N6: an empty caption block"},
     "T93" => {"01", "N6: an empty header block"},

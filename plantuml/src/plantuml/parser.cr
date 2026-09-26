@@ -16,7 +16,7 @@ module PlantUML
       @footbox = true
       @opened = false
       @closed = false
-      @box = nil.as(String?)
+      @box = nil.as(Box?)
     end
 
     def parse : Diagram
@@ -93,16 +93,7 @@ module PlantUML
         else
           unsupported(number, raw, "#{m[1]} #{m[2]}", Unsupported::Reason::NotImplemented)
         end
-      when text =~ /\Aend\s+box\z/i
-        @box = nil
-      when m = /\Abox\s*(.*)\z/i.match(text)
-        rest = m[1]
-        label = if q = /\A"([^"]*)"/.match(rest)
-                  q[1]
-                else
-                  rest.split(/\s+#/).first.strip.presence
-                end
-        @box = label
+      when box_command(text, raw, number)
       when m = /\A(title|header|footer|caption|legend)\b(.*)\z/i.match(text)
         return heading(m[1].downcase, m[2].strip, raw, number, lines, index)
       when autonumber_line?(text)
@@ -139,16 +130,11 @@ module PlantUML
         return note(m[1]?, m[2].strip, raw, number, lines, index)
       when m = /\Aref\b(.*)\z/i.match(text)
         return reference(m[1].strip, raw, number, lines, index)
-      when m = /\A(#{PARTICIPANT_KEYWORDS.keys.join("|")})\s+(.+)\z/i.match(text)
-        participant_decl(m[1].downcase, m[2].strip, raw, number)
+      when next_index = declaration(text, raw, number, lines, index)
+        return next_index
       when m = MESSAGE.match(text)
         message(m, raw, number)
-      when HYPHENATED.match(text)
-        unsupported(number, raw, text.split(/\s+/).first,
-          Unsupported::Reason::OutOfScope,
-          "an unquoted participant name may not contain a hyphen -- " \
-          "quote it; the reference implementation does not read a " \
-          "hyphenated word as one name")
+      when hyphenated(text, raw, number)
       else
         unsupported(number, raw, text.split(/\s+/).first,
           Unsupported::Reason::OutOfScope,

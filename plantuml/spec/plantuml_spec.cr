@@ -185,6 +185,9 @@ describe PlantUML do
       PlantUML::Arrow.parse("-[#red]>").not_nil!.style.should eq PlantUML::LineStyle::Solid
       PlantUML::Arrow.parse("-[bold]->").not_nil!.style.should eq PlantUML::LineStyle::Dotted
       PlantUML::Arrow.parse("-[bold]->").not_nil!.color.should eq "bold"
+      # `dashed`, `dotted` and `hidden` are read, not just kept (formal-spec/03, D9)
+      PlantUML::Arrow.parse("-[dashed]>").not_nil!.style.should eq PlantUML::LineStyle::Dotted
+      PlantUML::Arrow.parse("-[plain]>").should be_nil
     end
 
     it "reads direction off < and > and off the half-head slashes" do
@@ -200,9 +203,16 @@ describe PlantUML do
       lost.direction.should eq PlantUML::Direction::LeftToRight
       lost.left_head.should eq PlantUML::Head::Cross
 
+      # `x` replaces the head at its end; `o` adds a circle and keeps the
+      # head (formal-spec/03, S3, T23): the "terminator wins" rule holds
+      # for `x` only.
+      crossed = PlantUML::Arrow.parse("->x").not_nil!
+      crossed.right_head.should eq PlantUML::Head::Cross
+
       circle = PlantUML::Arrow.parse("->o").not_nil!
       circle.direction.should eq PlantUML::Direction::LeftToRight
-      circle.right_head.should eq PlantUML::Head::Circle
+      circle.right_head.should eq PlantUML::Head::Open
+      circle.right_circle?.should be_true
     end
 
     it "reads a doubled head as the thin async arrowhead" do

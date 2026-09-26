@@ -175,9 +175,9 @@ was never reached.
 | `<` on the left and `>` on the right set direction; both set bidirectional | `Direction` | `reads direction off < and > and off the half-head slashes` |
 | `\` and `/` are half arrowheads and **also** set direction | `-\` points right, `\-` points left | `reads direction off < and > and off the half-head slashes` |
 | `x` and `o` decorate an end without pointing anywhere | `x->` still travels left-to-right, with a cross at the source | `treats x and o as decorations rather than as a direction` |
-| An end can be two glyphs deep: `->x`, `->o` | The terminator wins over the arrowhead, because that is the glyph drawn | `treats x and o as decorations rather than as a direction` |
+| An end can be two glyphs deep: `->x`, `->o` | `x` replaces the head (`Head::Cross`); `o` adds a circle and **keeps** the head (`->o` is `Head::Open` with `#right_circle?`) -- "the terminator wins" holds for `x` only (formal-spec/03, D1, T23) | `treats x and o as decorations rather than as a direction` |
 | `>>` is the thin async arrowhead | `Head::Thin` | `reads a doubled head as the thin async arrowhead` |
-| `[...]` carries a colour or a line style | Kept verbatim in `#color`, uninterpreted | `counts the dashes across a bracketed decoration, so -[bold]-> is dotted` |
+| `[...]` carries a colour or a line style | Kept verbatim in `#color`; `dashed`/`dotted` also make `#style` dotted and `hidden` sets `#hidden?`, and a keyword that is not a colour (`plain`, `thickness=N`) is refused, as the oracle does (formal-spec/03, D9, D10) | `counts the dashes across a bracketed decoration, so -[bold]-> is dotted` |
 | A lexeme with no dash is not a sequence arrow | `Arrow.parse` is nil for `..>` -- that is class-diagram syntax | `is nil for a lexeme with no dash in it at all` |
 
 ### Messages
@@ -189,8 +189,8 @@ was never reached.
 | The label is optional, and may be empty | Both give `#label` of nil | `accepts a message with no label and one with an empty label` |
 | A message may name the same participant twice | One column; `#self_message?` | `reads a self-message as one participant on both ends` |
 | `[` and `]` are the diagram's edges, for found and lost messages | Endpoints, never participants | `reads [ and ] as the diagram's edges rather than as participants` |
-| `++` and `--` are written after the target; `++` activates the **receiver** and `--` deactivates the **sender**, not the target (04, T26) | Read off the message into `#activates?` / `#deactivates?`, label unaffected; the flags carry no side, because the side is fixed by the token | `reads the ++ and -- activation shorthands off the end of a message` |
-| `**` creates and `!!` destroys, in the same slot | Read into `#creates?` / `#destroys?` | not yet -- read but unasserted; no oracle transcript for the pair |
+| `++` and `--` are written after the target; `++` activates the **receiver** and `--` deactivates the **sender**, not the target (04, T26; 03, S4, T68, T151) | Read off the message into `#activates?` / `#deactivates?`, label unaffected; the flags carry no side, because the side is fixed by the token | `reads the ++ and -- activation shorthands off the end of a message` |
+| `**` creates and `!!` destroys, in the same slot | Read into `#creates?` / `#destroys?` | `D16: the activation is one token of six spellings, and its order is kept (T73, T74, T75, T142-T144)` |
 | A message may cross a `box` boundary | Nothing special: boxes do not constrain messages | not yet |
 
 ### Lifelines

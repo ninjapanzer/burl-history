@@ -43,20 +43,32 @@ module PlantUML
     Bidirectional
   end
 
-  # The glyph drawn where an arrow meets a lifeline.
+  # The glyph drawn where an arrow meets a lifeline, at one written end
+  # of it (formal-spec/03-arrows-and-messages.md, S3).
+  #
+  # **A circle is not a head.** `o` adds a circle and keeps the head
+  # beside it -- `->o` draws both -- so `Arrow#left_circle?` and
+  # `#right_circle?` say where a circle is drawn, and `Circle` here is
+  # only the value of an end whose one glyph is a circle (`o->` at the
+  # source). `x` is the other kind: it replaces the head at its end.
   enum Head
     None
-    # `>` or `<` -- the ordinary open arrowhead.
+    # `>` or `<` -- the ordinary filled arrowhead.
     Open
-    # `>>` or `<<` -- the thin head PlantUML draws for an async message.
+    # `>>` or `<<` -- the open (async) head, two stroked barbs.
     Thin
-    # `\` -- the top half of an arrowhead.
+    # The top half of a filled head: `\` at the right end, `/` at the
+    # left end.
     HalfTop
-    # `/` -- the bottom half of an arrowhead.
+    # The bottom half: `/` at the right end, `\` at the left end.
     HalfBottom
-    # `x` -- a lost or destroyed message.
+    # One open (async) barb above the line: `\\` right, `//` left.
+    ThinHalfTop
+    # One open (async) barb below the line: `//` right, `\\` left.
+    ThinHalfBottom
+    # `x` -- a lost or destroyed message; replaces the head at its end.
     Cross
-    # `o` -- a circle at the end of the line.
+    # `o` at an end that has no head of its own.
     Circle
   end
 

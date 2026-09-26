@@ -128,9 +128,9 @@ describe FeatureSteps do
   end
 
   it "reads a head on a message that points both ways at its written right end" do
-    run_steps(DIAGRAM.sub("A -> B", "A /-> B") + "\n    Then message 1 has a normal head")
-    expect_raises(FeatureSteps::Failure, /expected PlantUML::Head::HalfBottom, got PlantUML::Head::Open/) do
-      run_steps(DIAGRAM.sub("A -> B", "A /-> B") + "\n    Then message 1 has a bottom half head")
+    run_steps(DIAGRAM.sub("A -> B", "A <->> B") + "\n    Then message 1 has a thin head")
+    expect_raises(FeatureSteps::Failure, /expected PlantUML::Head::Open, got PlantUML::Head::Thin/) do
+      run_steps(DIAGRAM.sub("A -> B", "A <->> B") + "\n    Then message 1 has a normal head")
     end
   end
 

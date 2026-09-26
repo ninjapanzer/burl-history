@@ -8,10 +8,11 @@
 # order. No scenario here numbers elements.
 #
 # Layout of this file: one @oracle scenario per probed form (T1-T159),
-# in transcript order, then the @parser scenarios, the @differs
-# scenarios (one per "Where burl differs" row, D1-D25, asserting what
-# PlantUML.parse does today), the @renderer scenarios, and two
-# @unmeasured hypotheses.
+# in transcript order, then the @parser scenarios, the scenarios of the
+# "Where burl differs" rows D1-D25 (@parser where the row was fixed,
+# @differs where it is deliberate, @defect where it is open), the
+# @renderer scenarios, one @unmeasured hypothesis, one measured one, and
+# its @parser sibling.
 #
 # One step used here was added to ../features/README.md for this area:
 # "message <n> has a <top|bottom> half head". "deactivates the target"
@@ -2762,13 +2763,17 @@ Feature: Arrows and messages
     Then it is not renderable
 
   # ------------------------------------------------------------------
-  # Where burl differs. Each asserts what PlantUML.parse does today;
-  # the comment names the oracle's answer and the D-row of the spec.
+  # Where burl differs. One or more scenarios per D-row of the spec; the
+  # comment names the oracle's answer and the row's status. A fixed row
+  # is @parser and asserts the oracle's answer; a deliberate one stays
+  # @differs under a "deliberate:" comment; an open defect is @defect.
   # ------------------------------------------------------------------
 
-  # D1. Oracle: a circle AND a filled head at B (T23).
-  @differs
-  Scenario: burl reads ->o as a circle in place of the head
+  # D1, fixed. Oracle: a circle AND a filled head at B (T23). The circle
+  # itself is `Arrow#right_circle?`, which no README step reads; the
+  # crystal example "D1: o adds a circle ..." asserts it.
+  @parser
+  Scenario: ->o keeps the filled head beside the circle
     Given the diagram:
       """
       @startuml
@@ -2776,11 +2781,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then message 1 has a circle at the target
+    Then it is renderable
+    And message 1 points right
+    And message 1 has a normal head
 
-  # D2. Oracle: the bottom half, pointing at A (T14).
-  @differs
-  Scenario: burl reads \- as a top half head
+  # D2, fixed. Oracle: the bottom half, pointing at A (T14).
+  @parser
+  Scenario: \- is a bottom half head at the left end
     Given the diagram:
       """
       @startuml
@@ -2789,11 +2796,25 @@ Feature: Arrows and messages
       """
     When it is parsed
     Then message 1 points left
+    And message 1 has a bottom half head
+
+  # D2, fixed. Oracle: the top half, pointing at A (T15).
+  @parser
+  Scenario: /- is a top half head at the left end
+    Given the diagram:
+      """
+      @startuml
+      A /- B
+      @enduml
+      """
+    When it is parsed
+    Then message 1 points left
     And message 1 has a top half head
 
-  # D3. Oracle: a full head at A and a top half head at B (T20).
-  @differs
-  Scenario: burl reads /-\ as two half heads
+  # D3, fixed. Oracle: a full head at A and a top half head at B (T20).
+  # The head step reads the written right end of a two-way arrow.
+  @parser
+  Scenario: /-\ halves only the right head
     Given the diagram:
       """
       @startuml
@@ -2804,9 +2825,12 @@ Feature: Arrows and messages
     Then message 1 points both ways
     And message 1 has a top half head
 
-  # D4. Oracle: one open (async) barb above the line (T16).
-  @differs
-  Scenario: burl reads -\\ as a plain top half head
+  # D4, fixed. Oracle: one open (async) barb above the line (T16). That
+  # is `Head::ThinHalfTop`, which no README step names; the crystal
+  # example "D4: a doubled slash is one open (async) barb" asserts it.
+  # Here: it points right and is not read as the filled half.
+  @parser
+  Scenario: -\\ is not the filled top half head
     Given the diagram:
       """
       @startuml
@@ -2814,11 +2838,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then message 1 has a top half head
+    Then it is renderable
+    And message 1 points right
 
-  # D5. Oracle: a cross at A and a filled head at B (T29).
-  @differs
-  Scenario: burl reads x- as a cross with no head
+  # D5, fixed. Oracle: a cross at A and a filled head at B (T29).
+  @parser
+  Scenario: x- is a cross at the source and a normal head at the target
     Given the diagram:
       """
       @startuml
@@ -2827,11 +2852,11 @@ Feature: Arrows and messages
       """
     When it is parsed
     Then message 1 has a cross at the source
-    And message 1 has a none head
+    And message 1 has a normal head
 
-  # D6. Oracle: the target is participant xB, with a filled head (T39).
-  @differs
-  Scenario: burl reads ->xB as a cross at B
+  # D6, fixed. Oracle: the target is participant xB, with a filled head (T39).
+  @parser
+  Scenario: An x touching the target name is part of that name
     Given the diagram:
       """
       @startuml
@@ -2839,12 +2864,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then message 1 goes from "A" to "B"
-    And message 1 has a cross at the target
+    Then participant "xB" exists
+    And message 1 goes from "A" to "xB"
+    And message 1 has a normal head
 
-  # D7. Oracle: an uppercase X is a cross (T41).
-  @differs
-  Scenario: burl refuses an uppercase X terminator
+  # D7, fixed. Oracle: an uppercase X is a cross (T41).
+  @parser
+  Scenario: An uppercase X is a cross
     Given the diagram:
       """
       @startuml
@@ -2852,11 +2878,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 has a cross at the source
+    And message 1 has a normal head
 
-  # D8. Oracle: "Illegal sequence arrow"; the source becomes a class diagram (T33).
-  @differs
-  Scenario: burl accepts an arrow with no head
+  # D8, fixed. Oracle: "Illegal sequence arrow"; the source becomes a class diagram (T33).
+  @parser
+  Scenario: An arrow with no head is refused
     Given the diagram:
       """
       @startuml
@@ -2864,13 +2892,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 is dotted
-    And message 1 has a none head
+    Then it is not renderable
+    And there are 0 messages
+    And line 2 is unsupported as "--"
 
-  # D8. Oracle: -o is not a sequence arrow (T30).
-  @differs
-  Scenario: burl accepts -o as a circle at the target
+  # D8, fixed. Oracle: -o is not a sequence arrow (T30).
+  @parser
+  Scenario: -o alone is refused
     Given the diagram:
       """
       @startuml
@@ -2878,12 +2906,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 has a circle at the target
+    Then it is not renderable
+    And there are 0 messages
 
-  # D8. Oracle: syntax error on line 2 (T101).
-  @differs
-  Scenario: burl accepts an edge message with no head
+  # D8, fixed. Oracle: syntax error on line 2 (T101).
+  @parser
+  Scenario: An edge message with no head is refused
     Given the diagram:
       """
       @startuml
@@ -2891,12 +2919,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 starts at the left edge
+    Then it is not renderable
+    And there are 0 messages
 
-  # D9. Oracle: dotted (T46).
-  @differs
-  Scenario: burl reads -[dashed]> as solid
+  # D9, fixed. Oracle: dotted (T46).
+  @parser
+  Scenario: -[dashed]> is dotted
     Given the diagram:
       """
       @startuml
@@ -2904,11 +2932,14 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then message 1 is solid
+    Then it is renderable
+    And message 1 is dotted
 
-  # D9. Oracle: the message is not drawn at all (T48).
-  @differs
-  Scenario: burl reads -[hidden]> as an ordinary message
+  # D9, fixed. Oracle: the message is not drawn at all, and keeps its
+  # row (T48). `Arrow#hidden?` records it; no README step reads it, and
+  # the crystal example "D9: [hidden] is recorded on the arrow" does.
+  @parser
+  Scenario: -[hidden]> is still a message in the flow
     Given the diagram:
       """
       @startuml
@@ -2917,12 +2948,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then there are 2 messages
-    And message 1 is solid
+    Then it is renderable
+    And there are 2 messages
 
-  # D10. Oracle: syntax error on line 2 (T52).
-  @differs
-  Scenario: burl accepts a bracketed colour with no #
+  # D10, fixed. Oracle: syntax error on line 2 (T52).
+  @parser
+  Scenario: A bracketed colour with no # is refused
     Given the diagram:
       """
       @startuml
@@ -2930,11 +2961,11 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then it is not renderable
 
-  # D10. Oracle: the source becomes a class diagram (T50).
-  @differs
-  Scenario: burl accepts -[plain]>
+  # D10, fixed. Oracle: the source becomes a class diagram (T50).
+  @parser
+  Scenario: -[plain]> is refused
     Given the diagram:
       """
       @startuml
@@ -2942,11 +2973,11 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then it is not renderable
 
-  # D10. Oracle: the source becomes a description diagram (T126).
-  @differs
-  Scenario: burl accepts two colours separated by ;
+  # D10, fixed. Oracle: the source becomes a description diagram (T126).
+  @parser
+  Scenario: Two colours separated by ; are refused
     Given the diagram:
       """
       @startuml
@@ -2954,11 +2985,11 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then it is not renderable
 
-  # D11. Oracle: legal, red and solid (T53).
-  @differs
-  Scenario: burl refuses a bracket before the only dash
+  # D11, fixed. Oracle: legal, red and solid (T53).
+  @parser
+  Scenario: A bracket before the only dash is a solid coloured arrow
     Given the diagram:
       """
       @startuml
@@ -2966,11 +2997,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 is solid
+    And message 1 has a normal head
 
-  # D12. Oracle: legal, drawn like -> (T57).
-  @differs
-  Scenario: burl refuses an underscore beside the head
+  # D12, fixed. Oracle: legal, drawn like -> (T57).
+  @parser
+  Scenario: An underscore beside the head changes nothing
     Given the diagram:
       """
       @startuml
@@ -2978,11 +3011,14 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 is solid
+    And message 1 has a normal head
 
-  # D12. Oracle: legal, the line slants 10 pixels (T58).
-  @differs
-  Scenario: burl refuses an inclination
+  # D12, fixed. Oracle: legal, the line slants 10 pixels (T58). The slant is
+  # recorded (Arrow#inclination) and not drawn.
+  @parser
+  Scenario: An inclination is accepted
     Given the diagram:
       """
       @startuml
@@ -2990,9 +3026,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 points right
+    And message 1 has a normal head
 
   # D13. Oracle: the message goes from B to A (data-entity-1 is B, T4).
+  # deliberate: from/to record the endpoints as written and the reversal
+  # is in the direction; Message#sender/#receiver give the oracle's reading.
   @differs
   Scenario: burl records a leftward arrow from its written left name
     Given the diagram:
@@ -3006,6 +3046,8 @@ Feature: Arrows and messages
     And message 1 points left
 
   # D13. Oracle: a message from A to the right edge (T86).
+  # deliberate: as above -- the edge is recorded where it is written, and
+  # Message#sender is "A".
   @differs
   Scenario: burl records ]<- as starting at the right edge
     Given the diagram:
@@ -3018,9 +3060,9 @@ Feature: Arrows and messages
     Then message 1 starts at the right edge
     And message 1 points left
 
-  # D14. Oracle: B is activated (T76).
-  @differs
-  Scenario: burl reads ++ touching the target as part of its name
+  # D14, fixed. Oracle: B is activated (T76).
+  @parser
+  Scenario: ++ touching the target is an activation
     Given the diagram:
       """
       @startuml
@@ -3028,12 +3070,14 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then participant "B++" exists
-    And message 1 goes from "A" to "B++"
+    Then there are 2 participants
+    And participant "B" exists
+    And message 1 goes from "A" to "B"
+    And message 1 activates the target
 
-  # D15. Oracle: legal (T77).
-  @differs
-  Scenario: burl refuses a lifeline colour with no activation
+  # D15, fixed. Oracle: legal (T77). The colour is Message#life_color.
+  @parser
+  Scenario: A lifeline colour needs no activation
     Given the diagram:
       """
       @startuml
@@ -3041,11 +3085,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 is labelled "x"
 
-  # D16. Oracle: not a sequence message; the source becomes an activity diagram (T75).
-  @differs
-  Scenario: burl accepts two activation markers
+  # D16, fixed. Oracle: not a sequence message; the source becomes an activity diagram (T75).
+  @parser
+  Scenario: Two activation markers are refused
     Given the diagram:
       """
       @startuml
@@ -3053,13 +3098,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 activates the target
-    And message 1 deactivates the target
+    Then it is not renderable
+    And there are 0 messages
 
-  # D16. Oracle: not a sequence message (T142).
-  @differs
-  Scenario: burl accepts **++
+  # D16, fixed. Oracle: not a sequence message (T142).
+  @parser
+  Scenario: **++ is refused
     Given the diagram:
       """
       @startuml
@@ -3067,13 +3111,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 creates the target
-    And message 1 activates the target
+    Then it is not renderable
+    And there are 0 messages
 
-  # D18. Oracle: a short message from the left, and no participant "?" (T91).
-  @differs
-  Scenario: burl reads ? as a participant
+  # D18, fixed. Oracle: a short message from the left, and no participant "?" (T91).
+  # The shortness is Message#short?.
+  @parser
+  Scenario: ? is the edge, not a participant
     Given the diagram:
       """
       @startuml
@@ -3081,12 +3125,26 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then there are 2 participants
-    And participant "?" exists
+    Then there are 1 participants
+    And participant "?" does not exist
+    And message 1 starts at the left edge
 
-  # D19. Oracle: a message from the left edge (T93).
-  @differs
-  Scenario: burl refuses an arrow with no left endpoint
+  # D18, fixed. Oracle: a short message to the right (T92).
+  @parser
+  Scenario: ? on the right is the right edge
+    Given the diagram:
+      """
+      @startuml
+      A ->? : x
+      @enduml
+      """
+    When it is parsed
+    Then there are 1 participants
+    And message 1 ends at the right edge
+
+  # D19, fixed. Oracle: a message from the left edge (T93).
+  @parser
+  Scenario: An arrow with no left endpoint starts at the left edge
     Given the diagram:
       """
       @startuml
@@ -3094,11 +3152,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 starts at the left edge
+    And message 1 is labelled "x"
 
-  # D19. Oracle: a message to the right edge (T94).
-  @differs
-  Scenario: burl refuses an arrow with no right endpoint
+  # D19, fixed. Oracle: a message to the right edge (T94).
+  @parser
+  Scenario: An arrow with no right endpoint ends at the right edge
     Given the diagram:
       """
       @startuml
@@ -3106,11 +3166,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 ends at the right edge
 
-  # D20. Oracle: legal; only the first character is read (T100).
-  @differs
-  Scenario: burl refuses a free run of activation characters on an edge message
+  # D20, fixed. Oracle: legal; only the first character is read (T100).
+  @parser
+  Scenario: A free run of activation characters on an edge message reads its first
     Given the diagram:
       """
       @startuml
@@ -3118,11 +3179,14 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 activates the target
+    And message 1 is labelled "y"
 
-  # D21. Oracle: legal multicast (T102).
-  @differs
-  Scenario: burl refuses a multicast
+  # D21, fixed. Oracle: legal multicast (T102); C is a column. The extra
+  # receivers are Message#multicast.
+  @parser
+  Scenario: A multicast adds its extra receivers as participants
     Given the diagram:
       """
       @startuml
@@ -3130,11 +3194,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And there are 3 participants
+    And message 1 goes from "A" to "B"
 
-  # D21. Oracle: legal parallel message (T103).
-  @differs
-  Scenario: burl refuses a parallel message
+  # D21, fixed. Oracle: legal parallel message (T103). Message#parallel?.
+  @parser
+  Scenario: A parallel message is read
     Given the diagram:
       """
       @startuml
@@ -3143,11 +3209,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And there are 2 messages
+    And message 2 goes from "A" to "C"
 
-  # D21. Oracle: legal (T105).
-  @differs
-  Scenario: burl refuses a stereotype on a message
+  # D21, fixed. Oracle: legal (T105). Message#stereotype.
+  @parser
+  Scenario: A stereotype on a message is read
     Given the diagram:
       """
       @startuml
@@ -3155,11 +3223,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 is labelled "x"
 
-  # D21. Oracle: legal (T106).
-  @differs
-  Scenario: burl refuses a URL on a message
+  # D21, fixed. Oracle: legal (T106). Message#url.
+  @parser
+  Scenario: A URL on a message is read
     Given the diagram:
       """
       @startuml
@@ -3167,11 +3236,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 is labelled "x"
 
-  # D21. Oracle: legal, the code is LA (T108).
-  @differs
-  Scenario: burl refuses an aliased endpoint
+  # D21, fixed. Oracle: legal, the code is LA (T108).
+  @parser
+  Scenario: An aliased endpoint names its code
     Given the diagram:
       """
       @startuml
@@ -3179,11 +3249,30 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 goes from "LA" to "B"
+    And participant "LA" is displayed as "Long A"
 
-  # D22. Oracle: syntax error on line 2 (T153).
-  @differs
-  Scenario: burl accepts a space between the arrow and ]
+  # DEFECT: D21's anchors. Oracle: legal, and under puma drawn as if the
+  # anchor were absent (probe p028). burl refuses them: an anchor means
+  # something only to the teoz anchor link (G7), which burl refuses too
+  # (D25, and !pragma teoz is preprocessor), so reading one alone would
+  # accept half a feature. Asserts today's refusal.
+  @defect
+  Scenario: burl refuses an anchor on a message
+    Given the diagram:
+      """
+      @startuml
+      {s} A -> B : x
+      @enduml
+      """
+    When it is parsed
+    Then it is not renderable
+    And line 2 is unsupported as "{s}"
+
+  # D22, fixed. Oracle: syntax error on line 2 (T153).
+  @parser
+  Scenario: A space between the arrow and ] is refused
     Given the diagram:
       """
       @startuml
@@ -3191,12 +3280,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 ends at the right edge
+    Then it is not renderable
+    And there are 0 messages
 
-  # D22. Oracle: syntax error on line 2 (T154).
-  @differs
-  Scenario: burl accepts a space between [ and the arrow
+  # D22, fixed. Oracle: syntax error on line 2 (T154).
+  @parser
+  Scenario: A space between [ and the arrow is refused
     Given the diagram:
       """
       @startuml
@@ -3204,12 +3293,24 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 starts at the left edge
+    Then it is not renderable
+    And there are 0 messages
 
-  # D23. Oracle: not a sequence message; the source becomes a class diagram (T109).
-  @differs
-  Scenario: burl accepts a $ in a bare name
+  # D22, fixed. Oracle: syntax error on line 2 (T139).
+  @parser
+  Scenario: A space between a half head and ] is refused
+    Given the diagram:
+      """
+      @startuml
+      A -\ ] : x
+      @enduml
+      """
+    When it is parsed
+    Then it is not renderable
+
+  # D23, fixed. Oracle: not a sequence message; the source becomes a class diagram (T109).
+  @parser
+  Scenario: A $ in a bare name is refused
     Given the diagram:
       """
       @startuml
@@ -3217,9 +3318,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then participant "A$" exists
+    Then it is not renderable
+    And participant "A$" does not exist
+    And there are 0 participants
 
   # D24. Oracle: two lines, "line1" and "line2" (T63).
+  # deliberate: a label is kept unparsed, creole and escapes included; G9
+  # (\n, \r, \l, \t, \\) is the renderer's to apply.
   @differs
   Scenario: burl keeps \n in a label verbatim
     Given the diagram:
@@ -3231,10 +3336,10 @@ Feature: Arrows and messages
     When it is parsed
     Then message 1 is labelled "line1\nline2"
 
-  # D25. Oracle: an anchor link under teoz (T104); this line alone is a
-  # syntax error on line 2 (T157).
-  @differs
-  Scenario: burl reads an anchor link as a message between two new participants
+  # D25, fixed. Oracle: an anchor link under teoz (T104); this line alone is a
+  # syntax error on line 2 (T157). Either way it is not a message.
+  @parser
+  Scenario: An anchor link is refused by name
     Given the diagram:
       """
       @startuml
@@ -3242,8 +3347,23 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then participant "{s}" exists
-    And message 1 goes from "{s}" to "{e}"
+    Then it is not renderable
+    And there are 0 participants
+    And line 2 is unsupported as "{s} <-> {e}"
+
+  # D26, fixed. Oracle: an unknown colour name is refused; the source
+  # becomes a class diagram (probe p023, scratchpad/fix/03).
+  @parser
+  Scenario: An unknown colour name in the bracket is refused
+    Given the diagram:
+      """
+      @startuml
+      A -[#zzz]> B
+      @enduml
+      """
+    When it is parsed
+    Then it is not renderable
+    And line 2 is unsupported as "#zzz"
 
   # ------------------------------------------------------------------
   # The renderer: what the folds must produce, from the oracle's drawing.
@@ -3400,7 +3520,8 @@ Feature: Arrows and messages
 
   # G2: dressing2 is `_?>>?(?:[ox][%s]|\(\d+\))?` (CommandArrow.java:124),
   # so an inclination and a terminator cannot share the right end.
-  @unmeasured @oracle
+  # Measured 2026-09-26: exit 200 (probe scratchpad/fix/03/p058.puml).
+  @oracle
   Scenario: An inclination and a cross on the same end are a syntax error
     Given the diagram:
       """
@@ -3410,3 +3531,16 @@ Feature: Arrows and messages
       """
     When it is run through the oracle
     Then the oracle exits 200
+
+  # G2, Open question 9: the parser agrees with the oracle's exit 200.
+  @parser
+  Scenario: The parser refuses an inclination and a cross on the same end
+    Given the diagram:
+      """
+      @startuml
+      A ->(10)x B : x
+      @enduml
+      """
+    When it is parsed
+    Then it is not renderable
+    And there are 0 messages

@@ -1838,9 +1838,9 @@ Feature: Errors and refusal
     And it is refused naming "empty diagram"
     And it is not renderable
 
-  # T41 -- N8
-  @parser @differs
-  Scenario: The parser reads a headless one-dash arrow as a message
+  # T41 -- N8, fixed by area 03 (D8): the oracle reclassifies the source
+  @parser
+  Scenario: The parser refuses a headless one-dash arrow
     Given the diagram:
       """
       @startuml
@@ -1849,11 +1849,13 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then there are 2 messages
+    Then it is not renderable
+    And there are 1 messages
+    And line 3 is unsupported as "-"
 
-  # T60 -- N9: sequence syntax the oracle accepts, refused as out of the grammar
-  @parser @differs
-  Scenario: The parser refuses a message from the left edge written without a bracket
+  # T60 -- N9, fixed by area 03 (D19): the omitted edge is the left one
+  @parser
+  Scenario: The parser reads a message from the left edge written without a bracket
     Given the diagram:
       """
       @startuml
@@ -1861,11 +1863,12 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "->"
+    Then it is renderable
+    And message 1 starts at the left edge
 
-  # T59 -- N9
-  @parser @differs
-  Scenario: The parser refuses a message with no target
+  # T59 -- N9, fixed by area 03 (D19): the omitted edge is the right one
+  @parser
+  Scenario: The parser reads a message with no target as one to the right edge
     Given the diagram:
       """
       @startuml
@@ -1873,7 +1876,8 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "Alice"
+    Then it is renderable
+    And message 1 ends at the right edge
 
   # T73 -- N9: both refuse; burl gives the wrong reason
   @parser

@@ -21,9 +21,11 @@ sources at that commit; paths are under
 **The names.** This document uses `src/plantuml.cr`'s vocabulary:
 `Message` (`from`, `to`, `label`, `activates?`, `deactivates?`,
 `creates?`, `destroys?`), `Arrow` (`style`, `left_head`, `right_head`,
-`direction`, `color`), `LineStyle` (`Solid`, `Dotted`), `Direction`
+`direction`, `color`, `left_circle?`, `right_circle?`, `hidden?`,
+`inclination`), `LineStyle` (`Solid`, `Dotted`), `Direction`
 (`LeftToRight`, `RightToLeft`, `Bidirectional`) and `Head` (`None`,
-`Open`, `Thin`, `HalfTop`, `HalfBottom`, `Cross`, `Circle`). Where the
+`Open`, `Thin`, `HalfTop`, `HalfBottom`, `ThinHalfTop`, `ThinHalfBottom`,
+`Cross`, `Circle`); S3 ends with how the Java model maps onto them. Where the
 Java model has a concept burl has no name for, the Java name is used
 and marked: `ArrowHead.{NORMAL,ASYNC,CROSSX,NONE}`,
 `ArrowPart.{FULL,TOP_PART,BOTTOM_PART}`,
@@ -432,6 +434,34 @@ and a circle of radius 4 (`CIRCLE`).
   (`CommandArrow.java:204-214, 404`): in T58 the line runs from y=55.07
   to y=65.07. Both ends' `(N)` are added: `A (5)<->(5) B` slants by 10 (T158).
 
+**In burl's vocabulary** (`Arrow`, `Head`; the model the D1-D5 fixes
+introduced). Every field names a *written* end: `left_head` is the
+glyph at the end written first, whichever participant sends; S1's
+reversal is in `direction` (and `Message#sender`). Read end for end, the
+Java rules above come out as:
+
+| Java at a written end | `Head` |
+|---|---|
+| `NONE` | `None`, or `Circle` when the end has a circle and nothing else (`o->` at the source) |
+| `NORMAL`, `FULL` | `Open` |
+| `ASYNC`, `FULL` | `Thin` |
+| `NORMAL`, `TOP_PART` / `BOTTOM_PART` | `HalfTop` / `HalfBottom` |
+| `ASYNC`, `TOP_PART` / `BOTTOM_PART` | `ThinHalfTop` / `ThinHalfBottom` |
+| `CROSSX` (any part) | `Cross` |
+
+and `ArrowDecoration.CIRCLE` is `left_circle?` / `right_circle?`,
+independent of the head: `->o` is `right_head == Open` with
+`right_circle?` (T23). `Circle` as a *head* survives only for the end
+whose one glyph is the circle, so that "what is drawn at the tip" stays
+one value where it can. The receiver's end is the one that takes the
+half; for `CommandArrow` that makes `\` top at the right end and bottom
+at the left, and `/->` a two-way arrow whose *right* head is the top
+half (probed 2026-09-26 under 1.2026.3: `L:head< R:half-top`). For an
+edge message (S7) the half follows the side the arrow is *drawn* on,
+which differs from the written side for `]-> A` and `A ->[`: `]-\ A`
+and `A -\[` are both bottom halves (same probe run). `(N)` is
+`inclination`, recorded and not drawn; `[hidden]` is `hidden?`.
+
 ### S4. Activation and life events after the target
 
 `manageActivations` (`CommandArrow.java:455-479 @ 87fe16c0`) reads the
@@ -463,6 +493,11 @@ first character, and for the four-character forms the third:
   discards every return value and answers `ok` (`CommandArrow.java:455-479`).
 - `lifecolor` tints the bar the activation opens (T150: the bar's
   `rect` has `fill="#00FF00"`; `CommandArrow.java:439-441`).
+- **In burl** the spec is `Message#activation`, verbatim (so `--++` and
+  `++--` stay distinct), read into `activates?`/`deactivates?`/
+  `creates?`/`destroys?` by the first and third characters as above;
+  the colour is `Message#life_color`, with or without an activation
+  (T77), recorded and not drawn.
 - Without an activation spec, `autoactivate on` activates or deactivates
   on its own (`CommandArrow.java:446-450`); that is area 04.
 - **Edge messages act on their one participant** whatever the
@@ -489,6 +524,13 @@ first character, and for the four-character forms the third:
   (T156).
 - `multicast` (`& C`) creates `C` as a column (T102); no arrow to `C` is
   drawn, under puma (T102) or in the ASCII picture under teoz (T159).
+- **In burl**: `"Long" as C` and `C as "Long"` introduce `C` drawn as
+  `Long`; the multicast receivers are `Message#multicast`, each a
+  participant; `&` is `Message#parallel?`; `<<...>>` and `[[...]]` are
+  `Message#stereotype` (verbatim) and `Message#url` (inside the
+  brackets). The stereotype must precede the URL (probe p055) and
+  may not be empty (p014); an edge message takes a URL and no
+  stereotype (p056, p057).
 
 ### S7. Edge messages
 
@@ -524,6 +566,13 @@ edge (T89).
 - A half head's part on an edge message follows `getArrowPart`
   (`CommandExoArrowAny.java:186-200`): `/` is bottom when the type's
   direction is +1 and top when -1, `\` the reverse (T98, T140).
+- **In burl** an edge message is a `Message` whose `from` or `to` is
+  `"["` or `"]"` -- the side, as written: `]-> A` has `from == "]"`.
+  `?` and an omitted edge (`-> A`, `A ->`) take the side of the
+  position they are written in (left form `"["`, right form `"]"`),
+  and `?` sets `Message#short?`. Its activation is `Message#activation`,
+  the whole run as written, with only the first character read into
+  the flags.
 
 ## Oracle transcripts
 
@@ -2549,36 +2598,41 @@ Every row of the *Arrows* and *Messages* tables, re-measured under
 ### Departures, new in this area
 
 Each row names what the oracle does (with transcripts), what
-`PlantUML.parse` does, and whether it looks deliberate. None of these
-was changed in the parser; they are recorded for whoever does.
+`PlantUML.parse` did when the area was measured (the *burl* column is
+that historical reading, kept so the row still says what was wrong),
+whether it looks deliberate, and its **Status**: FIXED (the commit),
+DELIBERATE (why), or DEFECT (open, and why it is not fixed). Each fixed
+row has a crystal example in `spec/arrows_spec.cr` named for it and a
+`@parser` scenario in the feature.
 
-| # | Form | Oracle | burl (`Arrow.parse` / `Parser#message`) | Deliberate? |
-|---|---|---|---|---|
-| D1 | `->o`, `o->o`, `->>o`, `-->o`, `o<->o`, `[->o A`, `A ->o]` | circle **and** head (T23, T26, T36, T96, T97, T117, T131) | `head_for` returns `Circle` for any end containing `o`, dropping the head | no: the "terminator wins" rule is right for `x` only |
-| D2 | `\-`, `/-`, `\\-`, `//-`, `A \-]` | `\` on the left end is the **bottom** half, `/` the top (T14, T15, T18, T19, T140; `CommandArrow.java:372-376`) | `\` is always `HalfTop`, `/` always `HalfBottom` | no |
-| D3 | `/-\`, `\-/` | only the right head is halved; the left is a full head (T20, T21; `ArrowConfiguration.java:149-156`) | two half heads | no |
-| D4 | `-\\`, `-//`, `\\-`, `//-`, `--\\` | one open (async) barb (T16-T19, T130) | `HalfTop`/`HalfBottom`: the async-ness is lost; `Head` has no async half | no: a missing enum member |
-| D5 | `A x- B` | cross at the source **and** a head at the target (T29) | `right_head` is `None` | no |
-| D6 | `A ->xB`, `A->xB:y` | no whitespace after `x`, so the target is `xB` with a normal head (T39, T121) | target `B` with a `Cross` | no |
-| D7 | `A X-> B` | uppercase `X` is a cross (case-insensitive patterns, T41) | `Unsupported` | no, but safe |
-| D8 | `A -o B`, `A o- B`, `A - B`, `A -- B`, `A -[#red]- B`, `[- A` | refused: reclassified as a class diagram (T30-T33, T122) or a syntax error (T101) | a renderable `Message` with no heads | no: burl lacks G4 |
-| D9 | `-[dashed]>`, `-[dotted]>`, `-[#red,dashed]>`, `-[hidden]>` | `dashed`/`dotted` make the line dotted (T46, T47, T49); `hidden` draws nothing (T48) | `Solid`; the keyword is kept in `#color` and never read | partly: "kept verbatim" was deliberate, but `LineStyle` is then wrong |
-| D10 | `-[plain]>`, `-[thickness=3]>`, `-[red]>`, `-[#red;#blue]>` | refused: class diagram (T50, T51), syntax error (T52), description diagram (T126) | renderable, bracket text in `#color` | no |
-| D11 | `A [#red]-> B` | legal: the bracket may precede the only dash (T53) | `Unsupported` (`PATTERN` requires `-+` before `[`) | no, but safe |
-| D12 | `-_>`, `->(10)`, `(10)<-`, `(5)<->(5)` | legal (T57, T58, T118, T158) | `Unsupported` | no, but safe |
-| D13 | `A <- B` and every reversed form | the message is **from `B` to `A`** (`data-entity-1` is `B`, T4 and 12 more; `CommandArrow.java:333-341`) | `from` `A`, `to` `B`, `Direction::RightToLeft` | arguably deliberate: burl records the lexeme as written and puts the reversal in `Direction`. A consumer asking "who sent it" must combine the two. Same for `]<- A` (burl: from `]`; oracle: `A` to the right edge, T86) |
-| D14 | `A -> B++` | activation of `B` (T76) | participant `B++`: `BARE_NAME` admits `+`, and the greedy name wins before `act` is tried | no: a real bug |
-| D15 | `A -> B #red : x` | legal: `lifecolor` without an activation (T77) | `Unsupported` (`MESSAGE` only admits a colour after an activation) | no, but safe |
-| D16 | `A -> B ++ --`, `**++`, `!!++`, `++!!` | not a sequence message: reclassified (T75, T142-T144) | accepted: `act` is a repeated group, so `activates?` and `deactivates?` (etc.) are both set | no |
-| D17 | `--` in any spec | deactivates the **source** (T68, T151; `CommandArrow.java:461-462`); `++--` activates the target and deactivates the source (T74) | `deactivates?` is a flag with no side; `CONFORMANCE.md` describes it as acting on the target | the flag is fine; the documentation of it is wrong, and a renderer must not close the target's bar |
-| D18 | `?-> A`, `A ->?`, `?<- A`, `A <-?` | a short edge message (T91, T92, T134, T135) | a participant named `?` | no |
-| D19 | `-> A`, `A ->` | an edge message with the edge implied (T93, T94) | `Unsupported` | no, but safe |
-| D20 | `[-> A +-*!` | legal: edge activation is any run of `+*!-` (T100) | `Unsupported` | no, but safe |
-| D21 | `& C` multicast, `&` parallel, `{a}` anchors, `<<stereo>>`, `[[url]]`, `"Long A" as LA ->` | legal (T102-T106, T108, T159) | `Unsupported` | deliberate enough: refusing is burl's rule for what it does not implement |
-| D22 | `A -> ] : x`, `[ -> A : x`, `A -\ ] : x` | syntax errors: the edge glyph must touch the arrow (T139, T153, T154) | accepted: `MESSAGE` allows `[ \t]*` around the arrow before `ENDPOINT` | no |
-| D23 | `A$ -> B` | not a sequence message: class diagram (T109) | participant `A$` (`BARE_NAME` is a negated class, much wider than G0's `code`) | no; area 02 owns the name rule |
-| D24 | `\n` in a label | two lines (T63) | the label is kept verbatim, `line1\nline2` | deliberate (labels are unparsed); the renderer must apply G9 |
-| D25 | `{s} <-> {e} : dur` (the anchor link, G7) | an anchor link under teoz (T104); alone, with no anchors set, a syntax error (T157) | a bidirectional `Message` between two new participants `{s}` and `{e}` | no: a real bug, hidden in T104 by the `!pragma` refusal only because that makes the whole diagram unrenderable anyway |
+| # | Form | Oracle | burl (`Arrow.parse` / `Parser#message`) | Deliberate? | Status |
+|---|---|---|---|---|---|
+| D1 | `->o`, `o->o`, `->>o`, `-->o`, `o<->o`, `[->o A`, `A ->o]` | circle **and** head (T23, T26, T36, T96, T97, T117, T131) | `head_for` returns `Circle` for any end containing `o`, dropping the head | no: the "terminator wins" rule is right for `x` only | FIXED (e3e46cd5) |
+| D2 | `\-`, `/-`, `\\-`, `//-`, `A \-]` | `\` on the left end is the **bottom** half, `/` the top (T14, T15, T18, T19, T140; `CommandArrow.java:372-376`) | `\` is always `HalfTop`, `/` always `HalfBottom` | no | FIXED (e3e46cd5) |
+| D3 | `/-\`, `\-/` | only the right head is halved; the left is a full head (T20, T21; `ArrowConfiguration.java:149-156`) | two half heads | no | FIXED (e3e46cd5) |
+| D4 | `-\\`, `-//`, `\\-`, `//-`, `--\\` | one open (async) barb (T16-T19, T130) | `HalfTop`/`HalfBottom`: the async-ness is lost; `Head` has no async half | no: a missing enum member | FIXED (e3e46cd5) |
+| D5 | `A x- B` | cross at the source **and** a head at the target (T29) | `right_head` is `None` | no | FIXED (e3e46cd5) |
+| D6 | `A ->xB`, `A->xB:y` | no whitespace after `x`, so the target is `xB` with a normal head (T39, T121) | target `B` with a `Cross` | no | FIXED (01f947ae) |
+| D7 | `A X-> B` | uppercase `X` is a cross (case-insensitive patterns, T41) | `Unsupported` | no, but safe | FIXED (01f947ae) |
+| D8 | `A -o B`, `A o- B`, `A - B`, `A -- B`, `A -[#red]- B`, `[- A` | refused: reclassified as a class diagram (T30-T33, T122) or a syntax error (T101) | a renderable `Message` with no heads | no: burl lacks G4 | FIXED (e3e46cd5) |
+| D9 | `-[dashed]>`, `-[dotted]>`, `-[#red,dashed]>`, `-[hidden]>` | `dashed`/`dotted` make the line dotted (T46, T47, T49); `hidden` draws nothing (T48) | `Solid`; the keyword is kept in `#color` and never read | partly: "kept verbatim" was deliberate, but `LineStyle` is then wrong | FIXED (e3e46cd5) |
+| D10 | `-[plain]>`, `-[thickness=3]>`, `-[red]>`, `-[#red;#blue]>` | refused: class diagram (T50, T51), syntax error (T52), description diagram (T126) | renderable, bracket text in `#color` | no | FIXED (e3e46cd5) |
+| D11 | `A [#red]-> B` | legal: the bracket may precede the only dash (T53) | `Unsupported` (`PATTERN` requires `-+` before `[`) | no, but safe | FIXED (01f947ae) |
+| D12 | `-_>`, `->(10)`, `(10)<-`, `(5)<->(5)` | legal (T57, T58, T118, T158) | `Unsupported` | no, but safe | FIXED (01f947ae) |
+| D13 | `A <- B` and every reversed form | the message is **from `B` to `A`** (`data-entity-1` is `B`, T4 and 12 more; `CommandArrow.java:333-341`) | `from` `A`, `to` `B`, `Direction::RightToLeft` | arguably deliberate: burl records the lexeme as written and puts the reversal in `Direction`. A consumer asking "who sent it" must combine the two. Same for `]<- A` (burl: from `]`; oracle: `A` to the right edge, T86) | DELIBERATE: `from`/`to` are the endpoints as written and `direction` carries the reversal, so a line reads back as it was written; `Message#sender`/`#receiver` (c72312ae) give the oracle's sender for every form, edge messages included |
+| D14 | `A -> B++` | activation of `B` (T76) | participant `B++`: `BARE_NAME` admits `+`, and the greedy name wins before `act` is tried | no: a real bug | FIXED (01f947ae) |
+| D15 | `A -> B #red : x` | legal: `lifecolor` without an activation (T77) | `Unsupported` (`MESSAGE` only admits a colour after an activation) | no, but safe | FIXED (01f947ae) |
+| D16 | `A -> B ++ --`, `**++`, `!!++`, `++!!` | not a sequence message: reclassified (T75, T142-T144) | accepted: `act` is a repeated group, so `activates?` and `deactivates?` (etc.) are both set | no | FIXED (01f947ae) |
+| D17 | `--` in any spec | deactivates the **source** (T68, T151; `CommandArrow.java:461-462`); `++--` activates the target and deactivates the source (T74) | `deactivates?` is a flag with no side; `CONFORMANCE.md` describes it as acting on the target | the flag is fine; the documentation of it is wrong, and a renderer must not close the target's bar | LEFT for area 04: the flags are right as they are (side-less, read off the token); which bar `--` closes is the activation fold's, and `Message#activation` keeps the order of a two-part spec for it. CONFORMANCE.md's row now says `--` acts on the sender (c72312ae) |
+| D18 | `?-> A`, `A ->?`, `?<- A`, `A <-?` | a short edge message (T91, T92, T134, T135) | a participant named `?` | no | FIXED (01f947ae) |
+| D19 | `-> A`, `A ->` | an edge message with the edge implied (T93, T94) | `Unsupported` | no, but safe | FIXED (01f947ae) |
+| D20 | `[-> A +-*!` | legal: edge activation is any run of `+*!-` (T100) | `Unsupported` | no, but safe | FIXED (01f947ae) |
+| D21 | `& C` multicast, `&` parallel, `{a}` anchors, `<<stereo>>`, `[[url]]`, `"Long A" as LA ->` | legal (T102-T106, T108, T159) | `Unsupported` | deliberate enough: refusing is burl's rule for what it does not implement | FIXED (46dbbdb2) for `&`, multicast, `<<stereo>>`, `[[url]]` and `as`: `Message#parallel?`, `#multicast`, `#stereotype`, `#url`, the alias as the code. DEFECT (open) for `{a}` anchors: refused `NotImplemented` by name; an anchor means something only to the teoz anchor link (D25), so reading one alone would accept half a feature |
+| D22 | `A -> ] : x`, `[ -> A : x`, `A -\ ] : x` | syntax errors: the edge glyph must touch the arrow (T139, T153, T154) | accepted: `MESSAGE` allows `[ \t]*` around the arrow before `ENDPOINT` | no | FIXED (01f947ae) |
+| D23 | `A$ -> B` | not a sequence message: class diagram (T109) | participant `A$` (`BARE_NAME` is a negated class, much wider than G0's `code`) | no; area 02 owns the name rule | FIXED (01f947ae) |
+| D24 | `\n` in a label | two lines (T63) | the label is kept verbatim, `line1\nline2` | deliberate (labels are unparsed); the renderer must apply G9 | DELIBERATE: labels are kept unparsed, verbatim; G9 is the renderer's |
+| D25 | `{s} <-> {e} : dur` (the anchor link, G7) | an anchor link under teoz (T104); alone, with no anchors set, a syntax error (T157) | a bidirectional `Message` between two new participants `{s}` and `{e}` | no: a real bug, hidden in T104 by the `!pragma` refusal only because that makes the whole diagram unrenderable anyway | FIXED (01f947ae) |
+| D26 | `A -[#zzz]> B`, `A -> B #zzz : x` | refused: an unknown colour name throws `NoSuchColorException`; class (probe p023) or activity diagram (p022) | accepted, the text recorded verbatim | no | FIXED (this commit): every `#` token of the bracket and the lifeline colour is checked against area 02's colour table (`valid_color?`), and an unknown one is refused by name (probes p022, p023, p059-p061) |
 
 ## Open questions
 
@@ -2623,5 +2677,7 @@ was changed in the parser; they are recorded for whoever does.
    `@unmeasured` scenario.
 9. **Can an inclination and a terminator share an end?** G2's
    `dressing2` offers `[ox][%s]` *or* `\(\d+\)`, not both, so
-   `A ->(10)x B` should be a syntax error. UNMEASURED; carried as an
-   `@unmeasured` scenario.
+   `A ->(10)x B` should be a syntax error. **Settled 2026-09-26**: exit
+   200 under 1.2026.3 (probe `scratchpad/fix/03/p058.puml`), and burl
+   refuses it too; the scenario is now `@oracle`, with a `@parser`
+   sibling.

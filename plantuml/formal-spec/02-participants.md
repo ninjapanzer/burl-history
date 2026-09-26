@@ -1661,7 +1661,7 @@ New rows. "Deliberate" means it follows an existing burl decision;
 | D14 | `actor Foo [` ... `]` | reclassified as a CLASS diagram, exit 0 (T69) | refused line by line | DELIBERATE: the `CONFORMANCE.md` rule that burl keeps a sequence diagram a sequence diagram. The opening line is refused as a declaration and each body line on its own |
 | D15 | `\n` in a display | two lines (T70) | the name keeps the two characters `\` `n` | DELIBERATE: a renderer obligation, not a parse difference. The renderer must split the drawn name at the two characters |
 | D16 | `hide unlinked`, `hide @unlinked`, `show unlinked` | implemented (T72-75) | `Unsupported` `NotImplemented` | DELIBERATE: `CONFORMANCE.md` refuses `hide` of anything but the footbox, by name |
-| D17 | Inline alias in a message, `"Long" as L -> Bob` | accepted (T42) | `Unsupported` | area 03; recorded because it creates a participant |
+| D17 | Inline alias in a message, `"Long" as L -> Bob` | accepted (T42) | `Unsupported` | FIXED by lane 03 (46dbbdb2): `"Long" as L` and `L as "Long"` endpoints introduce `L` drawn as `Long` (03, D21) |
 | D18 | `participant ""` | exit 200 (T12) | a participant with id `""` | FIXED (e4bc4ed1) |
 
 ## Open questions

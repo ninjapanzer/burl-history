@@ -66,11 +66,10 @@ module TranscriptProbes
 
   # N9: lines of the sequence grammar that are refused as `OutOfScope`
   # where R2 says `NotImplemented`. The reason is this area's; which
-  # construct gets which reason is the owning area's dispatch.
-  WRONG_REASON = {
-    "T59" => {3, "Alice", "03", "a message with no target"},
-    "T60" => {2, "->", "03", "a message from the left edge without a bracket"},
-  } of String => {Int32, String, String, String}
+  # construct gets which reason is the owning area's dispatch. (T59
+  # `Alice ->` and T60 `-> Bob` were area 03's rows: they are edge
+  # messages now, accepted rather than refused -- 03's D19.)
+  WRONG_REASON = {} of String => {Int32, String, String, String}
 end
 
 describe PlantUML::Unsupported do

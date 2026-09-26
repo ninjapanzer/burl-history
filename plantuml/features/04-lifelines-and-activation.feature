@@ -431,12 +431,10 @@ Feature: Lifelines and activation
     And it is not renderable
     And there are 2 participants
 
-  # DEFECT: B10 is area 03's D16. The fix is the `act` group of
-  # Parser::MESSAGE in src/plantuml/arrows.cr, which is not this area's
-  # file; flip this scenario when that lands.
-  @parser @defect
-  Scenario: two ++ tokens on one message are read as one activation
-    # T45 -- B10: the oracle stops treating the line as a sequence message
+  @parser
+  Scenario: two ++ tokens on one message are refused
+    # T45 -- B10, fixed by area 03 (D16): the oracle stops treating the
+    # line as a sequence message; the activation is one token
     Given the diagram:
       """
       @startuml
@@ -444,7 +442,8 @@ Feature: Lifelines and activation
       @enduml
       """
     When it is parsed
-    Then message 1 activates the target
+    Then it is not renderable
+    And there are 0 messages
 
   # ------------------------------------------------- parser: refusals (B12)
 

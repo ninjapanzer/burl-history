@@ -97,10 +97,15 @@ whole line: it is anchored at both ends.
   name is G1. `create participant X`, and `create "Long" as X`, are declarations
   that also raise a CREATE (`CommandParticipant.java:194-195 @ 87fe16c`; T21).
 
-In burl's parser, G1 is `Parser#lifeline`: `/\A(activate|deactivate|destroy|create)\s+(.+)\z/i`,
-and the colour is only the last `\s#\S+`. `Return` is `/\Areturn\b(.*)\z/i`. G8 is the
-`act` group of `Parser::MESSAGE`, which allows any number of tokens, each
-with its own colour. G4, G5 and G7 have no rule in burl's parser. See *Where burl differs*.
+In burl's parser (`src/plantuml/lifelines.cr`), G1, G4, G5, G6, G7 and the
+`create` half of G10 are each a rule of `Parser#lifeline_line`, reached from
+one line of `dispatch` by `LIFELINE_LINE`, the first-token test for all of
+them. A line that passes that test and matches none of the rules is refused
+as the oracle's syntax error. G8 is still the `act` group of
+`Parser::MESSAGE` (area 03's), which allows any number of tokens, each
+with its own colour (B10, B11). The refusals of *What is refused* are
+`Parser#refuse_activation_errors`, a pass over the elements after the
+parse (B12).
 
 ## Semantics
 
@@ -1845,36 +1850,44 @@ rows on the activation shorthands from *Messages*, reconciled against the transc
 
 | `CONFORMANCE.md` row | This shard | Reconciled |
 |---|---|---|
-| `++` and `--` after the target activate and deactivate | Read off the message, label unaffected | The token is written after the target. `++` acts on the **receiver** and `--` on the **sender** (T26). The flags are right, and a renderer must not read `#deactivates?` as "the target". |
+| `++` and `--` after the target activate and deactivate | Read off the message, label unaffected | The token is written after the target. `++` acts on the **receiver** and `--` on the **sender** (T26). The flags are right, and a renderer must not read `#deactivates?` as "the target". `CONFORMANCE.md`'s row now says so. |
 | `**` creates and `!!` destroys, in the same slot | Read into `#creates?` / `#destroys?` | Confirmed: T20 draws the same as T18, and T23 the same as T22. |
 | `activate` / `deactivate` / `destroy` name a participant | `Lifeline::Action` | Confirmed (T1), with the G1/G2 caveats below. |
 | `activate X #colour` tints the activation bar | Read, recorded, not acted on | Confirmed (T17). A second colour is the bar's border, and burl misreads that form (row B4). |
 | `return` is a dotted reply that also deactivates | Its own element, resolved against the stack by a renderer | Confirmed. It deactivates only when the stack is non-empty (T5), and which message it answers is fold step RETURN.1 (T3, T12). |
 | `create X` before a message draws the participant at that point | `Lifeline::Action::Create` | Confirmed (T18): the head is at the creating message's row. The message must be *to* X (T19). |
-| Activation nests, and an unbalanced `deactivate` is an error | Nothing checks the balance | **Half wrong.** Nesting is confirmed (T2, T28, T42). An unbalanced `deactivate` is an error only before the first message (T8). After one it is accepted and draws nothing (T4). The row should be split. |
+| Activation nests, and an unbalanced `deactivate` is an error | Nothing checks the balance | **Half wrong.** Nesting is confirmed (T2, T28, T42). An unbalanced `deactivate` is an error only before the first message (T8). After one it is accepted and draws nothing (T4). Split into two rows in `CONFORMANCE.md`, and the parser now refuses the T8 case (B12). |
 
-Where the parser at `src/plantuml.cr` disagrees with the oracle. Every row
-is `@differs` in the feature file. None of them is a deliberate departure. Each
-is a gap or a misreading, recorded rather than fixed, as briefed.
+Where the parser disagreed with the oracle, and what became of each row.
+None of them was a deliberate departure. Rows B1 to B9 and B12 were fixed
+in the commit named in the status column; B10 and B11 are area 03's to
+fix, because both live in `Parser::MESSAGE` and `Message`
+(`src/plantuml/arrows.cr`).
 
-| # | Source | The oracle | burl's parser | Transcript |
-|---|---|---|---|---|
-| B1 | `autoactivate on` / `off` | A mode switch | `Unsupported "autoactivate"`, reason `OutOfScope`, "not a line of the sequence grammar". The diagram is not renderable | T13, T14 |
-| B2 | `B++` / `B--` on their own line | `activate B` / `deactivate B` | `Unsupported "B++"` (`OutOfScope`) | T15 |
-| B3 | bare `deactivate` | Deactivates the top of the stack's receiver | `Unsupported "deactivate"` (`OutOfScope`) | T16 |
-| B4 | `activate B #DarkSalmon #blue` | B, background DarkSalmon, border blue | Target `"B #DarkSalmon"` and colour `#blue`, which adds a phantom participant `B #DarkSalmon` | T17 |
-| B5 | `ACTIVATE B#red` | B, colour red (G1 needs no space before the colour) | Target `"B#red"` and no colour, which adds a phantom participant | T40 |
-| B6 | `return #red failed` | Colour `#red`, label `failed` | `Return#label` is `"#red failed"` | T36 |
-| B7 | `& return b-back` | A parallel return | `Unsupported "&"` (`OutOfScope`) | T37 |
-| B8 | `create participant C` | Declares C and raises a CREATE | `Lifeline::Action::Create` with target `"participant C"`, which adds a phantom participant | T21 |
-| B9 | `activate B-C` | Syntax error (a hyphen is not a `name_char`) | `Lifeline` with target `"B-C"`, renderable | T53 |
-| B10 | `A -> B ++ ++ : twice` | Not a sequence message; the oracle draws a class diagram | One `Message`, `#activates?` true, renderable | T45 |
-| B11 | `A -> B ++ #gold : x` | `#gold` colours B's bar | `Message` has no field for it, so the colour is dropped. This is consistent with CONFORMANCE's "Colour, anywhere" row | T17, T47 |
-| B12 | The refusals in *What is refused* | Exit 200 | All parse as renderable. They are the renderer's to refuse, and the feature asserts them as `@renderer` | T7, T8, T19, T29, T30, T54, T56 |
+| # | Source | The oracle | burl's parser, before | Transcript | Status |
+|---|---|---|---|---|---|
+| B1 | `autoactivate on` / `off` | A mode switch | `Unsupported "autoactivate"`, reason `OutOfScope`, "not a line of the sequence grammar". The diagram is not renderable | T13, T14 | FIXED (bfef97fe): an `Autoactivate` element with `#on?`; any other `autoactivate` line is a syntax error |
+| B2 | `B++` / `B--` on their own line | `activate B` / `deactivate B` | `Unsupported "B++"` (`OutOfScope`) | T15 | FIXED (bfef97fe): a `Lifeline` Activate / Deactivate, with an optional `#colour` |
+| B3 | bare `deactivate` | Deactivates the top of the stack's receiver | `Unsupported "deactivate"` (`OutOfScope`) | T16 | FIXED (bfef97fe): a `BareDeactivate` element; with nothing on the stack it is refused (T54, B12) |
+| B4 | `activate B #DarkSalmon #blue` | B, background DarkSalmon, border blue | Target `"B #DarkSalmon"` and colour `#blue`, which adds a phantom participant `B #DarkSalmon` | T17 | FIXED (bfef97fe): target `B`, `#color` `#DarkSalmon`, `#line_color` `#blue` |
+| B5 | `ACTIVATE B#red` | B, colour red (G1 needs no space before the colour) | Target `"B#red"` and no colour, which adds a phantom participant | T40 | FIXED (bfef97fe) |
+| B6 | `return #red failed` | Colour `#red`, label `failed` | `Return#label` is `"#red failed"` | T36 | FIXED (bfef97fe): `Return#color` `#red`, label `failed`. `return #red` alone is the label `#red`, as the oracle draws it (G6 needs a space after the colour) |
+| B7 | `& return b-back` | A parallel return | `Unsupported "&"` (`OutOfScope`) | T37 | FIXED (bfef97fe): a `Return` with `#parallel?` |
+| B8 | `create participant C` | Declares C and raises a CREATE | `Lifeline::Action::Create` with target `"participant C"`, which adds a phantom participant | T21 | FIXED (bfef97fe): a `Lifeline` Create of `C` whose `#declaration` is the declared participant. The same fix is 02's D11 and D12: on a participant that already exists, the declaration path creates nothing and the line stays a `ParticipantDecl`. `create  actor C`, two spaces, is refused (probed: exit 200) |
+| B9 | `activate B-C` | Syntax error (a hyphen is not a `name_char`) | `Lifeline` with target `"B-C"`, renderable | T53 | FIXED (bfef97fe): `Unsupported "activate"`, `OutOfScope`, no participant |
+| B10 | `A -> B ++ ++ : twice` | Not a sequence message; the oracle draws a class diagram | One `Message`, `#activates?` true, renderable | T45 | DEFECT (open): area 03's D16, in `Parser::MESSAGE`'s `act` group (`arrows.cr`). The scenario is `@defect` |
+| B11 | `A -> B ++ #gold : x` | `#gold` colours B's bar | `Message` has no field for it, so the colour is dropped. This is consistent with CONFORMANCE's "Colour, anywhere" row | T17, T47 | DEFECT (open): the field belongs on `Message` (`arrows.cr`, area 03; its D15 is the same colour without an activation). `Message` also does not tell `++--` from `--++`, which the depth fold will need |
+| B12 | The refusals in *What is refused* | Exit 200 | All parse as renderable. They are the renderer's to refuse, and the feature asserts them as `@renderer` | T7, T8, T19, T29, T30, T54, T56 | FIXED (bfef97fe): the refused element becomes `Unsupported` (`OutOfScope`, the oracle's message in `#detail`), the pass stopping at the first. It follows `87fe16c`'s fold, so T55 is accepted where 1.2026.3 refuses it (*Open questions* 1). Two edges were probed rather than read: `**` straight after `...` is accepted, and `A -> A --++` is accepted, so the "already done" refusal is for lifeline commands only |
 
-B1 to B3 and B7 should be `NotImplemented`, not `OutOfScope`. They are in the
-grammar. The reason text "not a line of the sequence grammar" is the
-parser's `else` branch speaking, and it is untrue for them.
+The old parser gave B1 to B3 and B7 the reason `OutOfScope` and the text
+"not a line of the sequence grammar", which was the `else` branch of
+`dispatch` speaking, and untrue of them: they are in the grammar, and are
+now parsed.
+
+One reading that disagrees with the Grammar above, found while fixing:
+`returnfoo` is **accepted** by the 1.2026.3 oracle, as a return labelled
+`foo` (G6 says the first-token filter keeps it out; that is true at
+`87fe16c` at most). burl still refuses it, which is the safe direction.
 
 ## Open questions
 

@@ -87,7 +87,8 @@ cd plantuml && crystal spec        # no nix shell needed; zero dependencies
 
 All four run inside `nix flake check` as `checks.plantuml-spec`,
 `checks.plantuml-conformance`, `checks.plantuml-doc-examples` and
-`checks.plantuml-corpus`.
+`checks.plantuml-corpus`, and `features/check.sh` as
+`checks.plantuml-features`.
 
 **The oracle is not one of them.** The official native PlantUML image is
 50 MB and is a *generation-time* tool: it is run by hand, its verdicts
@@ -122,9 +123,10 @@ skinparam, layout, errors), every grammar rule citing the Java regex it
 was read from at a named commit and every behavioural claim citing a
 numbered oracle transcript. [`features/`](features/README.md) holds one
 Gherkin feature per area, written against a fixed step vocabulary, with
-five tags saying what each scenario is runnable against; no runner
-exists yet, and `features/check.sh` keeps the files to that shape until
-one does. `oracle.sh` is the instrument behind both.
+five tags saying what each scenario is runnable against. The parser
+scenarios run inside `crystal spec` (`spec/features_spec.cr`), the rest
+are reported pending, and `features/check.sh` (`checks.plantuml-features`)
+keeps all of them to that shape. `oracle.sh` is the instrument behind both.
 
 The two directories were written by nine agents in one evening against
 PlantUML 1.2026.3 (the nix-provided binary) and the Java at `87fe16c0`;

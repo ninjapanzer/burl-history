@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Shape check for the Gherkin features in this directory. No runner
-# exists yet (that is slice 2 of the PlantUML plan), so until one does
-# this is what keeps the files honest:
+# Shape check for the Gherkin features in this directory. The parser
+# scenarios run under `crystal spec` (../spec/features_spec.cr); the
+# renderer and oracle ones cannot run yet, so this is what keeps every
+# file honest:
 #
 #   - every Scenario carries at least one of the tags README.md
 #     defines, on the line above it;

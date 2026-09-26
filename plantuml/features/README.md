@@ -3,9 +3,11 @@
 One `.feature` file per area of `../formal-spec/`, same numbering. Each
 scenario is a claim from the spec, written so that a step-definition
 layer in Crystal can run it against `PlantUML.parse` today and against
-the renderer later. **No runner exists yet**; these are the tests we
-build against, and `features/check.sh` only checks their shape until a
-runner lands.
+the renderer later. **The parser scenarios run under `crystal spec`**
+(`../spec/features_spec.cr`: a `@parser` scenario, or one tagged none
+of `@renderer` `@oracle` `@unmeasured`, runs if its only `When` is
+`When it is parsed`; every other scenario is reported pending), and
+`features/check.sh` checks the shape of all of them.
 
 ## The step vocabulary
 

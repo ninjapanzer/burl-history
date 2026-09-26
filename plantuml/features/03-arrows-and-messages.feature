@@ -2766,9 +2766,11 @@ Feature: Arrows and messages
   # the comment names the oracle's answer and the D-row of the spec.
   # ------------------------------------------------------------------
 
-  # D1. Oracle: a circle AND a filled head at B (T23).
-  @differs
-  Scenario: burl reads ->o as a circle in place of the head
+  # D1, fixed. Oracle: a circle AND a filled head at B (T23). The circle
+  # itself is `Arrow#right_circle?`, which no README step reads; the
+  # crystal example "D1: o adds a circle ..." asserts it.
+  @parser
+  Scenario: ->o keeps the filled head beside the circle
     Given the diagram:
       """
       @startuml
@@ -2776,11 +2778,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then message 1 has a circle at the target
+    Then it is renderable
+    And message 1 points right
+    And message 1 has a normal head
 
-  # D2. Oracle: the bottom half, pointing at A (T14).
-  @differs
-  Scenario: burl reads \- as a top half head
+  # D2, fixed. Oracle: the bottom half, pointing at A (T14).
+  @parser
+  Scenario: \- is a bottom half head at the left end
     Given the diagram:
       """
       @startuml
@@ -2789,11 +2793,25 @@ Feature: Arrows and messages
       """
     When it is parsed
     Then message 1 points left
+    And message 1 has a bottom half head
+
+  # D2, fixed. Oracle: the top half, pointing at A (T15).
+  @parser
+  Scenario: /- is a top half head at the left end
+    Given the diagram:
+      """
+      @startuml
+      A /- B
+      @enduml
+      """
+    When it is parsed
+    Then message 1 points left
     And message 1 has a top half head
 
-  # D3. Oracle: a full head at A and a top half head at B (T20).
-  @differs
-  Scenario: burl reads /-\ as two half heads
+  # D3, fixed. Oracle: a full head at A and a top half head at B (T20).
+  # The head step reads the written right end of a two-way arrow.
+  @parser
+  Scenario: /-\ halves only the right head
     Given the diagram:
       """
       @startuml
@@ -2804,9 +2822,12 @@ Feature: Arrows and messages
     Then message 1 points both ways
     And message 1 has a top half head
 
-  # D4. Oracle: one open (async) barb above the line (T16).
-  @differs
-  Scenario: burl reads -\\ as a plain top half head
+  # D4, fixed. Oracle: one open (async) barb above the line (T16). That
+  # is `Head::ThinHalfTop`, which no README step names; the crystal
+  # example "D4: a doubled slash is one open (async) barb" asserts it.
+  # Here: it points right and is not read as the filled half.
+  @parser
+  Scenario: -\\ is not the filled top half head
     Given the diagram:
       """
       @startuml
@@ -2814,11 +2835,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then message 1 has a top half head
+    Then it is renderable
+    And message 1 points right
 
-  # D5. Oracle: a cross at A and a filled head at B (T29).
-  @differs
-  Scenario: burl reads x- as a cross with no head
+  # D5, fixed. Oracle: a cross at A and a filled head at B (T29).
+  @parser
+  Scenario: x- is a cross at the source and a normal head at the target
     Given the diagram:
       """
       @startuml
@@ -2827,7 +2849,7 @@ Feature: Arrows and messages
       """
     When it is parsed
     Then message 1 has a cross at the source
-    And message 1 has a none head
+    And message 1 has a normal head
 
   # D6. Oracle: the target is participant xB, with a filled head (T39).
   @differs
@@ -2854,9 +2876,9 @@ Feature: Arrows and messages
     When it is parsed
     Then it is not renderable
 
-  # D8. Oracle: "Illegal sequence arrow"; the source becomes a class diagram (T33).
-  @differs
-  Scenario: burl accepts an arrow with no head
+  # D8, fixed. Oracle: "Illegal sequence arrow"; the source becomes a class diagram (T33).
+  @parser
+  Scenario: An arrow with no head is refused
     Given the diagram:
       """
       @startuml
@@ -2864,13 +2886,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 is dotted
-    And message 1 has a none head
+    Then it is not renderable
+    And there are 0 messages
+    And line 2 is unsupported as "--"
 
-  # D8. Oracle: -o is not a sequence arrow (T30).
-  @differs
-  Scenario: burl accepts -o as a circle at the target
+  # D8, fixed. Oracle: -o is not a sequence arrow (T30).
+  @parser
+  Scenario: -o alone is refused
     Given the diagram:
       """
       @startuml
@@ -2878,12 +2900,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 has a circle at the target
+    Then it is not renderable
+    And there are 0 messages
 
-  # D8. Oracle: syntax error on line 2 (T101).
-  @differs
-  Scenario: burl accepts an edge message with no head
+  # D8, fixed. Oracle: syntax error on line 2 (T101).
+  @parser
+  Scenario: An edge message with no head is refused
     Given the diagram:
       """
       @startuml
@@ -2891,12 +2913,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And message 1 starts at the left edge
+    Then it is not renderable
+    And there are 0 messages
 
-  # D9. Oracle: dotted (T46).
-  @differs
-  Scenario: burl reads -[dashed]> as solid
+  # D9, fixed. Oracle: dotted (T46).
+  @parser
+  Scenario: -[dashed]> is dotted
     Given the diagram:
       """
       @startuml
@@ -2904,11 +2926,14 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then message 1 is solid
+    Then it is renderable
+    And message 1 is dotted
 
-  # D9. Oracle: the message is not drawn at all (T48).
-  @differs
-  Scenario: burl reads -[hidden]> as an ordinary message
+  # D9, fixed. Oracle: the message is not drawn at all, and keeps its
+  # row (T48). `Arrow#hidden?` records it; no README step reads it, and
+  # the crystal example "D9: [hidden] is recorded on the arrow" does.
+  @parser
+  Scenario: -[hidden]> is still a message in the flow
     Given the diagram:
       """
       @startuml
@@ -2917,12 +2942,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then there are 2 messages
-    And message 1 is solid
+    Then it is renderable
+    And there are 2 messages
 
-  # D10. Oracle: syntax error on line 2 (T52).
-  @differs
-  Scenario: burl accepts a bracketed colour with no #
+  # D10, fixed. Oracle: syntax error on line 2 (T52).
+  @parser
+  Scenario: A bracketed colour with no # is refused
     Given the diagram:
       """
       @startuml
@@ -2930,11 +2955,11 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then it is not renderable
 
-  # D10. Oracle: the source becomes a class diagram (T50).
-  @differs
-  Scenario: burl accepts -[plain]>
+  # D10, fixed. Oracle: the source becomes a class diagram (T50).
+  @parser
+  Scenario: -[plain]> is refused
     Given the diagram:
       """
       @startuml
@@ -2942,11 +2967,11 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then it is not renderable
 
-  # D10. Oracle: the source becomes a description diagram (T126).
-  @differs
-  Scenario: burl accepts two colours separated by ;
+  # D10, fixed. Oracle: the source becomes a description diagram (T126).
+  @parser
+  Scenario: Two colours separated by ; are refused
     Given the diagram:
       """
       @startuml
@@ -2954,7 +2979,7 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then it is not renderable
 
   # D11. Oracle: legal, red and solid (T53).
   @differs

@@ -1832,9 +1832,9 @@ Feature: Errors and refusal
     When it is parsed
     Then there are 0 participants
 
-  # T41 -- N8
-  @parser @differs
-  Scenario: The parser reads a headless one-dash arrow as a message
+  # T41 -- N8, fixed by area 03 (D8): the oracle reclassifies the source
+  @parser
+  Scenario: The parser refuses a headless one-dash arrow
     Given the diagram:
       """
       @startuml
@@ -1843,7 +1843,9 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then there are 2 messages
+    Then it is not renderable
+    And there are 1 messages
+    And line 3 is unsupported as "-"
 
   # T60 -- N9: sequence syntax the oracle accepts, refused as out of the grammar
   @parser @differs

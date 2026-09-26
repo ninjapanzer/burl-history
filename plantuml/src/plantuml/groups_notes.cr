@@ -1,5 +1,5 @@
 # Area 05 (formal-spec/05-groups-notes-dividers.md): groups, notes,
-# `ref`, dividers, spacers and page breaks.
+# `ref`, dividers and spacers.
 
 module PlantUML
   # A `note`, `hnote` or `rnote`, in either its one-line or its
@@ -175,12 +175,9 @@ module PlantUML
     DELAY = /\A(?:\.\.\.|…)(?:(.*)(?:\.\.\.|…))?\z/
     # `CommandHSpace.java:61-66`: `||`, optional digits, one or more `|`.
     GAP = /\A\|\|(\d*)\|+\z/
-    # `CommandNewpage.java:65-74`: a title must hold a letter, a digit,
-    # `_` or `.`.
-    NEWPAGE = /\A@?newpage(?:(?:\s*:\s*|\s+)(.*[\p{L}\p{N}_.].*))?\z/i
-    PAGES   = [NEWPAGE, /\Aignore\s*newpage\z/i, /\Aautonewpage\s+\d+\z/i]
 
-    # Dispatch's one call for a divider, a delay, a gap or a page break.
+    # Dispatch's one call for a divider, a delay or a gap. (Page breaks
+    # are area 01's `frame_line`, tried before this.)
     # True when the line was one, and has been recorded.
     private def spacing(text, raw, number) : Bool
       case
@@ -195,12 +192,6 @@ module PlantUML
           "a gap of #{m[1]} pixels does not fit an int; the reference implementation fails on it")
       when m = GAP.match(text)
         @elements << Spacer.new(number, raw, Spacer::Kind::Gap, pixels: m[1].to_i?)
-      when PAGES.any?(&.match(text))
-        # In the grammar and not implemented (D29): burl draws one page.
-        # Named by the first word, as every refusal before this was, so
-        # the construct areas 01, 06 and 08 assert is unchanged.
-        unsupported(number, raw, text.split(/[\s:]/).first, Unsupported::Reason::NotImplemented,
-          "page breaks: burl draws a diagram as one page")
       else
         return false
       end
@@ -211,10 +202,10 @@ module PlantUML
     # digit, `_`, `.` or `@`, or anything between quotes.
     QNAME = %q{(?:[\p{L}\p{N}_.@]+|["\x{201C}\x{201D}][^"\x{201C}\x{201D}]+["\x{201C}\x{201D}])}
     # `ColorParser.java:43`: at least two word characters.
-    COLOUR = %q{\#\w+[-\\|/]?\w+}
-    URL    = %q{\[\[[^\]]*\]\]}
+    COLOUR    = %q{\#\w+[-\\|/]?\w+}
+    NOTE_LINK = %q{\[\[[^\]]*\]\]}
 
-    REF_OVER  = /\Aref(?:#{COLOUR})?\s+over\s+#{QNAME}(?:\s*,\s*#{QNAME})*\s*(?:#{URL})?\s*/i
+    REF_OVER  = /\Aref(?:#{COLOUR})?\s+over\s+#{QNAME}(?:\s*,\s*#{QNAME})*\s*(?:#{NOTE_LINK})?\s*/i
     REF_LINE  = /#{REF_OVER}:(?<text>.*)\z/i
     REF_BLOCK = /#{REF_OVER}(?:\#\w+)?\z/i
     # `"end" [ws] ["ref"]`: a bare `end` closes a ref too (G12, T34).
@@ -259,7 +250,7 @@ module PlantUML
     # and then as a block. `NOTE_TAIL` is `stereo [colour] ws* [url] ws*`.
     NOTE_PREFIX = %q{\A(?:(?<amp>&)\s*)?(?<slash>/)?\s*}
     NOTE_STYLE  = %q{(?<style>[hr]?note)\s*(?:<<(?<stereo1>.*?)>>)?\s*}
-    NOTE_TAIL   = %q{\s*(?:<<(?<stereo2>.*?)>>)?\s*(?<color>} + COLOUR + %q{)?\s*(?<url>} + URL + %q{)?\s*}
+    NOTE_TAIL   = %q{\s*(?:<<(?<stereo2>.*?)>>)?\s*(?<color>} + COLOUR + %q{)?\s*(?<url>} + NOTE_LINK + %q{)?\s*}
 
     # `of` takes any amount of whitespace here, where the oracle's
     # one-line form takes exactly one character of it (D16, T52: two

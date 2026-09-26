@@ -46,7 +46,7 @@ module PlantUML
       when autonumber_line?(text)
         autonumber(text, raw, number)
       when spacing(text, raw, number)
-        # A divider, delay, gap or page break: area 05, groups_notes.cr.
+        # A divider, delay or gap: area 05, groups_notes.cr.
       when LIFELINE_LINE.matches?(text)
         lifeline_line(text, raw, number)
       when next_index = group_or_note(text, raw, number, lines, index)

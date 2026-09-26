@@ -689,7 +689,15 @@ end
 # with the frame rate unchanged at 58.1 fps — flake.nix carries the
 # reading. VSyncHint stays: still correct to request for tearing, does
 # no harm.
-Raylib.set_config_flags((Raylib::ConfigFlags::WindowResizable | Raylib::ConfigFlags::VSyncHint).value)
+#
+# `WindowAlwaysRun` (#577, an experiment in its own commit): without it,
+# raylib parks a minimized window's loop in `glfwWaitEvents`, and burl's
+# handoff listener -- fibers on this same thread, scheduled only when the
+# frame loop yields -- never runs, so a burl:// link to a minimized burl
+# was refused as "not answering" after 2 s + 10 s and the window stayed
+# hidden. The flag keeps the loop, and so the listener, running while
+# minimized; what that costs in idle CPU is measured in the commit.
+Raylib.set_config_flags((Raylib::ConfigFlags::WindowResizable | Raylib::ConfigFlags::VSyncHint | Raylib::ConfigFlags::WindowAlwaysRun).value)
 
 # BURL_UI_WINDOW=WIDTHxHEIGHT -- the render harness's fourth column
 # (#191, #256), and a test hook exactly like `BURL_UI_SCREENSHOT` and

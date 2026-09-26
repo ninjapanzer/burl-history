@@ -423,6 +423,9 @@ spec *ARGS:
         if printf '%s\n' "${all_shards[@]}" | grep -qxF -- "$1"; then
           shards=("$1"); shift
         else
+          # Array slice and a negative index: bash 4.3+ (this box has 5.x). The
+          # bash here lacks the completion builtins (`compgen`), so do not
+          # assume more than that from it.
           expected="$(printf '%s, ' "${all_shards[@]:0:${#all_shards[@]}-1}")"
           echo "unknown shard ${1:?}; expected ${expected%, } or ${all_shards[-1]}" >&2; exit 2
         fi ;;

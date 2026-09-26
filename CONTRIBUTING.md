@@ -77,10 +77,11 @@ citing where the decision is recorded. The decisions recorded here:
 - **pglite-embed** — research (ADR-0009), outside every gate but its own
   spec check and coverage. HANDOFF.md: *only relevant if pglite-embed/
   research resumes*.
-- **burl-otel** and **raylib-compose** — no coverage and no place on the
-  aggregate docs site, on purpose: their specs run in their own checks
-  (`checks.burl-otel-spec`, `checks.raylib-compose-spec`), and nothing
-  measures their coverage yet. raylib-compose's fmt and ameba
+- **burl-otel** and **raylib-compose** — not on the aggregate docs site, on
+  purpose (no reason was recorded beyond that); their specs run in their
+  own checks (`checks.burl-otel-spec`, `checks.raylib-compose-spec`).
+  Their **coverage is pending, not decided out**: nothing measures it yet,
+  and the rows say to revisit when a floor is first measured. raylib-compose's fmt and ameba
   registrations were proved by planting a defect (#571, 2026-09-25).
 - **plantuml** — no coverage floor and no docs, decided 2026-09-26: the
   shard is in active construction under the PlantUML plan, so a floor or

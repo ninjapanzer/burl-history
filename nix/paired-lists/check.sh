@@ -32,6 +32,13 @@
 # "names x, which the truth does not contain": name the check after the
 # shard it runs, or do not end it in `-spec`.
 #
+# One blind spot, unreachable today: the Nix side finds shards with
+# `builtins.readDir`, which types a symlink to a directory as "symlink",
+# not "directory". A root shard that is a symlink would drop out of the
+# truth and of the fileset together, and so pass silently. There are no
+# depth-1 symlinks in the tree; one would need `pathExists` on its
+# `shard.yml` instead of the type test.
+#
 # The grid it prints on success is the record of which shard is in which
 # list; CONTRIBUTING.md's "Adding a shard" points here instead of
 # keeping a copy that goes stale.
@@ -52,7 +59,25 @@ with_spec=$(for s in $shards; do [ -d "$s/spec" ] && echo "$s"; done)
 # is exactly $3 once surrounding blanks are ignored. Whole-line, because
 # `extra = [ ];` and `desc = [ ... ];` contain the end marker too and
 # stopping at the first of them extracts half a list.
-between() { awk -v a="$2" -v b="$3" '{ t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t) } f && t == b {exit} f {print} index($0, a) {f=1}' "$1"; }
+# And the start must match EXACTLY ONCE: a second match would be read as
+# nothing (this stops at the first block), which is the same quiet class as
+# a pattern that matches nothing. The refusal is written to a side file,
+# not to stdout: each list pipes its extraction through filters, and a
+# `grep -o` would drop an in-band marker as quietly as the bug it reports.
+ambig="$(mktemp)"
+trap 'rm -f "$ambig"' EXIT
+between() {
+  local n; n=$(awk -v a="$2" 'index($0, a) {c++} END {print c+0}' "$1")
+  if [ "$n" -ne 1 ]; then echo "$1 has $n lines matching '$2', not exactly one" >>"$ambig"; return; fi
+  awk -v a="$2" -v b="$3" '{ t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t) } f && t == b {exit} f {print} index($0, a) {f=1}' "$1"
+}
+# The one-line lists: the pattern must match exactly one line, for the
+# same reason.
+one_line() {
+  local n; n=$(grep -cE -- "$2" "$1")
+  if [ "$n" -ne 1 ]; then echo "$1 has $n lines matching '$2', not exactly one" >>"$ambig"; return; fi
+  grep -E -- "$2" "$1"
+}
 words() { tr -c 'A-Za-z0-9._-' '\n' | grep -v '^$'; }
 
 # name | file | how the members are pulled out | what the truth is
@@ -61,7 +86,7 @@ text[flake]=$(grep -oE '\./[a-z0-9-]+/flake-module\.nix' flake.nix | cut -d/ -f2
 truth[flake]=shards  # extra modules (nix/*, db) are allowed; see below
 text[fmt]=$(between nix/format/flake-module.nix 'formatPaths = [' '];' | grep -oE '"[^"]+"' | tr -d '"')
 truth[fmt]=shards+loose
-text[just-format]=$(grep -E '^ *paths=\(' justfile | sed 's/.*paths=(//; s/).*//' | words)
+text[just-format]=$(one_line justfile '^ *paths=\(' | sed 's/.*paths=(//; s/).*//' | words)
 truth[just-format]=shards+loose
 text[ameba]=$(awk '/^Globs:/{f=1; next} f && /^[^ ]/{exit} f' .ameba.yml | grep -E '^ *- ' | sed 's/^ *- *//; s#/.*##')
 truth[ameba]=shards+loose
@@ -71,11 +96,11 @@ text[just-lint]=$(awk 'index($0, "git ls-files --others --exclude-standard --") 
 truth[just-lint]=shards+loose
 text[arch-set]=$(between nix/arch/flake-module.nix 'fileset = lib.fileset.unions [' '];' | grep -oE '\.\./\.\./[a-z0-9-]+/src' | sed 's#\.\./\.\./##; s#/src##')
 truth[arch-set]=shards
-text[arch-find]=$(grep -E '^find [a-z]' nix/arch/shape-check.sh | grep -oE '[a-z0-9-]+/src' | sed 's#/src##')
+text[arch-find]=$(one_line nix/arch/shape-check.sh '^find [a-z]' | grep -oE '[a-z0-9-]+/src' | sed 's#/src##')
 truth[arch-find]=shards
-text[gl-prim]=$(grep -E 'bash gl-primitive-check\.sh ' ui/flake-module.nix | grep -oE '[a-z0-9-]+/src' | sed 's#/src##')
+text[gl-prim]=$(one_line ui/flake-module.nix 'bash gl-primitive-check\.sh ' | grep -oE '[a-z0-9-]+/src' | sed 's#/src##')
 truth[gl-prim]=shards
-text[just-spec]=$(grep -E '^ *all_shards=\(' justfile | sed 's/.*(//; s/).*//' | words)
+text[just-spec]=$(one_line justfile '^ *all_shards=\(' | sed 's/.*(//; s/).*//' | words)
 truth[just-spec]=with_spec
 text[spec-check]=$(grep -rhoE '(^|[^A-Za-z0-9-])(checks\.)?[a-z0-9-]+-spec *=' --include=flake-module.nix . | sed -E 's/^[^a-z]*//; s/^checks\.//; s/-spec *=$//' |
   while read -r n; do
@@ -88,6 +113,8 @@ text[coverage]=$(between nix/coverage/flake-module.nix 'suites = [' '];' | grep 
 truth[coverage]=shards
 text[docs]=$(between nix/docs/flake-module.nix 'siteShards = [' '];' | grep -oE 'dir = "[^"]+"' | cut -d'"' -f2 | sed 's/^burl-backend$/backend/; s/^burl-ui$/ui/')
 truth[docs]=shards
+
+while IFS= read -r a; do fail "extraction is ambiguous: $a"; done <"$ambig"
 
 lists="flake fmt just-format ameba lint-set just-lint arch-set arch-find gl-prim just-spec spec-check coverage docs"
 declare -A where=(
@@ -107,18 +134,29 @@ declare -A where=(
 )
 
 # Exclusions: list <TAB> member <TAB> reason. Comments and blanks skipped.
-excluded() { awk -F'\t' -v l="$1" -v m="$2" '!/^#/ && NF>=3 && $1==l && $2==m {f=1} END {exit !f}' "$excl"; }
-while IFS=$'\t' read -r l m r; do
+# Exclusions: list <TAB> member <TAB> status <TAB> reason <TAB> trigger.
+# Prints the row's status (decided | pending), or nothing.
+exclusion_status() { awk -F'\t' -v l="$1" -v m="$2" '!/^#/ && $1==l && $2==m {print $3; exit}' "$excl"; }
+while IFS=$'\t' read -r l m st r tr; do
   case "$l" in ''|'#'*) continue ;; esac
   [ -n "${where[$l]:-}" ] || fail "exclusions.tsv names an unknown list '$l'"
   [ -n "${r:-}" ] || fail "exclusions.tsv: '$l $m' has no reason"
+  case "${st:-}" in
+    decided) ;;
+    # "Not yet" must say what ends it, or it reads as "never" and has no
+    # one to answer for it.
+    pending) [ -n "${tr:-}" ] || fail "exclusions.tsv: '$l $m' is pending and names no trigger or owner" ;;
+    *) fail "exclusions.tsv: '$l $m' has status '${st:-}', not decided or pending" ;;
+  esac
 done < "$excl"
 
 declare -A cell
+n_decided=0
+n_pending=0
 for l in $lists; do
   members=$(printf '%s\n' "${text[$l]}" | grep -v '^$' | LC_ALL=C sort -u)
   if [ -z "$members" ]; then
-    fail "${where[$l]}: extraction found nothing (the pattern no longer matches the file)"
+    fail "${where[$l]}: extraction found nothing (the pattern no longer matches the file, or matched more than once -- see above)"
     continue
   fi
   case "${truth[$l]}" in
@@ -128,9 +166,11 @@ for l in $lists; do
   esac
   for m in $(printf '%s\n' "$want" | grep -v '^$' | LC_ALL=C sort -u); do
     present=0; printf '%s\n' "$members" | grep -qxF -- "$m" && present=1
-    if excluded "$l" "$m"; then
-      if [ "$present" = 1 ]; then fail "${where[$l]}: $m is excluded in exclusions.tsv but present; drop the exclusion"; cell[$l,$m]="!"
-      else cell[$l,$m]="x"; fi
+    st=$(exclusion_status "$l" "$m")
+    if [ -n "$st" ]; then
+      if [ "$present" = 1 ]; then fail "${where[$l]}: $m is excluded ($st) in exclusions.tsv but present; drop the exclusion"; cell[$l,$m]="!"
+      elif [ "$st" = pending ]; then cell[$l,$m]="?"; n_pending=$((n_pending + 1))
+      else cell[$l,$m]="x"; n_decided=$((n_decided + 1)); fi
     elif [ "$present" = 1 ]; then cell[$l,$m]="Y"
     else fail "${where[$l]}: $m is missing"; cell[$l,$m]="MISS"; fi
   done
@@ -149,13 +189,13 @@ for m in $shards $loose; do
   for l in $lists; do printf ' %-5s' "${cell[$l,$m]:--}"; done; echo
 done
 echo
-echo "Y present   x excluded (exclusions.tsv)   - not in this list's truth   MISS/! failure"
+echo "Y present   x decided out   ? pending (not yet; see its trigger)   - not in this list's truth   MISS/! failure"
 echo "Lists: $(for l in $lists; do printf '%s = %s; ' "$l" "${where[$l]}"; done)"
 echo
 echo "Exclusions:"
-grep -v '^#' "$excl" | grep -v '^$' | awk -F'\t' '{printf "  %-12s %-15s %s\n", $1, $2, $3}'
+grep -v '^#' "$excl" | grep -v '^$' | awk -F'\t' '{printf "  %-12s %-15s %-8s %s\n", $1, $2, $3, $4; if ($5 != "") printf "  %-12s %-15s %-8s -> %s\n", "", "", "", $5}'
 echo
 if [ "$failed" -eq 0 ]; then
-  echo "paired lists: $(echo $lists | wc -w) lists agree with the tree ($(echo $shards | wc -w) shards, $(echo $loose | wc -w) loose files)"
+  echo "paired lists: $(echo $lists | wc -w) lists agree with the tree ($(echo $shards | wc -w) shards, $(echo $loose | wc -w) loose files); $n_decided decided out, $n_pending pending"
 fi
 exit "$failed"

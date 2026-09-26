@@ -214,7 +214,7 @@ describe "autonumber (06)" do
         .construct.should eq "autonumber inc"
       refusal("autonumber 7\nautonumber inc B\nA -> B : one", 3)
         .construct.should eq "autonumber inc"
-      parse("autonumber 1.1\nautonumber inc B").renderable?.should be_true
+      parse("participant A\nautonumber 1.1\nautonumber inc B").renderable?.should be_true
     end
 
     it "refuses a resume before any start when a message follows it (T37)" do

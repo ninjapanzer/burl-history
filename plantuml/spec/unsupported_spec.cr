@@ -55,15 +55,10 @@ module TranscriptProbes
   # `pending` example below; delete its row when its area lands and the
   # property above it covers it.
   NOT_YET_REFUSED = {
-    "T18" => {"01", "N7: a body of blank-looking lines"},
     "T63" => {"05", "N4: end with no open group"},
     "T64" => {"05", "N4: else with no open group"},
     "T79" => {"04", "N5: an activation colour the oracle does not know"},
     "T85" => {"05", "N5: a gap too large for an int"},
-    "T91" => {"01", "N6: an empty title block"},
-    "T92" => {"01", "N6: an empty caption block"},
-    "T93" => {"01", "N6: an empty header block"},
-    "T94" => {"01", "N6: an empty footer block"},
   } of String => {String, String}
 
   # Sources on which `PlantUML.parse` raises today.

@@ -1394,6 +1394,59 @@ Alice -> Bob : hi
 @enduml
 ```
 
+**T78** (p1) -- an unclosed block comment after two body lines. Exit
+**0**; the lines before the comment are drawn, `Eve` and `Fay` are not.
+The frame was closed by G1 before the comment layer ate `@enduml`. With
+two body lines before the comment it is drawn; with one (T35) it was
+the welcome screen, and with none (T33) "Empty description".
+```
+@startuml
+Alice -> Bob : hi
+Carol -> Dave : x
+/' never closed
+Eve -> Fay : y
+@enduml
+```
+```
+     ┌─────┐          ┌───┐          ┌─────┐          ┌────┐
+     │Alice│          │Bob│          │Carol│          │Dave│
+     └──┬──┘          └─┬─┘          └──┬──┘          └──┬─┘
+        │      hi       │               │                │
+        │──────────────>│               │                │
+        │               │               │                │
+        │               │               │       x        │
+        │               │               │───────────────>│
+     ┌──┴──┐          ┌─┴─┐          ┌──┴──┐          ┌──┴─┐
+     │Alice│          │Bob│          │Carol│          │Dave│
+     └─────┘          └───┘          └─────┘          └────┘
+```
+The same body with no frame (p2) draws the same picture, exit 0.
+
+**T79** (p4) -- a trailing `\` on the line before `@enduml`. Exit
+**100**, `No valid @start/@end found, please check the version`: the
+line joined `@enduml` onto itself, so joining runs before framing.
+```
+@startuml
+Alice -> Bob : hi \
+@enduml
+```
+
+**T80** (p3) -- `legend right` with no `end legend`. Exit **200**,
+`[From string (line 3) ]`, `Syntax Error?` on `L1`: the block form
+failed, and `legend right` was then read as a one-line legend whose
+text is `right`.
+```
+@startuml
+legend right
+L1
+Alice -> Bob : hi
+@enduml
+```
+
+T78-T80 were taken after the rest, by the fixer lane, as
+`scratchpad/fix/01/p1.puml`, `p4.puml`, `p3.puml`; `p5.puml`
+(`participant A` alone) drew one participant, exit 0.
+
 ## Where burl differs
 
 `CONFORMANCE.md`'s rows for this area first, then this document's
@@ -1408,44 +1461,49 @@ probe file, against `src/plantuml.cr` at `c43f5ab2`.
 | `@startuml <name>` names the diagram | `#name` | names the output file only (T4) | agrees; extended: the name is not drawn |
 | An unclosed `@startuml` is not a diagram | `#complete?` false | pipe: **drawn** (T5); file: no diagram (T6) | **agrees with file mode, not pipe mode.** CONFORMANCE's row is right about file mode and silent about pipe mode |
 | `@start<other>` is another type | refused by name | drawn by its own factory (T16), or exit 200 if unknown (T17) | agrees (out of scope) |
-| Several diagrams in one file | refused | pipe draws each (T7); file writes one file each (T8) | deliberate departure, as CONFORMANCE says |
-| `'` and `/' ... '/` comments dropped | dropped | dropped (T25, T28, T29) | agrees for whole-line comments; **disagrees for inline and ill-closed ones**, D5-D7 below |
+| Several diagrams in one file | refused | pipe draws each (T7); file writes one file each (T8) | deliberate departure, as CONFORMANCE says: one fence is one picture |
+| `'` and `/' ... '/` comments dropped | dropped | dropped (T25, T28, T29) | agrees for whole-line comments; disagreed for inline and ill-closed ones, D5-D7 below: **FIXED** (`71ea4af6`), and CONFORMANCE's row rewritten to say so |
 | A trailing `'` is not a comment | kept | kept (T26, T27) | agrees |
-| `title`/`header`/`footer`/`caption` take the rest of the line | four fields | yes, **after a `:` or spaces separator, with quotes stripped** (T50, T51, T67) | **disagrees**, D10-D11 |
-| Any of them may open a block closed by `end title` etc. | yes | yes (T52-T54, T68) | agrees, except D12-D14 |
-| `legend` ... `end legend` | refused by name, block skipped | drawn (T71) | deliberate (not implemented); but D17 |
+| `title`/`header`/`footer`/`caption` take the rest of the line | four fields | yes, **after a `:` or spaces separator, with quotes stripped** (T50, T51, T67) | disagreed, D10-D11: **FIXED** (`71ea4af6`), CONFORMANCE's row rewritten |
+| Any of them may open a block closed by `end title` etc. | yes | yes (T52-T54, T68) | agrees, except D12-D14: D12 and D14 **FIXED** (`71ea4af6`), D13 open; CONFORMANCE's row rewritten |
+| `legend` ... `end legend` | refused by name, block skipped | drawn (T71) | deliberate (not implemented): burl does not draw a legend. D17 **FIXED** (`71ea4af6`); CONFORMANCE's row now names the one-line form |
 | Case of a keyword | case-insensitive | case-insensitive (T47, T54, T60, T75) -- **but `@startuml`/`@enduml` are case-sensitive** (T13) | agrees; burl also refuses `@STARTUML` (**burl:** `Unsupported construct="@STARTUML"`, not renderable), matching the oracle's rejection |
-| A rejected line reclassifies the diagram | one `Unsupported` element | T18/T19/T21: reclassified to `CLASS` **and drawn** with no `dot` on `PATH` | deliberate departure. CONFORMANCE says the reclassified diagram then dies on `dot`; under 1.2026.3 it did not (open question Q3) |
+| A rejected line reclassifies the diagram | one `Unsupported` element | T18/T19/T21: reclassified to `CLASS` **and drawn** with no `dot` on `PATH` | deliberate departure: burl reads sequence diagrams only, and refuses a line of another type by name. CONFORMANCE says the reclassified diagram then dies on `dot`; under 1.2026.3 it did not (open question Q3) |
 
 ### New findings
 
-Every row below is a place `src/plantuml.cr` does something the oracle
-does not. **None of them is recorded as deliberate anywhere**; each
-needs either a parser change or a reason written here. The feature
-scenarios tagged `@differs` assert burl's behaviour as it stands and
-say so.
+Every row below is a place `src/plantuml.cr` did something the oracle
+does not, at `c43f5ab2`. **None of them was recorded as deliberate**; each
+needs either a parser change or a reason written here. The *Status*
+column says which it got, after the fixer lane (`71ea4af6`, then `c415a877` on the coordinator's rulings): FIXED, with
+the commit; DELIBERATE, with the reason; DEFECT, open, with why. In the
+feature file a fixed row's scenario is `@parser`, a deliberate one's is
+`@differs` under a `# deliberate:` comment, and an open one's is
+`@defect` under a `# DEFECT:` comment. Its assertions are in
+`spec/frame_spec.cr`, one example per row.
 
-| # | Question | Oracle | burl (measured) |
-|---|---|---|---|
-| D1 | Lines before `@startuml` or after `@enduml` | ignored (T10, T11) | parsed as body. **burl:** t09 gives participants `["Zed", "Yan", "Alice", "Bob"]`; t10 gives `["Alice", "Bob", "Zed", "Yan"]`; both renderable |
-| D2 | `@endmindmap` (any `@end...`) inside `@startuml` | closes; the rest is outside (T12) | closes (`@closed = true`) and **keeps parsing**: t11 gives messages `Alice->Bob`, `Carol->Dave`, renderable |
-| D3 | `\startuml` / `\enduml` | directives (T15) | not recognised: **burl:** `Unsupported construct="\\startuml"`, `"\\enduml"` |
-| D4 | A frame with no participants: empty, blank, comment-only, title-only | not a sequence diagram -- welcome screen exit 0 (T22, T24), "Empty description" exit 200 (T23), or `CLASS` (T18, T20, T21) | **renderable**, zero participants (t31, t32, t33, t67, t64). `Title -> Bob : hi` gives `title="-> Bob : hi"`, participants `[]`, renderable |
-| D5 | `/' c '/ Alice -> Bob : hi` | message kept (T30) | **the line is dropped silently**: t18 gives zero elements and `renderable=true`. This breaks the parser's own "no line is ever discarded" rule |
-| D6 | `Alice -> Bob : hi /' tail '/` | label `hi` (T31) | label `"hi /' tail '/"` |
-| D7 | A block comment whose `'/` is not at the end of its line | does not close; eats the rest, exit 200 (T33) | closes at any line *containing* `'/`, drops that line, parses on: t21 gives one message, renderable |
-| D8 | Trailing `\` joins lines | joined (T36, T37, T39) | not joined: t25 gives label `"one \\"` and `Unsupported construct="two"`; t26 gives two `Unsupported` lines |
-| D9 | `newpage`, `@newpage`, `ignore newpage`, `autonewpage N` | in the sequence grammar (G16-G18; T43-T48) | refused with **`Reason::OutOfScope`, "not a line of the sequence grammar"** -- the wrong reason: they are in the grammar and not implemented, which is `NotImplemented` |
-| D10 | `title: X`, `header: X`, `footer: X`, `caption: X` | text is `X` (T50, T67) | text keeps the colon: `title=": Colon Title"`, `header=": Colon Head"`, etc. |
-| D11 | `title "X"` | text is `X` (T51) | `title="\"Quoted Title\""` |
-| D12 | `end  title` (two spaces) | not a terminator; exit 200 (T55) | accepted (`\Aend\s*title\z`): `title="One"`, renderable |
-| D13 | An empty `title`/`header`/`caption` block | exit 200 (T57, T70, T69) | empty string, renderable: `title=""`, `header=""`, `caption=""` |
-| D14 | A one-line text with no letter, digit, `_` or `.` (`title ---`) | exit 200 (T58) | `title="---"`, renderable |
-| D15 | A comment line inside a title block | removed (T64) | kept: `title="' hidden\nOne"` (the block is read raw, past the comment filter) |
-| D16 | `left`/`right`/`center` before `header`/`footer` | accepted, one-line and block (T66, T68) | refused as `Unsupported construct="left"`, `"right"`, `"center"`; for the block form each body line and `endheader` become `Unsupported` too (t56: four elements) |
-| D17 | One-line `legend X` | drawn (T74) | treated as a block opener: everything to end of source is skipped looking for `end legend`, so t60 is **incomplete** with one element |
-| D18 | An unclosed `title` block | exit 200 (T56) | not renderable, but `#title` swallows the rest: `title="One\nAlice -> Bob : hi\n@enduml"`, `complete=false`. Same outcome, recorded because the title text is wrong |
-| D19 | A second `@startuml` before `@enduml` | the first part is discarded (T9) | refused, as for two diagrams -- consistent with the deliberate row above |
+| # | Question | Oracle | burl (measured at `c43f5ab2`) | Status |
+|---|---|---|---|---|
+| D1 | Lines before `@startuml` or after `@enduml` | ignored (T10, T11) | parsed as body. **burl:** t09 gives participants `["Zed", "Yan", "Alice", "Bob"]`; t10 gives `["Alice", "Bob", "Zed", "Yan"]`; both renderable | **FIXED in part** (`71ea4af6`): no longer read into the diagram. **DELIBERATE** for the rest: each such line is refused by its first word, `OutOfScope`, "outside the @startuml ... @enduml frame", because no line is silently discarded (`09-errors-and-refusal.md` D5, R1). Ignoring them as the oracle does is that document's Q8 |
+| D2 | `@endmindmap` (any `@end...`) inside `@startuml` | closes; the rest is outside (T12) | closes (`@closed = true`) and **keeps parsing**: t11 gives messages `Alice->Bob`, `Carol->Dave`, renderable | **FIXED in part** (`71ea4af6`): any `@end` closes and nothing after it is read in. **DELIBERATE**: the line after it is refused, as D1 |
+| D3 | `\startuml` / `\enduml` | directives (T15) | not recognised: **burl:** `Unsupported construct="\\startuml"`, `"\\enduml"` | **FIXED** (`c415a877`), ruled by the coordinator: `\startuml` and `\enduml` are directives; 09's N11 scenario was flipped with it |
+| D4 | A frame with no participants: empty, blank, comment-only, title-only | not a sequence diagram -- welcome screen exit 0 (T22, T24), "Empty description" exit 200 (T23), or `CLASS` (T18, T20, T21) | **renderable**, zero participants (t31, t32, t33, t67, t64). `Title -> Bob : hi` gives `title="-> Bob : hi"`, participants `[]`, renderable | **FIXED** (`c415a877`), ruled the oracle's way (09's Q7): one `Unsupported` "empty diagram", `OutOfScope`, on the `@startuml` line (line 1 of a bare body), so it is not renderable. 05's D10, 09's N7 scenarios and ten `plantuml_spec.cr` fixtures were brought along; see that commit |
+| D5 | `/' c '/ Alice -> Bob : hi` | message kept (T30) | **the line is dropped silently**: t18 gives zero elements and `renderable=true`. This breaks the parser's own "no line is ever discarded" rule | **FIXED** (`71ea4af6`) |
+| D6 | `Alice -> Bob : hi /' tail '/` | label `hi` (T31) | label `"hi /' tail '/"` | **FIXED** (`71ea4af6`) |
+| D7 | A block comment whose `'/` is not at the end of its line | does not close; eats the rest, exit 200 (T33) | closes at any line *containing* `'/`, drops that line, parses on: t21 gives one message, renderable | **FIXED** (`71ea4af6`) |
+| D8 | Trailing `\` joins lines | joined (T36, T37, T39) | not joined: t25 gives label `"one \\"` and `Unsupported construct="two"`; t26 gives two `Unsupported` lines | **FIXED** (`71ea4af6`); it joins into `@enduml` too (T79) |
+| D9 | `newpage`, `@newpage`, `ignore newpage`, `autonewpage N` | in the sequence grammar (G16-G18; T43-T48) | refused with **`Reason::OutOfScope`, "not a line of the sequence grammar"** -- the wrong reason: they are in the grammar and not implemented, which is `NotImplemented` | **FIXED** (`71ea4af6`): `NotImplemented`, constructs `newpage` (also for `@newpage`), `ignore newpage`, `autonewpage` |
+| D10 | `title: X`, `header: X`, `footer: X`, `caption: X` | text is `X` (T50, T67) | text keeps the colon: `title=": Colon Title"`, `header=": Colon Head"`, etc. | **FIXED** (`71ea4af6`) |
+| D11 | `title "X"` | text is `X` (T51) | `title="\"Quoted Title\""` | **FIXED** (`71ea4af6`) |
+| D12 | `end  title` (two spaces) | not a terminator; exit 200 (T55) | accepted (`\Aend\s*title\z`): `title="One"`, renderable | **FIXED** (`71ea4af6`): the block does not close, and is refused on its `title` line (`OutOfScope`, "a title block with no end title") |
+| D13 | An empty `title`/`header`/`caption` block | exit 200 (T57, T70, T69) | empty string, renderable: `title=""`, `header=""`, `caption=""` | **FIXED** (`c415a877`): refused on the opening line, `OutOfScope`, construct the keyword, the field left nil. 09's N6 scenario was flipped with it |
+| D14 | A one-line text with no letter, digit, `_` or `.` (`title ---`) | exit 200 (T58) | `title="---"`, renderable | **FIXED** (`71ea4af6`): refused, `OutOfScope`, construct `title` |
+| D15 | A comment line inside a title block | removed (T64) | kept: `title="' hidden\nOne"` (the block is read raw, past the comment filter) | **FIXED** (`71ea4af6`) |
+| D16 | `left`/`right`/`center` before `header`/`footer` | accepted, one-line and block (T66, T68) | refused as `Unsupported construct="left"`, `"right"`, `"center"`; for the block form each body line and `endheader` become `Unsupported` too (t56: four elements) | **FIXED** (`71ea4af6`): read, and not recorded -- cosmetic |
+| D17 | One-line `legend X` | drawn (T74) | treated as a block opener: everything to end of source is skipped looking for `end legend`, so t60 is **incomplete** with one element | **FIXED** (`71ea4af6`): refused by name, `NotImplemented`, and the rest parses. The block form is tried first, as T72 and T80 show |
+| D18 | An unclosed `title` block | exit 200 (T56) | not renderable, but `#title` swallows the rest: `title="One\nAlice -> Bob : hi\n@enduml"`, `complete=false`. Same outcome, recorded because the title text is wrong | **FIXED** (`71ea4af6`): the `title` line is refused and the lines after it are read; `complete` is true |
+| D19 | A second `@startuml` before `@enduml` | the first part is discarded (T9) | refused, as for two diagrams -- consistent with the deliberate row above | **DELIBERATE**: one fence is one picture, and a restart that discards the lines before it would break "no line is ever discarded" |
+| D20 | An unclosed block comment with two or more body lines before it | the frame is closed and what precedes the comment is drawn, exit 0 (T78) | the comment eats `@enduml`, so `complete=false` and nothing is drawn | **FIXED** (`c415a877`): the frame counts as closed when an end directive followed the comment, so what precedes it is drawn; with one body line or none it is D4's refusal (T35, T33). A frame with no end directive at all stays incomplete |
 
 Not differences, recorded because they are easy to get wrong:
 
@@ -1455,8 +1513,15 @@ Not differences, recorded because they are easy to get wrong:
 - `!exit` is refused by name as a preprocessor directive (**burl:**
   `Unsupported construct="!exit"`), which is the out-of-scope rule for
   `!` lines; the oracle stops reading there (T76).
-- An unclosed block comment: the oracle draws no diagram (T35), and
-  burl is not renderable (`complete=false`). They agree on the outcome.
+- An unclosed block comment: with one body line or none before it the
+  oracle draws no diagram (T35, T33), and burl refuses it as an empty
+  diagram. With two or more the oracle draws them (T78), and since D20
+  was fixed so does burl. (This bullet used to claim agreement for every
+  unclosed comment, off T35 alone.) With no frame at all both draw what
+  precedes the comment (T78's p2).
+- A trailing `\` before `@enduml` joins it (T79): the oracle finds no
+  diagram, exit 100, and burl, which joins the same way since D8, has
+  an unclosed frame, not renderable.
 - A non-breaking-space separator: both read `NbspTitle` (T42).
 
 ## Open questions
@@ -1491,3 +1556,10 @@ Not differences, recorded because they are easy to get wrong:
 - **Q7. Where does `CommandMainframe` fit?** It is registered with the
   title commands (`CommonCommands.java:111`) and was not probed here.
   UNMEASURED; it probably belongs with this area's title family.
+- **Q8. What does burl do with an empty diagram (D4), and with the
+  lines an unclosed block comment leaves (D20)?** RULED (coordinator,
+  with `09-errors-and-refusal.md` Q7): the oracle's way -- refused, and
+  D20 follows T78, T35 and T33. Done in `c415a877`.
+- **Q9. Ignore the text outside the frame (D1, D2), or refuse it?**
+  `09-errors-and-refusal.md` Q8. burl refuses it today, by its first
+  word; the oracle ignores it.

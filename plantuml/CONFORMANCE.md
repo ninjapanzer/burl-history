@@ -218,20 +218,20 @@ was never reached.
 | A note may carry a background colour before its `:` | Read, recorded, not acted on | `reads a note's background colour without acting on it` |
 | A note may name a participant that does not exist yet | It is created, like any first mention | `reads every note placement` |
 | `note over X, Y` spans the columns *between* X and Y as well | The span is a renderer question; this records the two named ends | not yet |
-| Three more placements: `top`, `bottom` (arrow notes, drawn as left notes by 1.2026.3) and `across` (every column); `accross` is rejected by name | `NotePosition::Top`, `::Bottom`, `::Across`, with no participant; `accross` refused, quoting the oracle | not yet in this file -- asserted by `spec/groups_notes_spec.cr` (area 05, D15, D22), which this check does not read |
-| A `:` makes a note one-line, even with no text after it | `note over A :` is a note with text `""`; only a line with no `:` opens a block | not yet in this file -- `spec/groups_notes_spec.cr` (D20) |
-| A block note loses only the indentation its lines share | The rest is kept, so `  four` over `two` stays indented | not yet in this file -- `spec/groups_notes_spec.cr` (D31) |
+| Three more placements: `top`, `bottom` (arrow notes, drawn as left notes by 1.2026.3) and `across` (every column); `accross` is rejected by name | `NotePosition::Top`, `::Bottom`, `::Across`, with no participant; `accross` refused, quoting the oracle | `reads note across, one-line and as a block, and refuses accross by the oracle's message (D15, T50, T51)`, `reads note top and note bottom as arrow notes (D22, T60)` |
+| A `:` makes a note one-line, even with no text after it | `note over A :` is a note with text `""`; only a line with no `:` opens a block | `reads a colon with no text as a one-line empty note and keeps the rest (D20, T58)` |
+| A block note loses only the indentation its lines share | The rest is kept, so `  four` over `two` stays indented | `removes only the indentation a block note's lines share (D31, T99)` |
 
 ### Grouping
 
 | The rule | This shard | Asserted by |
 |---|---|---|
-| Seven opening keywords: `alt`, `opt`, `loop`, `par`, `break`, `critical`, `group` -- and two more, `par2` and `partition` (area 05, T1, T26) | `GroupKind`, which has all nine; `partition` is asserted by `spec/groups_notes_spec.cr` (D2), which this check does not read | `reads every group-opening keyword` |
+| Seven opening keywords: `alt`, `opt`, `loop`, `par`, `break`, `critical`, `group` -- and two more, `par2` and `partition` (area 05, T1, T26) | `GroupKind`, which has all nine | `reads every group-opening keyword`, `reads partition as a group keyword (D2, T26)` |
 | `else` separates branches, and may repeat | `GroupElse`, with its optional label | `reads every group-opening keyword` |
 | **`and` is not a keyword.** `par ... and ... end` is a syntax error | Refused by name, saying to use `else` | `refuses and as a par separator, because the reference implementation does` |
 | Every group closes with `end` | `GroupEnd` | `reads every group-opening keyword` |
-| `end` followed by any words closes a group: `end group`, `end alt`, `end note`, `end whatever words` (area 05, T12, T94). `end box` is not one of them: it is the box's closer, claimed before grouping | One rule, `end` plus any comment; `end note` and arbitrary words are asserted by `spec/groups_notes_spec.cr` (D6) | `accepts end group as well as a bare end` |
-| `group Label [second]` draws a second label on the frame -- on `group` only; any other keyword keeps the bracket in its label (area 05, T6) | `#secondary_label`, split off `group` only (`spec/groups_notes_spec.cr`, D5) | `reads a group's bracketed second label` |
+| `end` followed by any words closes a group: `end group`, `end alt`, `end note`, `end whatever words` (area 05, T12, T94). `end box` is not one of them: it is the box's closer, claimed before grouping | One rule, `end` plus any comment | `accepts end group as well as a bare end`, `reads end followed by any words, end note included, as closing a group (D6, T12, T94)` |
+| `group Label [second]` draws a second label on the frame -- on `group` only; any other keyword keeps the bracket in its label (area 05, T6) | `#secondary_label`, split off `group` only | `reads a group's bracketed second label`, `splits a trailing bracket off group only (D5, T6)` |
 | A group's label is free text | `loop 1000 times` is one label, not a count | `reads every group-opening keyword` |
 | An unclosed group is not an error to the oracle | Nothing checks the balance here either | not yet |
 | Groups nest | The elements are a flat stream with open/close markers; nesting is the renderer's to rebuild | not yet |

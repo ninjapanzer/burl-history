@@ -1,5 +1,5 @@
 # Area 05 (formal-spec/05-groups-notes-dividers.md): groups, notes,
-# `ref`, dividers and spacers.
+# `ref`, dividers, spacers and page breaks.
 
 module PlantUML
   # A `note`, `hnote` or `rnote`, in either its one-line or its
@@ -172,20 +172,35 @@ module PlantUML
       index
     end
 
-    # Dispatch's one call for a divider, a delay or a gap. True when the
-    # line was one, and has been recorded.
+    # `CommandDivider.java:61-68`: the label is greedy, so extra `=` are
+    # part of it (G21, T69).
+    DIVIDER = /\A==\s*(.*)\s*==\z/
+    # `CommandDelay.java:62-66`: `...` or `…`, optionally a greedy label
+    # that itself ends in `...` or `…` (G22).
+    DELAY = /\A(?:\.\.\.|…)(?:(.*)(?:\.\.\.|…))?\z/
+    # `CommandHSpace.java:61-66`: `||`, optional digits, one or more `|`.
+    GAP = /\A\|\|(\d*)\|+\z/
+    # `CommandNewpage.java:65-74`: a title must hold a letter, a digit,
+    # `_` or `.`.
+    NEWPAGE = /\A@?newpage(?:(?:\s*:\s*|\s+)(.*[\p{L}\p{N}_.].*))?\z/i
+    PAGES   = [NEWPAGE, /\Aignore\s*newpage\z/i, /\Aautonewpage\s+\d+\z/i]
+
+    # Dispatch's one call for a divider, a delay, a gap or a page break.
+    # True when the line was one, and has been recorded.
     private def spacing(text, raw, number) : Bool
       case
-      when m = /\A==+\s*(.*?)\s*==+\z/.match(text)
-        @elements << Divider.new(number, raw, m[1])
-      when m = /\A\.\.\.(.*?)\.\.\.\z/.match(text)
-        @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1].presence)
-      when text == "..."
-        @elements << Spacer.new(number, raw, Spacer::Kind::Delay)
-      when m = /\A\|\|(\d*)\|\|\z/.match(text)
+      when m = DIVIDER.match(text)
+        @elements << Divider.new(number, raw, m[1].strip)
+      when m = DELAY.match(text)
+        @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1]?.presence)
+      when m = GAP.match(text)
         @elements << Spacer.new(number, raw, Spacer::Kind::Gap, pixels: m[1].to_i?)
-      when text == "|||"
-        @elements << Spacer.new(number, raw, Spacer::Kind::Gap)
+      when PAGES.any?(&.match(text))
+        # In the grammar and not implemented (D29): burl draws one page.
+        # Named by the first word, as every refusal before this was, so
+        # the construct areas 01, 06 and 08 assert is unchanged.
+        unsupported(number, raw, text.split(/[\s:]/).first, Unsupported::Reason::NotImplemented,
+          "page breaks: burl draws a diagram as one page")
       else
         return false
       end

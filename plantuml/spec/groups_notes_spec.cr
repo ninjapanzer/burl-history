@@ -208,4 +208,60 @@ describe "area 05: groups, notes, dividers" do
       d.renderable?.should be_true
     end
   end
+  describe "dividers, delays, gaps and pages" do
+    it "keeps extra equals signs in a divider's text (D26, T69)" do
+      d = parse("@startuml\n===x===\n====\n== a == b ==\n@enduml")
+      d.elements.map(&.as(PlantUML::Divider).text).should eq ["=x=", "", "a == b"]
+    end
+
+    it "refuses an unbalanced divider and a single = (T70, T71)" do
+      d = parse("@startuml\nA -> B : m1\n== open only\n= single =\n@enduml")
+      d.unsupported.map(&.line_number).should eq [3, 4]
+    end
+
+    it "reads the Unicode ellipsis as a delay, on either side (D27, T75)" do
+      d = parse("@startuml\n…\n…later…\n...mixed…\n@enduml")
+      spacers = d.elements.map(&.as(PlantUML::Spacer))
+      spacers.map(&.kind).uniq.should eq [PlantUML::Spacer::Kind::Delay]
+      spacers.map(&.text).should eq [nil, "later", "mixed"]
+    end
+
+    it "reads a delay's label up to its last three dots (T78, T79)" do
+      d = parse("@startuml\n......\n...a...b...\n@enduml")
+      d.elements.map(&.as(PlantUML::Spacer).text).should eq [nil, "a...b"]
+    end
+
+    it "does not read four dots or an unterminated label as a delay (T76, T77)" do
+      d = parse("@startuml\n....\n...unterminated\n@enduml")
+      d.unsupported.map(&.line_number).should eq [2, 3]
+    end
+
+    it "reads a gap closed by one pipe or by several (D28, T82)" do
+      d = parse("@startuml\n||45|\n||||||\n|||\n||45||\n@enduml")
+      d.elements.map { |e| s = e.as(PlantUML::Spacer); {s.kind, s.pixels} }.should eq [
+        {PlantUML::Spacer::Kind::Gap, 45},
+        {PlantUML::Spacer::Kind::Gap, nil},
+        {PlantUML::Spacer::Kind::Gap, nil},
+        {PlantUML::Spacer::Kind::Gap, 45},
+      ]
+    end
+
+    it "does not read two pipes, or spaces inside the pipes, as a gap (T83, T84)" do
+      d = parse("@startuml\n||\n|| 45 ||\n@enduml")
+      d.unsupported.map(&.line_number).should eq [2, 3]
+    end
+
+    it "refuses the newpage family as not implemented, not out of scope (D29, T85-T91)" do
+      d = parse("@startuml\nA -> B : m1\nnewpage\nnewpage Second\n@newpage : Third\nNewPage\nignore newpage\nautonewpage 2\nA -> B : m2\n@enduml")
+      reasons(d).should eq [
+        {3, "newpage", PlantUML::Unsupported::Reason::NotImplemented},
+        {4, "newpage", PlantUML::Unsupported::Reason::NotImplemented},
+        {5, "@newpage", PlantUML::Unsupported::Reason::NotImplemented},
+        {6, "NewPage", PlantUML::Unsupported::Reason::NotImplemented},
+        {7, "ignore", PlantUML::Unsupported::Reason::NotImplemented},
+        {8, "autonewpage", PlantUML::Unsupported::Reason::NotImplemented},
+      ]
+      d.messages.size.should eq 2
+    end
+  end
 end

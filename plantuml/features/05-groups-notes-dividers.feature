@@ -1895,8 +1895,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output contains "=x="
 
-  @parser @differs
-  Scenario: burl strips extra equals signs from a divider's text
+  @parser
+  Scenario: burl keeps extra equals signs in a divider's text
     # T69; D26
     Given the diagram:
       """
@@ -1906,7 +1906,7 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then the divider at element 2 reads "x"
+    Then the divider at element 2 reads "=x="
 
   @oracle
   Scenario: an opening == with no closing == is a syntax error
@@ -2043,8 +2043,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output contains "unicode label"
 
-  @parser @differs
-  Scenario: burl does not know the Unicode ellipsis
+  @parser
+  Scenario: burl reads the Unicode ellipsis as a delay
     # T75; D27
     Given the diagram:
       """
@@ -2055,7 +2055,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 3 is unsupported as "…"
+    Then the spacer at element 2 is a delay
+    And it is renderable
 
   @oracle
   Scenario: four dots make the oracle read a description diagram
@@ -2136,8 +2137,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle exits 0
 
-  @parser @differs
-  Scenario: burl does not know a gap closed by a single pipe
+  @parser
+  Scenario: burl reads a gap closed by a single pipe
     # T82; D28
     Given the diagram:
       """
@@ -2148,7 +2149,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 3 is unsupported as "||45|"
+    Then the spacer at element 2 is a gap of 45 pixels
+    And it is renderable
 
   @oracle
   Scenario: two pipes alone are refused
@@ -2180,8 +2182,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output matches transcript 85 of 05-groups-notes-dividers.md
 
-  @parser @differs
-  Scenario: burl does not know newpage
+  @parser
+  Scenario: burl refuses newpage by name
     # T85; D29
     Given the diagram:
       """
@@ -2193,6 +2195,7 @@ Feature: Groups, notes, dividers, delays, gaps and references
       """
     When it is parsed
     Then line 3 is unsupported as "newpage"
+    And there are 2 messages
 
   @oracle
   Scenario: ignore newpage makes every later newpage a no-op
@@ -2224,8 +2227,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output matches transcript 88 of 05-groups-notes-dividers.md
 
-  @parser @differs
-  Scenario: burl does not know autonewpage
+  @parser
+  Scenario: burl refuses autonewpage by name
     # T88; D29
     Given the diagram:
       """

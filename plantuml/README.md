@@ -96,6 +96,27 @@ in `nix flake check` downloads it. What guards against drift is the
 Oracle row naming the version, which `conformance-check.sh` refuses to
 run without.
 
+## The formal spec and the features
+
+`CONFORMANCE.md` records what this parser does about each rule it met.
+[`formal-spec/`](formal-spec/README.md) is the next step, started
+2026-09-25: **a specification written from the implementation**, one
+document per area (lexical and frame, participants, arrows and
+messages, lifelines and activation, groups and notes, autonumber,
+skinparam, layout, errors), every grammar rule citing the Java regex it
+was read from at a named commit and every behavioural claim citing a
+numbered oracle transcript. [`features/`](features/README.md) holds one
+Gherkin feature per area, written against a fixed step vocabulary, with
+five tags saying what each scenario is runnable against; no runner
+exists yet, and `features/check.sh` keeps the files to that shape until
+one does. `oracle.sh` is the instrument behind both.
+
+The two directories were written by nine agents in one evening against
+PlantUML 1.2026.3 (the nix-provided binary) and the Java at `87fe16c0`;
+those two are different programs -- the binary still lays out with the
+older engine by default, the source has only teoz -- and every document
+says which of the two each claim comes from.
+
 ## Version
 
 This shard's version lives in its own `shard.yml` and is independent of

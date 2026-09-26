@@ -524,6 +524,13 @@ first character, and for the four-character forms the third:
   (T156).
 - `multicast` (`& C`) creates `C` as a column (T102); no arrow to `C` is
   drawn, under puma (T102) or in the ASCII picture under teoz (T159).
+- **In burl**: `"Long" as C` and `C as "Long"` introduce `C` drawn as
+  `Long`; the multicast receivers are `Message#multicast`, each a
+  participant; `&` is `Message#parallel?`; `<<...>>` and `[[...]]` are
+  `Message#stereotype` (verbatim) and `Message#url` (inside the
+  brackets). The stereotype must precede the URL (probe p055) and
+  may not be empty (p014); an edge message takes a URL and no
+  stereotype (p056, p057).
 
 ### S7. Edge messages
 
@@ -2605,26 +2612,26 @@ row has a crystal example in `spec/arrows_spec.cr` named for it and a
 | D3 | `/-\`, `\-/` | only the right head is halved; the left is a full head (T20, T21; `ArrowConfiguration.java:149-156`) | two half heads | no | FIXED (0c9e0730) |
 | D4 | `-\\`, `-//`, `\\-`, `//-`, `--\\` | one open (async) barb (T16-T19, T130) | `HalfTop`/`HalfBottom`: the async-ness is lost; `Head` has no async half | no: a missing enum member | FIXED (0c9e0730) |
 | D5 | `A x- B` | cross at the source **and** a head at the target (T29) | `right_head` is `None` | no | FIXED (0c9e0730) |
-| D6 | `A ->xB`, `A->xB:y` | no whitespace after `x`, so the target is `xB` with a normal head (T39, T121) | target `B` with a `Cross` | no | FIXED (this commit) |
-| D7 | `A X-> B` | uppercase `X` is a cross (case-insensitive patterns, T41) | `Unsupported` | no, but safe | FIXED (this commit) |
+| D6 | `A ->xB`, `A->xB:y` | no whitespace after `x`, so the target is `xB` with a normal head (T39, T121) | target `B` with a `Cross` | no | FIXED (1a07c262) |
+| D7 | `A X-> B` | uppercase `X` is a cross (case-insensitive patterns, T41) | `Unsupported` | no, but safe | FIXED (1a07c262) |
 | D8 | `A -o B`, `A o- B`, `A - B`, `A -- B`, `A -[#red]- B`, `[- A` | refused: reclassified as a class diagram (T30-T33, T122) or a syntax error (T101) | a renderable `Message` with no heads | no: burl lacks G4 | FIXED (0c9e0730) |
 | D9 | `-[dashed]>`, `-[dotted]>`, `-[#red,dashed]>`, `-[hidden]>` | `dashed`/`dotted` make the line dotted (T46, T47, T49); `hidden` draws nothing (T48) | `Solid`; the keyword is kept in `#color` and never read | partly: "kept verbatim" was deliberate, but `LineStyle` is then wrong | FIXED (0c9e0730) |
 | D10 | `-[plain]>`, `-[thickness=3]>`, `-[red]>`, `-[#red;#blue]>` | refused: class diagram (T50, T51), syntax error (T52), description diagram (T126) | renderable, bracket text in `#color` | no | FIXED (0c9e0730) |
-| D11 | `A [#red]-> B` | legal: the bracket may precede the only dash (T53) | `Unsupported` (`PATTERN` requires `-+` before `[`) | no, but safe | FIXED (this commit) |
-| D12 | `-_>`, `->(10)`, `(10)<-`, `(5)<->(5)` | legal (T57, T58, T118, T158) | `Unsupported` | no, but safe | FIXED (this commit) |
+| D11 | `A [#red]-> B` | legal: the bracket may precede the only dash (T53) | `Unsupported` (`PATTERN` requires `-+` before `[`) | no, but safe | FIXED (1a07c262) |
+| D12 | `-_>`, `->(10)`, `(10)<-`, `(5)<->(5)` | legal (T57, T58, T118, T158) | `Unsupported` | no, but safe | FIXED (1a07c262) |
 | D13 | `A <- B` and every reversed form | the message is **from `B` to `A`** (`data-entity-1` is `B`, T4 and 12 more; `CommandArrow.java:333-341`) | `from` `A`, `to` `B`, `Direction::RightToLeft` | arguably deliberate: burl records the lexeme as written and puts the reversal in `Direction`. A consumer asking "who sent it" must combine the two. Same for `]<- A` (burl: from `]`; oracle: `A` to the right edge, T86) | open |
-| D14 | `A -> B++` | activation of `B` (T76) | participant `B++`: `BARE_NAME` admits `+`, and the greedy name wins before `act` is tried | no: a real bug | FIXED (this commit) |
-| D15 | `A -> B #red : x` | legal: `lifecolor` without an activation (T77) | `Unsupported` (`MESSAGE` only admits a colour after an activation) | no, but safe | FIXED (this commit) |
-| D16 | `A -> B ++ --`, `**++`, `!!++`, `++!!` | not a sequence message: reclassified (T75, T142-T144) | accepted: `act` is a repeated group, so `activates?` and `deactivates?` (etc.) are both set | no | FIXED (this commit) |
+| D14 | `A -> B++` | activation of `B` (T76) | participant `B++`: `BARE_NAME` admits `+`, and the greedy name wins before `act` is tried | no: a real bug | FIXED (1a07c262) |
+| D15 | `A -> B #red : x` | legal: `lifecolor` without an activation (T77) | `Unsupported` (`MESSAGE` only admits a colour after an activation) | no, but safe | FIXED (1a07c262) |
+| D16 | `A -> B ++ --`, `**++`, `!!++`, `++!!` | not a sequence message: reclassified (T75, T142-T144) | accepted: `act` is a repeated group, so `activates?` and `deactivates?` (etc.) are both set | no | FIXED (1a07c262) |
 | D17 | `--` in any spec | deactivates the **source** (T68, T151; `CommandArrow.java:461-462`); `++--` activates the target and deactivates the source (T74) | `deactivates?` is a flag with no side; `CONFORMANCE.md` describes it as acting on the target | the flag is fine; the documentation of it is wrong, and a renderer must not close the target's bar | open |
-| D18 | `?-> A`, `A ->?`, `?<- A`, `A <-?` | a short edge message (T91, T92, T134, T135) | a participant named `?` | no | FIXED (this commit) |
-| D19 | `-> A`, `A ->` | an edge message with the edge implied (T93, T94) | `Unsupported` | no, but safe | FIXED (this commit) |
-| D20 | `[-> A +-*!` | legal: edge activation is any run of `+*!-` (T100) | `Unsupported` | no, but safe | FIXED (this commit) |
-| D21 | `& C` multicast, `&` parallel, `{a}` anchors, `<<stereo>>`, `[[url]]`, `"Long A" as LA ->` | legal (T102-T106, T108, T159) | `Unsupported` | deliberate enough: refusing is burl's rule for what it does not implement | open |
-| D22 | `A -> ] : x`, `[ -> A : x`, `A -\ ] : x` | syntax errors: the edge glyph must touch the arrow (T139, T153, T154) | accepted: `MESSAGE` allows `[ \t]*` around the arrow before `ENDPOINT` | no | FIXED (this commit) |
-| D23 | `A$ -> B` | not a sequence message: class diagram (T109) | participant `A$` (`BARE_NAME` is a negated class, much wider than G0's `code`) | no; area 02 owns the name rule | FIXED (this commit) |
+| D18 | `?-> A`, `A ->?`, `?<- A`, `A <-?` | a short edge message (T91, T92, T134, T135) | a participant named `?` | no | FIXED (1a07c262) |
+| D19 | `-> A`, `A ->` | an edge message with the edge implied (T93, T94) | `Unsupported` | no, but safe | FIXED (1a07c262) |
+| D20 | `[-> A +-*!` | legal: edge activation is any run of `+*!-` (T100) | `Unsupported` | no, but safe | FIXED (1a07c262) |
+| D21 | `& C` multicast, `&` parallel, `{a}` anchors, `<<stereo>>`, `[[url]]`, `"Long A" as LA ->` | legal (T102-T106, T108, T159) | `Unsupported` | deliberate enough: refusing is burl's rule for what it does not implement | FIXED (this commit) for `&`, multicast, `<<stereo>>`, `[[url]]` and `as`: `Message#parallel?`, `#multicast`, `#stereotype`, `#url`, the alias as the code. DEFECT (open) for `{a}` anchors: refused `NotImplemented` by name; an anchor means something only to the teoz anchor link (D25), so reading one alone would accept half a feature |
+| D22 | `A -> ] : x`, `[ -> A : x`, `A -\ ] : x` | syntax errors: the edge glyph must touch the arrow (T139, T153, T154) | accepted: `MESSAGE` allows `[ \t]*` around the arrow before `ENDPOINT` | no | FIXED (1a07c262) |
+| D23 | `A$ -> B` | not a sequence message: class diagram (T109) | participant `A$` (`BARE_NAME` is a negated class, much wider than G0's `code`) | no; area 02 owns the name rule | FIXED (1a07c262) |
 | D24 | `\n` in a label | two lines (T63) | the label is kept verbatim, `line1\nline2` | deliberate (labels are unparsed); the renderer must apply G9 | open |
-| D25 | `{s} <-> {e} : dur` (the anchor link, G7) | an anchor link under teoz (T104); alone, with no anchors set, a syntax error (T157) | a bidirectional `Message` between two new participants `{s}` and `{e}` | no: a real bug, hidden in T104 by the `!pragma` refusal only because that makes the whole diagram unrenderable anyway | FIXED (this commit) |
+| D25 | `{s} <-> {e} : dur` (the anchor link, G7) | an anchor link under teoz (T104); alone, with no anchors set, a syntax error (T157) | a bidirectional `Message` between two new participants `{s}` and `{e}` | no: a real bug, hidden in T104 by the `!pragma` refusal only because that makes the whole diagram unrenderable anyway | FIXED (1a07c262) |
 
 ## Open questions
 

@@ -301,12 +301,22 @@ module PlantUML
     # the lifeline rather than from the diagram's edge (S7, T91). The
     # endpoint is still `"["` or `"]"`, for the side the `?` is written on.
     getter? short : Bool
+    # `&` before the line: drawn level with the message before it (T103).
+    getter? parallel : Bool
+    # `& C & D` after the target: further receivers, each a participant.
+    # Under puma no arrow to them is drawn (S6, T102); read, recorded.
+    getter multicast : Array(String)
+    # `<<...>>` after the target, verbatim, guillemets and all (T105).
+    getter stereotype : String?
+    # The text inside `[[...]]` after the target (T106).
+    getter url : String?
 
     def initialize(@line_number, @source, @from, @to, @arrow, @label,
                    @activates = false, @deactivates = false,
                    @creates = false, @destroys = false,
                    @activation = nil, @life_color = nil,
-                   @short = false)
+                   @short = false, @parallel = false,
+                   @multicast = [] of String, @stereotype = nil, @url = nil)
     end
 
     # True when both ends are the same column.
@@ -404,17 +414,28 @@ module PlantUML
       true
     end
 
-    # What a message line may carry that this shard reads and does not
-    # implement (D21), or nil.
+    # What a message line may carry that this shard does not implement,
+    # or nil. Anchors mean something only to the teoz anchor link, which
+    # is refused too (D21, D25).
     private def not_implemented(m : Regex::MatchData) : String?
       return "{#{m["a0"]}}" if m["a0"]?
       return "{#{m["a1"]? || m["a2"]?}}" if m["a1"]? || m["a2"]?
-      return "&" if m["parallel"]?
-      return "& multicast" if m["multicast"]?.presence
-      return m["stereo"] if m["stereo"]?
-      return m["url"] if m["url"]?
-      return "as" if m["p1lc"]? || m["p1cl"]? || m["p2lc"]? || m["p2cl"]?
       nil
+    end
+
+    # A message endpoint: its id, after introducing it. `"Long" as C` and
+    # `C as "Long"` name the id `C` and draw `Long` (S6, T108); the name
+    # applies only if this mention introduces the participant.
+    private def endpoint(m : Regex::MatchData, n : String, number) : String
+      id = m["#{n}c"]? || m["#{n}l"]? || m["#{n}lc"]? || m["#{n}cl"]
+      name = m["#{n}lcd"]? || m["#{n}cld"]?
+      if name && @participants.none? { |p| p.id == id }
+        @participants << Participant.new(
+          name: name, id: id, declared: false, enclosure: @box, line_number: number,
+        )
+      end
+      touch(id, number)
+      id
     end
 
     private def message_line(m : Regex::MatchData, raw, number)
@@ -429,10 +450,10 @@ module PlantUML
         return
       end
 
-      from = m["p1c"]? || m["p1l"]
-      to = m["p2c"]? || m["p2l"]
-      touch(from, number)
-      touch(to, number)
+      from = endpoint(m, "p1", number)
+      to = endpoint(m, "p2", number)
+      multicast = (m["multicast"]? || "").split('&').map(&.strip).reject(&.empty?)
+      multicast.each { |id| touch(id, number) }
 
       # S4: the first character, and the third of a four-character spec.
       act = m["act"]?
@@ -446,6 +467,10 @@ module PlantUML
         destroys: marks.includes?('!'),
         activation: act,
         life_color: m["life"]?,
+        parallel: !m["parallel"]?.nil?,
+        multicast: multicast,
+        stereotype: m["stereo"]?,
+        url: m["url"]?.try { |u| u[2..-3] },
       )
     end
 
@@ -481,7 +506,8 @@ module PlantUML
         activates: first == '+', deactivates: first == '-',
         creates: first == '*', destroys: first == '!',
         activation: act, life_color: m["life"]?,
-        short: edge.includes?('?'),
+        short: edge.includes?('?'), parallel: !m["parallel"]?.nil?,
+        url: m["url"]?.try { |u| u[2..-3] },
       )
     end
   end

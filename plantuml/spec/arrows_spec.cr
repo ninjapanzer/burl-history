@@ -286,3 +286,47 @@ describe "area 03: arrows and messages" do
     end
   end
 end
+
+describe "area 03: what a message may carry (D21)" do
+  it "D21: & before a message is a parallel message (T103)" do
+    d = PlantUML.parse("A -> B : x\n& A -> C : y")
+    d.renderable?.should be_true
+    d.messages.map(&.parallel?).should eq [false, true]
+    d.messages.last.to.should eq "C"
+    PlantUML.parse("& [-> A : x").messages.first.parallel?.should be_true
+  end
+
+  it "D21: & C after the target is a multicast, and C is a participant (T102)" do
+    d = PlantUML.parse("A -> B & C & D : x")
+    d.renderable?.should be_true
+    m = d.messages.first
+    {m.to, m.multicast, m.label}.should eq({"B", ["C", "D"], "x"})
+    d.participants.map(&.id).should eq ["A", "B", "C", "D"]
+    PlantUML.parse("A -> B &C : x").renderable?.should be_false
+  end
+
+  it "D21: a stereotype and a URL on a message are recorded (T105, T106)" do
+    d = PlantUML.parse("A -> B <<a>> <<b>> [[http://x]] : x")
+    d.renderable?.should be_true
+    m = d.messages.first
+    {m.stereotype, m.url, m.label}.should eq({"<<a>> <<b>>", "http://x", "x"})
+    PlantUML.parse("A -> B [[u]] <<s>> : x").renderable?.should be_false
+    PlantUML.parse("A -> B <<>> : x").renderable?.should be_false
+    PlantUML.parse("A -> B [[]] : x").renderable?.should be_false
+    PlantUML.parse("[-> A [[u]] : x").messages.first.url.should eq "u"
+    PlantUML.parse("[-> A <<s>> : x").renderable?.should be_false
+  end
+
+  it "D21: an endpoint may be \"Long\" as code or code as \"Long\" (T108)" do
+    d = PlantUML.parse("\"Long A\" as LA -> B as \"Bee\" : x")
+    d.renderable?.should be_true
+    m = d.messages.first
+    {m.from, m.to}.should eq({"LA", "B"})
+    d.participants.map { |p| {p.id, p.name} }.should eq [{"LA", "Long A"}, {"B", "Bee"}]
+  end
+
+  it "D21: an anchor is refused by name, NotImplemented (T104)" do
+    d = PlantUML.parse("{s} A -> B : x")
+    d.unsupported.map { |u| {u.construct, u.reason} }.should eq [{"{s}", PlantUML::Unsupported::Reason::NotImplemented}]
+  end
+end

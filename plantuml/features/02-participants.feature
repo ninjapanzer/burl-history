@@ -1128,9 +1128,9 @@ Feature: Participants
     Then the oracle exits 0
     And the oracle draws, left to right: Long, Bob
 
-  # Transcript 42. D17, area 03
-  @differs
-  Scenario: burl refuses an alias declared inline in a message
+  # Transcript 42. D17, fixed by area 03 (its D21): the alias is the code
+  @parser
+  Scenario: An alias declared inline in a message names the participant
     Given the diagram:
       """
       @startuml
@@ -1139,8 +1139,10 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then element 1 is a Unsupported
-    And it is not renderable
+    Then it is renderable
+    And there are 2 messages
+    And there are 2 participants
+    And participant "L" is displayed as "Long"
 
   # Transcript 3. CONFORMANCE.md: `creates a participant for every name a message mentions`
   @parser

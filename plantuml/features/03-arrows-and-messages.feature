@@ -3176,9 +3176,10 @@ Feature: Arrows and messages
     And message 1 activates the target
     And message 1 is labelled "y"
 
-  # D21. Oracle: legal multicast (T102).
-  @differs
-  Scenario: burl refuses a multicast
+  # D21, fixed. Oracle: legal multicast (T102); C is a column. The extra
+  # receivers are Message#multicast.
+  @parser
+  Scenario: A multicast adds its extra receivers as participants
     Given the diagram:
       """
       @startuml
@@ -3186,11 +3187,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And there are 3 participants
+    And message 1 goes from "A" to "B"
 
-  # D21. Oracle: legal parallel message (T103).
-  @differs
-  Scenario: burl refuses a parallel message
+  # D21, fixed. Oracle: legal parallel message (T103). Message#parallel?.
+  @parser
+  Scenario: A parallel message is read
     Given the diagram:
       """
       @startuml
@@ -3199,11 +3202,13 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And there are 2 messages
+    And message 2 goes from "A" to "C"
 
-  # D21. Oracle: legal (T105).
-  @differs
-  Scenario: burl refuses a stereotype on a message
+  # D21, fixed. Oracle: legal (T105). Message#stereotype.
+  @parser
+  Scenario: A stereotype on a message is read
     Given the diagram:
       """
       @startuml
@@ -3211,11 +3216,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 is labelled "x"
 
-  # D21. Oracle: legal (T106).
-  @differs
-  Scenario: burl refuses a URL on a message
+  # D21, fixed. Oracle: legal (T106). Message#url.
+  @parser
+  Scenario: A URL on a message is read
     Given the diagram:
       """
       @startuml
@@ -3223,11 +3229,12 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And message 1 is labelled "x"
 
-  # D21. Oracle: legal, the code is LA (T108).
-  @differs
-  Scenario: burl refuses an aliased endpoint
+  # D21, fixed. Oracle: legal, the code is LA (T108).
+  @parser
+  Scenario: An aliased endpoint names its code
     Given the diagram:
       """
       @startuml
@@ -3235,7 +3242,26 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
+    Then it is renderable
+    And message 1 goes from "LA" to "B"
+    And participant "LA" is displayed as "Long A"
+
+  # DEFECT: D21's anchors. Oracle: legal, and under puma drawn as if the
+  # anchor were absent (probe p028). burl refuses them: an anchor means
+  # something only to the teoz anchor link (G7), which burl refuses too
+  # (D25, and !pragma teoz is preprocessor), so reading one alone would
+  # accept half a feature. Asserts today's refusal.
+  @defect
+  Scenario: burl refuses an anchor on a message
+    Given the diagram:
+      """
+      @startuml
+      {s} A -> B : x
+      @enduml
+      """
+    When it is parsed
     Then it is not renderable
+    And line 2 is unsupported as "{s}"
 
   # D22, fixed. Oracle: syntax error on line 2 (T153).
   @parser

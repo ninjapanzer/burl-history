@@ -2,7 +2,7 @@
 # notes, frames, and the arithmetic between them.
 #
 # @renderer scenarios are burl's acceptance tests. Their sources carry no
-# `!pragma teoz true`, because burl's parser refuses every `!pragma` and
+# `!pragma teoz true`, because burl's parser records it as a no-op and
 # burl always lays out as teoz (08-layout.md §8.0); the transcripts they
 # cite were taken with the pragma under 1.2026.3 and without it under
 # 1.2026.8, which agree. They assert orderings and containment, and a
@@ -19,7 +19,7 @@
 # `->]` included); elements among everything the parser emits
 # (ParticipantDecl and Skinparam included; `hide footbox` emits none). In
 # an @oracle source the `!pragma teoz true` line is element 1 (the parser
-# reads it as Unsupported), so its elements are numbered one higher than
+# records it as a Pragma), so its elements are numbered one higher than
 # the same diagram's in an @renderer scenario.
 
 Feature: Layout of a sequence diagram

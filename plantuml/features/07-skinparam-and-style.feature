@@ -9,10 +9,12 @@
 # Geometry numbers in comments are SVG user units read by the probe
 # directory's geo.pl; "canvas" is the SVG viewBox.
 #
-# @differs scenarios assert what burl's parser does TODAY where it
-# departs from the oracle. Each names its row in the spec's "Where burl
-# differs" (D1..D18 for the layout? list, the "Other departures" table
-# otherwise). Most are gaps rather than decisions and flip when closed.
+# @differs scenarios assert what burl's parser does where it departs
+# from the oracle on purpose; each carries its "deliberate:" reason. The
+# rows that were gaps (D1..D18 for the layout? list, the "Other
+# departures" table otherwise) are fixed and their scenarios now assert
+# the oracle's answer under @parser, each naming its row. A @defect
+# scenario asserts a gap that is still open, with a "DEFECT:" comment.
 
 Feature: Skinparam and style
 
@@ -98,7 +100,9 @@ Feature: Skinparam and style
     When it is parsed
     Then skinparam "sequenceMessageAlign" is "right"
 
-  # T1 vs T31: the block form strokes the arrow exactly as the flat key does
+  # T1 vs T31: the block form strokes the arrow exactly as the flat key
+  # does. D6: that is stroke width only, no coordinate moves, so neither
+  # spelling is layout (this scenario asserted the opposite until D6 was fixed)
   @parser
   Scenario: A flattened block key keeps its layout classification
     Given the diagram:
@@ -114,7 +118,7 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "sequenceArrowThickness" affects layout
+    Then skinparam "sequenceArrowThickness" does not affect layout
 
   # CONFORMANCE.md: `reads the hide footbox directive`; T94: canvas 110x130 -> 110x91
   @parser
@@ -169,7 +173,9 @@ Feature: Skinparam and style
     When it is parsed
     Then the footbox is hidden
 
-  # CONFORMANCE.md: `hide`/`show` of anything else -- not yet; T104
+  # CONFORMANCE.md: `hide`/`show` of anything else; T104. deliberate
+  # (#339): the oracle drops the unlinked participant, and burl refuses
+  # the line by name, not implemented, rather than draw it wrong
   @parser
   Scenario: hide unlinked is refused by name
     Given the diagram:
@@ -185,7 +191,8 @@ Feature: Skinparam and style
     When it is parsed
     Then line 2 is unsupported as "hide unlinked"
 
-  # T109
+  # T109. deliberate (#339): the oracle drops the stereotype line from
+  # the head (113x168 -> 110x130); burl refuses it by name, not implemented
   @parser
   Scenario: hide stereotype is refused by name
     Given the diagram:
@@ -199,9 +206,10 @@ Feature: Skinparam and style
     When it is parsed
     Then line 2 is unsupported as "hide stereotype"
 
-  # CONFORMANCE.md scope table: `!pragma` refused as a preprocessor directive; T115
+  # Other departures, pragma row; T115: the oracle accepts it and switches
+  # to teoz. burl draws that engine, so the pragma is recorded as a no-op
   @parser
-  Scenario: A pragma is refused as a preprocessor directive
+  Scenario: pragma teoz is recorded as a no-op and does not refuse the diagram
     Given the diagram:
       """
       @startuml
@@ -213,7 +221,23 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "!pragma"
+    Then element 1 is a Pragma
+    And it is renderable
+
+  # G7; T98 of 09-errors-and-refusal.md: the oracle rejects graphviz_dot by name, exit 200
+  @parser
+  Scenario: A graphviz_dot pragma is refused, as the oracle refuses it
+    Given the diagram:
+      """
+      @startuml
+      Alice -> Bob : hi
+      !pragma graphviz_dot jdot
+      Bob -> Alice : ok
+      @enduml
+      """
+    When it is parsed
+    Then line 3 is unsupported as "!pragma"
+    And it is not renderable
 
   # T89: the oracle refuses it too, exit 200
   @parser
@@ -245,11 +269,11 @@ Feature: Skinparam and style
     Then skinparam "style" is "strictuml"
     And skinparam "style" affects layout
 
-  # ---------------------------------------------------------------- differs
+  # ------------------------------------------- parser: rows fixed (were @differs)
 
   # D1; T22: Alice x 5 and Bob x 99.42 unchanged; only a warning banner
-  @parser @differs
-  Scenario: ParticipantPadding is classed as layout though the oracle ignores it
+  @parser
+  Scenario: ParticipantPadding is not a layout skinparam: the oracle ignores it
     Given the diagram:
       """
       @startuml
@@ -261,11 +285,11 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "ParticipantPadding" affects layout
+    Then skinparam "ParticipantPadding" does not affect layout
 
   # D2; T28: nothing moves
-  @parser @differs
-  Scenario: sequenceBoxPadding is classed as layout though the oracle ignores it
+  @parser
+  Scenario: sequenceBoxPadding is not a layout skinparam: the oracle ignores it
     Given the diagram:
       """
       @startuml
@@ -279,11 +303,11 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "sequenceBoxPadding" affects layout
+    Then skinparam "sequenceBoxPadding" does not affect layout
 
   # D3; T33: geometry identical to T32, dasharray still 5,5
-  @parser @differs
-  Scenario: lifelineStrategy is classed as layout though the oracle ignores it
+  @parser
+  Scenario: lifelineStrategy is not a layout skinparam: the oracle ignores it
     Given the diagram:
       """
       @startuml
@@ -295,11 +319,11 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "lifelineStrategy" affects layout
+    Then skinparam "lifelineStrategy" does not affect layout
 
   # D4; T38: ref text x 78.59 in both
-  @parser @differs
-  Scenario: sequenceReferenceAlign is classed as layout though the oracle ignores it
+  @parser
+  Scenario: sequenceReferenceAlign is not a layout skinparam: the oracle ignores it
     Given the diagram:
       """
       @startuml
@@ -312,11 +336,11 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "sequenceReferenceAlign" affects layout
+    Then skinparam "sequenceReferenceAlign" does not affect layout
 
   # D7; T4: wraps exactly as maxMessageSize does
-  @parser @differs
-  Scenario: wrapMessageWidth is classed as cosmetic though it wraps labels
+  @parser
+  Scenario: wrapMessageWidth is a layout skinparam: it wraps labels
     Given the diagram:
       """
       @startuml
@@ -328,11 +352,11 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "wrapMessageWidth" does not affect layout
+    Then skinparam "wrapMessageWidth" affects layout
 
   # D8; T55: participant boxes 44.79 -> 114 wide
-  @parser @differs
-  Scenario: MinClassWidth is classed as cosmetic though it widens participants
+  @parser
+  Scenario: MinClassWidth is a layout skinparam: it widens participants
     Given the diagram:
       """
       @startuml
@@ -344,11 +368,11 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "MinClassWidth" does not affect layout
+    Then skinparam "MinClassWidth" affects layout
 
   # D11; T67: canvas 150x162 -> 300x324
-  @parser @differs
-  Scenario: dpi is classed as cosmetic though it scales the image
+  @parser
+  Scenario: dpi is a layout skinparam: it scales the image
     Given the diagram:
       """
       @startuml
@@ -360,11 +384,11 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "dpi" does not affect layout
+    Then skinparam "dpi" affects layout
 
   # D17; T14 = T12: the oracle normalises the spelling
-  @parser @differs
-  Scenario: SequenceMessageAlignment is classed as cosmetic though it is sequenceMessageAlign
+  @parser
+  Scenario: SequenceMessageAlignment is classed as sequenceMessageAlign is
     Given the diagram:
       """
       @startuml
@@ -376,11 +400,11 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "SequenceMessageAlignment" does not affect layout
+    Then skinparam "SequenceMessageAlignment" affects layout
 
   # D17; T15 = T12
-  @parser @differs
-  Scenario: sequence_message_align is classed as cosmetic though it is sequenceMessageAlign
+  @parser
+  Scenario: sequence_message_align is classed as sequenceMessageAlign is
     Given the diagram:
       """
       @startuml
@@ -392,15 +416,16 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "sequence_message_align" does not affect layout
+    Then skinparam "sequence_message_align" affects layout
 
-  # D17; T30 = T29: arrow stroke 1 -> 4 either way
-  @parser @differs
-  Scenario: ArrowThickness is classed as cosmetic though it is sequenceArrowThickness
+  # D6, D17; T30 = T29: arrow stroke 1 -> 4 either way, and no coordinate moves
+  @parser
+  Scenario: ArrowThickness is classed as sequenceArrowThickness is, and neither is layout
     Given the diagram:
       """
       @startuml
       skinparam ArrowThickness 4
+      skinparam sequenceArrowThickness 4
       participant Alice
       participant Bob
       Alice -> Bob : hello world
@@ -409,10 +434,11 @@ Feature: Skinparam and style
       """
     When it is parsed
     Then skinparam "ArrowThickness" does not affect layout
+    And skinparam "sequenceArrowThickness" does not affect layout
 
-  # D17; T25: the flattened key normalises to participantpadding, as ParticipantPadding does
-  @parser @differs
-  Scenario: A sequence block's ParticipantPadding is classed differently from the flat key
+  # D1, D17; T25 = T24: the flattened key normalises to participantpadding, as ParticipantPadding does
+  @parser
+  Scenario: A sequence block's ParticipantPadding is classed as the flat key is
     Given the diagram:
       """
       @startuml
@@ -428,9 +454,23 @@ Feature: Skinparam and style
     When it is parsed
     Then skinparam "sequenceParticipantPadding" does not affect layout
 
+  # D18; T35: only strictuml acts (SkinParam.java:233)
+  @parser
+  Scenario: style with any value but strictuml is not a layout skinparam
+    Given the diagram:
+      """
+      @startuml
+      skinparam style foo
+      Alice -> Bob : hi
+      @enduml
+      """
+    When it is parsed
+    Then skinparam "style" does not affect layout
+    And the footbox is shown
+
   # D12; T100: the oracle hides the footbox, 110x130 -> 110x91
-  @parser @differs
-  Scenario: skinparam footbox hide leaves the footbox shown
+  @parser
+  Scenario: skinparam footbox hide hides the footbox
     Given the diagram:
       """
       @startuml
@@ -439,11 +479,12 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then the footbox is shown
+    Then the footbox is hidden
+    And skinparam "footbox" affects layout
 
   # Other departures, strictuml row; T35: canvas height 162 -> 123, no participant-tail
-  @parser @differs
-  Scenario: style strictuml leaves the footbox shown
+  @parser
+  Scenario: style strictuml hides the footbox
     Given the diagram:
       """
       @startuml
@@ -455,11 +496,25 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then the footbox is shown
+    Then the footbox is hidden
+
+  # Other departures, strictuml row; T36: participant-tail count 0
+  @parser
+  Scenario: style strictuml keeps the footbox hidden past a later show footbox
+    Given the diagram:
+      """
+      @startuml
+      skinparam style strictuml
+      show footbox
+      Alice -> Bob : hi
+      @enduml
+      """
+    When it is parsed
+    Then the footbox is hidden
 
   # Other departures, nameless and nested blocks; T17: the oracle applies MessageAlign right
-  @parser @differs
-  Scenario: A nameless skinparam block with a nested block is refused
+  @parser
+  Scenario: A nameless skinparam block flattens its nested block
     Given the diagram:
       """
       @startuml
@@ -476,11 +531,30 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And skinparam "sequenceMessageAlign" is "right"
+    And skinparam "sequenceMessageAlign" affects layout
+
+  # Other departures, nameless blocks; T18
+  @parser
+  Scenario: A nameless skinparam block holding a full key sets it
+    Given the diagram:
+      """
+      @startuml
+      skinparam {
+        sequenceMessageAlign right
+      }
+      Bob --> Alice : ok
+      Alice -> Bob : hello world
+      @enduml
+      """
+    When it is parsed
+    Then it is renderable
+    And skinparam "sequenceMessageAlign" is "right"
 
   # Other departures, skinparamlocked; T19 = T12
-  @parser @differs
-  Scenario: skinparamlocked is refused
+  @parser
+  Scenario: skinparamlocked reads as skinparam
     Given the diagram:
       """
       @startuml
@@ -492,11 +566,12 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And skinparam "sequenceMessageAlign" is "right"
 
   # Other departures, footbox off/on/hidefootbox; T96: the oracle hides the footbox
-  @parser @differs
-  Scenario: footbox off is refused
+  @parser
+  Scenario: footbox off hides the footbox
     Given the diagram:
       """
       @startuml
@@ -505,11 +580,41 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then it is renderable
+    And the footbox is hidden
+
+  # Other departures, footbox off/on/hidefootbox; T97: canvas back to 110x130
+  @parser
+  Scenario: footbox on shows the footbox again
+    Given the diagram:
+      """
+      @startuml
+      hide footbox
+      footbox on
+      Alice -> Bob : hi
+      @enduml
+      """
+    When it is parsed
+    Then it is renderable
+    And the footbox is shown
+
+  # Other departures, footbox off/on/hidefootbox; T99: canvas 110x91
+  @parser
+  Scenario: hidefootbox with no space hides the footbox
+    Given the diagram:
+      """
+      @startuml
+      hidefootbox
+      Alice -> Bob : hi
+      @enduml
+      """
+    When it is parsed
+    Then it is renderable
+    And the footbox is hidden
 
   # Other departures, one-line block; T91: the oracle exits 200
-  @parser @differs
-  Scenario: A one-line skinparam block is read as a single parameter
+  @parser
+  Scenario: A one-line skinparam block is refused
     Given the diagram:
       """
       @startuml
@@ -518,11 +623,27 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then skinparam "sequence" is "{ MessageAlign right }"
+    Then line 2 is unsupported as "skinparam"
+    And it is not renderable
+
+  # G2; T92: the oracle exits 200, and nothing after the block is lost to it
+  @parser
+  Scenario: An unterminated skinparam block is refused and does not swallow @enduml
+    Given the diagram:
+      """
+      @startuml
+      skinparam sequence {
+        MessageAlign right
+      Alice -> Bob : hi
+      @enduml
+      """
+    When it is parsed
+    Then line 2 is unsupported as "skinparam"
+    And it is not renderable
 
   # Other departures, <style>; T82: the oracle widens each head by 26
-  @parser @differs
-  Scenario: A style block is refused
+  @parser
+  Scenario: A style block is one refused element and declares no participant
     Given the diagram:
       """
       @startuml
@@ -540,7 +661,95 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then line 2 is unsupported as "<style>"
+    And element 1 is a Unsupported
+    And element 2 is a ParticipantDecl
+    And there are 2 participants
+    And it is not renderable
+
+  # G4; T84: a second <style> closes the block
+  @parser
+  Scenario: A second style tag closes a style block
+    Given the diagram:
+      """
+      @startuml
+      <style>
+      participant {
+        Padding 20
+      }
+      <style>
+      Alice -> Bob : hi
+      @enduml
+      """
+    When it is parsed
+    Then line 2 is unsupported as "<style>"
+    And there are 2 participants
+    And there are 1 messages
+
+  # Other departures, pragma/scale; T69: scale 2 = dpi 192
+  @parser
+  Scenario: scale is recorded as a uniform scale and does not refuse the diagram
+    Given the diagram:
+      """
+      @startuml
+      scale 2
+      participant Alice
+      participant Bob
+      Alice -> Bob : hello world
+      Bob --> Alice : ok
+      @enduml
+      """
+    When it is parsed
+    Then it is renderable
+    And element 1 is a Scale
+
+  # G8; T73: the oracle exits 200, "Scale cannot be zero"
+  @parser
+  Scenario: scale 0 is refused
+    Given the diagram:
+      """
+      @startuml
+      scale 0
+      Alice -> Bob : hi
+      @enduml
+      """
+    When it is parsed
+    Then line 2 is unsupported as "scale"
+
+  # ---------------------------------------------------------------- differs
+
+  # Other departures, bare footbox; T98. deliberate: the 1.2026.3 oracle
+  # crashes on it and reclassifies the diagram, while the Java at 87fe16c
+  # would hide the footbox; the two oracle versions disagree, so burl
+  # refuses it by name rather than pick one.
+  @differs
+  Scenario: A bare footbox is refused by name
+    Given the diagram:
+      """
+      @startuml
+      footbox
+      Alice -> Bob : hi
+      @enduml
+      """
+    When it is parsed
+    Then line 2 is unsupported as "footbox"
+    And the footbox is shown
+
+  # Other departures, hide foo; T113. deliberate: the oracle stops reading
+  # the source as a sequence diagram and draws a class diagram; burl
+  # refuses the line by name, as CONFORMANCE.md's reclassification row does.
+  @differs
+  Scenario: An unknown hide is refused by name rather than reclassifying
+    Given the diagram:
+      """
+      @startuml
+      hide foo
+      Alice -> Bob : hi
+      @enduml
+      """
+    When it is parsed
+    Then line 2 is unsupported as "hide foo"
+    And it is not renderable
 
   # ---------------------------------------------------------------- renderer
 

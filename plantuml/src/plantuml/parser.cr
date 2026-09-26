@@ -87,21 +87,13 @@ module PlantUML
       case
       when text.starts_with?('!')
         preprocessor(number, raw, text)
-      when m = /\A(hide|show)\s+(.+)\z/i.match(text)
-        if m[2].downcase == "footbox"
-          @footbox = m[1].downcase == "show"
-        else
-          unsupported(number, raw, "#{m[1]} #{m[2]}", Unsupported::Reason::NotImplemented)
-        end
+      when i = skinparam_area(text, raw, number, lines, index)
+        return i
       when box_command(text, raw, number)
       when m = /\A(title|header|footer|caption|legend)\b(.*)\z/i.match(text)
         return heading(m[1].downcase, m[2].strip, raw, number, lines, index)
       when autonumber_line?(text)
         autonumber(text, raw, number)
-      when m = /\Askinparam\s+(\S+)\s*\{\z/i.match(text)
-        return skinparam_block(m[1], raw, number, lines, index)
-      when m = /\Askinparam\s+(\S+)\s+(.*)\z/i.match(text)
-        skinparam(m[1], m[2].strip, raw, number)
       when m = /\A==+\s*(.*?)\s*==+\z/.match(text)
         @elements << Divider.new(number, raw, m[1])
       when m = /\A\.\.\.(.*?)\.\.\.\z/.match(text)

@@ -75,8 +75,6 @@ module TranscriptProbes
   WRONG_REASON = {
     "T59" => {3, "Alice", "03", "a message with no target"},
     "T60" => {2, "->", "03", "a message from the left edge without a bracket"},
-    "T95" => {2, "scale", "07", "scale"},
-    "T96" => {2, "skin", "07", "skin"},
   } of String => {Int32, String, String, String}
 end
 
@@ -147,7 +145,16 @@ describe PlantUML::Unsupported do
           word = line.strip.split(/\s/).first
           u = d.unsupported.find { |x| x.line_number == i + 1 }
           got = u ? "#{u.reason} #{u.construct}" : "not refused"
-          wrong << "#{probe.id} line #{i + 1}: #{got}" unless got == "Preprocessor #{word}"
+          # `!pragma` is the exception (area 07): the oracle hands it to
+          # the diagram, and burl records it as a `Pragma`, refusing it
+          # only where the oracle rejects it. In these probes the pragma
+          # is the line an exit-200 probe fails on (T97, T98, T128).
+          expected = if word.downcase == "!pragma"
+                       probe.exit == 200 ? "OutOfScope !pragma" : "not refused"
+                     else
+                       "Preprocessor #{word}"
+                     end
+          wrong << "#{probe.id} line #{i + 1}: #{got}" unless got == expected
         end
       end
       wrong.should eq [] of String

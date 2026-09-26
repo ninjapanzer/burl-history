@@ -33,8 +33,9 @@ module PlantUML
       OutOfScope
       # A preprocessor line, one whose first non-blank character is `!`.
       # The reference implementation runs it before the diagram sees the
-      # source, or hands it to the diagram (`!pragma`, `!assume`, an
-      # unknown word); burl runs none of them.
+      # source, or hands it to the diagram (`!assume`, an unknown word);
+      # burl runs none of them. `!pragma` is the exception: it is not
+      # refused but recorded, as a `Pragma` (area 07).
       Preprocessor
     end
 
@@ -64,8 +65,11 @@ module PlantUML
     end
 
     # A `!` line, named by its first word: the directive, or for
-    # `!$x = v` the variable it assigns.
+    # `!$x = v` the variable it assigns. A `!pragma` line is not refused
+    # here: the reference implementation hands it to the diagram, and
+    # area 07's `pragma` (skinparam.cr) records it.
     private def preprocessor(number, raw, text)
+      return pragma(number, raw, text) if text =~ /\A!pragma(?:\s|\z)/i
       unsupported(number, raw, text.split(/\s/).first, Unsupported::Reason::Preprocessor)
     end
   end

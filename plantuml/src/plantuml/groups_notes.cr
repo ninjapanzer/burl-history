@@ -22,15 +22,23 @@ module PlantUML
     end
   end
 
-  # `alt` / `opt` / `loop` / `par` / `break` / `critical` / `group`.
+  # `alt` / `opt` / `loop` / `par` / `par2` / `break` / `critical` /
+  # `group` / `partition`.
   class GroupStart < Element
     getter kind : GroupKind
     getter label : String?
     # `group A [B]` -- the bracketed second label PlantUML draws on the
-    # right of the frame.
+    # right of the frame. Only `group` has one (G8).
     getter secondary_label : String?
+    # `alt#gold`: the header's background, read and not acted on (G3).
+    getter color : String?
+    # `alt #pink`: the body's background, read and not acted on (G3).
+    getter body_color : String?
+    # `& group`: starts level with the previous group (G7, T27).
+    getter? parallel : Bool
 
-    def initialize(@line_number, @source, @kind, @label, @secondary_label = nil)
+    def initialize(@line_number, @source, @kind, @label, @secondary_label = nil,
+                   @color = nil, @body_color = nil, @parallel = false)
     end
   end
 
@@ -38,10 +46,14 @@ module PlantUML
   #
   # **Including `par`.** `and` is not a keyword in this grammar; see
   # `CONFORMANCE.md`.
+  #
+  # `also` is the same rule (G5).
   class GroupElse < Element
     getter label : String?
+    # `else #pink`: the next branch's background, read and not acted on.
+    getter color : String?
 
-    def initialize(@line_number, @source, @label)
+    def initialize(@line_number, @source, @label, @color = nil)
     end
   end
 
@@ -78,24 +90,69 @@ module PlantUML
   # :nodoc:
   class Parser
     GROUP_KEYWORDS = {
-      "alt"      => GroupKind::Alt,
-      "opt"      => GroupKind::Opt,
-      "loop"     => GroupKind::Loop,
-      "par"      => GroupKind::Par,
-      "par2"     => GroupKind::Par2,
-      "break"    => GroupKind::Break,
-      "critical" => GroupKind::Critical,
-      "group"    => GroupKind::Group,
+      "alt"       => GroupKind::Alt,
+      "opt"       => GroupKind::Opt,
+      "loop"      => GroupKind::Loop,
+      "par"       => GroupKind::Par,
+      "par2"      => GroupKind::Par2,
+      "break"     => GroupKind::Break,
+      "critical"  => GroupKind::Critical,
+      "group"     => GroupKind::Group,
+      "partition" => GroupKind::Partition,
     }
 
-    private def group(word, rest, raw, number)
-      kind = GROUP_KEYWORDS[word]
-      secondary = nil
-      if m = /\[([^\]]*)\]\z/.match(rest)
-        secondary = m[1]
-        rest = rest[0...m.begin(0)].strip
+    # `CommandGrouping.java:70-80`: `[&] keyword [#colour1] [ws #colour2]
+    # [ws comment]`. The keyword must be followed by whitespace, a colour
+    # or the end of the line (G1), and `end` takes any comment (G4).
+    GROUP_LINE = /
+      \A(?<amp>&\s*)?
+      (?<kw>opt|alt|loop|par2|par|break|critical|else|end|also|group|partition)
+      (?<c1>\#\w+)?
+      (?:\s+(?<c2>\#\w+))?
+      (?:\s+(?<comment>.*))?\z
+    /xi
+
+    # The groups open at this point in the source. The oracle rejects an
+    # `else` or `end` with none (S4), so the parser has to count them.
+    @group_depth = 0
+
+    private def grouping(m, raw, number)
+      kw = m["kw"].downcase
+      comment = m["comment"]?.try(&.strip).presence
+      unless kw.in?("else", "also", "end")
+        @group_depth += 1
+        return group(kw, comment, m["c1"]?, m["c2"]?, !!m["amp"]?, raw, number)
       end
-      @elements << GroupStart.new(number, raw, kind, rest.presence, secondary)
+      if m["c1"]?
+        unsupported(number, raw, kw, Unsupported::Reason::OutOfScope,
+          "a colour glued to `#{kw}` is not in the sequence grammar; the reference implementation rejects this line")
+      elsif kw == "end"
+        # DEFECT (D7, held): a stray `end` is `Cannot create group` to the
+        # oracle (T21, T24), and should be refused like a stray `else`.
+        # It is still a `GroupEnd` because area 09's scenario "The parser
+        # accepts end with no open group" asserts that, and that file is
+        # another lane's to flip.
+        @group_depth -= 1 if @group_depth > 0
+        @elements << GroupEnd.new(number, raw)
+      elsif @group_depth == 0
+        unsupported(number, raw, kw, Unsupported::Reason::OutOfScope,
+          "Cannot create group -- no group is open here, and the reference implementation rejects the diagram")
+      else
+        @elements << GroupElse.new(number, raw, comment, m["c2"]?)
+      end
+    end
+
+    private def group(word, comment, color, body_color, parallel, raw, number)
+      label = comment
+      secondary = nil
+      # Only `group` has a second label (G8, T6), split off by
+      # `CommandGrouping.java:82-83`'s pattern.
+      if word == "group" && comment && (b = /\A(.*\[\[.*\]\].*?|.*?)\[(.*)\]\z/.match(comment))
+        label = b[1].strip.presence
+        secondary = b[2]
+      end
+      @elements << GroupStart.new(number, raw, GROUP_KEYWORDS[word], label, secondary,
+        color, body_color, parallel)
     end
 
     # Dispatch's one call for a group line, a note or a ref. Returns the
@@ -103,12 +160,8 @@ module PlantUML
     # them.
     private def group_or_note(text, raw, number, lines, index) : Int32?
       case
-      when text =~ /\Aend(\s+(alt|opt|loop|par|par2|break|critical|group|ref))?\z/i
-        @elements << GroupEnd.new(number, raw)
-      when m = /\Aelse\b(.*)\z/i.match(text)
-        @elements << GroupElse.new(number, raw, m[1].strip.presence)
-      when m = /\A(#{GROUP_KEYWORDS.keys.join("|")})\b(.*)\z/i.match(text)
-        group(m[1].downcase, m[2].strip, raw, number)
+      when m = GROUP_LINE.match(text)
+        grouping(m, raw, number)
       when /\A(?:&\s*)?(?:\/\s*)?[hr]?note\b/i.match(text)
         return note(text, raw, number, lines, index)
       when /\Aref\b/i.match(text)

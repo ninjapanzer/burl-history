@@ -135,4 +135,77 @@ describe "area 05: groups, notes, dividers" do
       reasons(d).should eq [{3, "note", PlantUML::Unsupported::Reason::NotImplemented}]
     end
   end
+  describe "groups" do
+    it "refuses a stray else or also, as the oracle does (D7, T22)" do
+      d = parse("@startuml\nA -> B : m1\nelse stray\nalso stray\nA -> B : m2\n@enduml")
+      reasons(d).should eq [
+        {3, "else", PlantUML::Unsupported::Reason::OutOfScope},
+        {4, "also", PlantUML::Unsupported::Reason::OutOfScope},
+      ]
+      d.unsupported.first.detail.not_nil!.should contain "Cannot create group"
+      d.messages.size.should eq 2
+    end
+
+    it "refuses an else after its group has closed (D7, T23)" do
+      d = parse("@startuml\nalt a\nA -> B : m1\nend\nelse late\nA -> B : m2\n@enduml")
+      reasons(d).should eq [{5, "else", PlantUML::Unsupported::Reason::OutOfScope}]
+    end
+
+    it "reads also as else (D1, T4)" do
+      d = parse("@startuml\nalt first\nA -> B : m1\nalso fourth\nA -> B : m4\nend\n@enduml")
+      d.elements[2].as(PlantUML::GroupElse).label.should eq "fourth"
+      d.renderable?.should be_true
+    end
+
+    it "reads partition as a group keyword (D2, T26)" do
+      d = parse("@startuml\npartition Part1\nA -> B : m1\nend\n@enduml")
+      g = d.elements.first.as(PlantUML::GroupStart)
+      {g.kind, g.label}.should eq({PlantUML::GroupKind::Partition, "Part1"})
+      d.renderable?.should be_true
+    end
+
+    it "reads end followed by any words, end note included, as closing a group (D6, T12, T94)" do
+      d = parse("@startuml\nopt three\nA -> B : m3\nend whatever words\nalt open\nA -> B : m1\nend note\n@enduml")
+      d.elements.count(&.is_a?(PlantUML::GroupEnd)).should eq 2
+      d.renderable?.should be_true
+    end
+
+    it "takes a group's colours out of its label and records them (D4, T9)" do
+      d = parse("@startuml\nalt #pink coloured\nA -> B : m1\nend\nalt#gold #lightblue two colours\nA -> B : m2\nelse #aqua other\nend\n@enduml")
+      groups = d.elements.compact_map(&.as?(PlantUML::GroupStart))
+      groups.map { |g| {g.label, g.color, g.body_color} }.should eq [
+        {"coloured", nil, "#pink"},
+        {"two colours", "#gold", "#lightblue"},
+      ]
+      e = d.elements.compact_map(&.as?(PlantUML::GroupElse)).first
+      {e.label, e.color}.should eq({"other", "#aqua"})
+    end
+
+    it "refuses a colour glued to else, which the oracle's rule excludes (G3)" do
+      d = parse("@startuml\nalt a\nA -> B : m1\nelse#red b\nend\n@enduml")
+      reasons(d).should eq [{4, "else", PlantUML::Unsupported::Reason::OutOfScope}]
+    end
+
+    it "splits a trailing bracket off group only (D5, T6)" do
+      d = parse("@startuml\nalt label [bracket on alt]\nA -> B : m2\nend\ngroup [only bracket]\nA -> B : m1\nend\n@enduml")
+      groups = d.elements.compact_map(&.as?(PlantUML::GroupStart))
+      groups.map { |g| {g.label, g.secondary_label} }.should eq [
+        {"label [bracket on alt]", nil},
+        {nil, "only bracket"},
+      ]
+    end
+
+    it "reads a leading & as a parallel group (D3, T27)" do
+      d = parse("@startuml\ngroup g1\nA -> B : m1\nend\n& group g2\nC -> D : m2\nend\n@enduml")
+      groups = d.elements.compact_map(&.as?(PlantUML::GroupStart))
+      groups.map { |g| {g.label, g.parallel?} }.should eq [{"g1", false}, {"g2", true}]
+      d.renderable?.should be_true
+    end
+
+    it "does not count a ref's bare end, or a note's end note, as closing a group (R2)" do
+      d = parse("@startuml\nalt a\nnote over A\n  n\nend note\nA -> B : m1\nend\n@enduml")
+      d.elements.count(&.is_a?(PlantUML::GroupEnd)).should eq 1
+      d.renderable?.should be_true
+    end
+  end
 end

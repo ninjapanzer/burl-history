@@ -108,6 +108,8 @@ module PlantUML
     Break
     Critical
     Group
+    # `partition`: a group like the others; only its style differs (G6).
+    Partition
 
     def keyword : String
       to_s.downcase

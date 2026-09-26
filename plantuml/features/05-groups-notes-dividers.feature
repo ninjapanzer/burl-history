@@ -270,8 +270,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output contains "label [bracket on alt]"
 
-  @parser @differs
-  Scenario: burl splits a trailing bracket off every group kind
+  @parser
+  Scenario: a trailing bracket on alt stays in the label
     # T6; D5
     Given the diagram:
       """
@@ -282,7 +282,7 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then the group at element 1 has second label "bracket on alt"
+    Then the group at element 1 is a alt labelled "label [bracket on alt]"
 
   @oracle
   Scenario: colours after a group keyword are not part of its label
@@ -301,8 +301,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output matches transcript 9 of 05-groups-notes-dividers.md
 
-  @parser @differs
-  Scenario: burl leaves a group's colour in its label
+  @parser
+  Scenario: a colour after the keyword is not part of the label
     # T9; D4
     Given the diagram:
       """
@@ -313,7 +313,7 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then the group at element 1 is a alt labelled "#pink coloured"
+    Then the group at element 1 is a alt labelled "coloured"
 
   # CONFORMANCE: "else separates branches, and may repeat" -- `reads every group-opening keyword`
   @parser
@@ -372,8 +372,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output contains "[fourth]"
 
-  @parser @differs
-  Scenario: burl does not know also
+  @parser
+  Scenario: also is else
     # T4; D1
     Given the diagram:
       """
@@ -386,7 +386,9 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 4 is unsupported as "also"
+    Then element 3 is a GroupElse
+    And the else at element 3 is labelled "fourth"
+    And it is renderable
 
   # CONFORMANCE: "and is not a keyword" -- `refuses and as a par separator, because the reference implementation does`
   @oracle
@@ -456,8 +458,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle exits 0
 
-  @parser @differs
-  Scenario: burl does not accept end followed by arbitrary words
+  @parser
+  Scenario: end followed by arbitrary words closes a group
     # T12; D6
     Given the diagram:
       """
@@ -468,7 +470,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 4 is unsupported as "end"
+    Then element 3 is a GroupEnd
+    And it is renderable
 
   @oracle
   Scenario: end note with a group open closes the group
@@ -485,8 +488,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output matches transcript 94 of 05-groups-notes-dividers.md
 
-  @parser @differs
-  Scenario: burl does not read end note as closing a group
+  @parser
+  Scenario: end note closes an open group
     # T94; D6
     Given the diagram:
       """
@@ -498,7 +501,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 4 is unsupported as "end"
+    Then element 3 is a GroupEnd
+    And it is renderable
 
   @oracle
   Scenario: partition opens a group
@@ -514,8 +518,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output contains "PARTITION"
 
-  @parser @differs
-  Scenario: burl does not know partition
+  @parser
+  Scenario: partition opens a group
     # T26; D2
     Given the diagram:
       """
@@ -526,7 +530,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "partition"
+    Then the group at element 1 is a partition labelled "Part1"
+    And it is renderable
 
   @oracle
   Scenario: an ampersand group starts level with the group before it under teoz
@@ -785,7 +790,11 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle reports "Cannot create group" on line 3
 
-  @parser @differs
+  # DEFECT: D7 -- the oracle rejects a stray end (Cannot create group, T21).
+  # Not fixed: area 09's scenario "The parser accepts end with no open
+  # group" asserts the renderable reading, and that file is another
+  # lane's; the fix is one branch in groups_notes.cr once it is flipped.
+  @parser @defect
   Scenario: burl accepts a stray end
     # T21; D7
     Given the diagram:
@@ -813,8 +822,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle reports "Cannot create group" on line 3
 
-  @parser @differs
-  Scenario: burl accepts a stray else
+  @parser
+  Scenario: burl refuses a stray else
     # T22; D7
     Given the diagram:
       """
@@ -825,7 +834,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "else"
+    And it is not renderable
 
   @oracle
   Scenario: else after its group has closed is an error

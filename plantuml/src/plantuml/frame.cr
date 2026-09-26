@@ -108,7 +108,17 @@ module PlantUML
       # D4: the oracle never draws a sequence diagram with no
       # participants -- it draws the welcome screen, "Empty description",
       # or another diagram type (T18-T24) -- so neither does burl.
-      if @participants.empty? || (eaten && body_lines <= 1)
+      #
+      # Lanes 01, 03 and 07 reconciled: when the only line that could
+      # have named a participant was itself refused (an unknown colour
+      # on a lone message, an unterminated <style> block, an unknown
+      # arrow), the emptiness is already explained by that refusal, and
+      # a second "empty diagram" refusal would name the same cause
+      # twice. The empty-diagram refusal fires only when nothing else
+      # was refused. The unclosed-comment arm is independent of this:
+      # the comment ate the body, and no refusal was recorded for it.
+      nothing_refused = @elements.none?(Unsupported)
+      if (@participants.empty? && nothing_refused) || (eaten && body_lines <= 1)
         unsupported(@start_number || 1, @start_raw || lines.first? || "",
           "empty diagram", Unsupported::Reason::OutOfScope,
           @participants.empty? ? "a diagram with no participants is not a sequence diagram" : "an unclosed block comment leaves one line or none, which the reference implementation does not draw as a sequence diagram")

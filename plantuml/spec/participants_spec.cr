@@ -71,7 +71,9 @@ describe "PlantUML participants (area 02)" do
     it "refuses participant Foo-Bar, naming the hyphenated id (T77)" do
       d = parse("@startuml\nparticipant Foo-Bar\n@enduml")
       d.renderable?.should be_false
-      d.unsupported.map(&.construct).should eq ["Foo-Bar", "empty diagram"]
+      # The refused line explains the emptiness, so D4 stays silent
+      # (frame.cr: "empty diagram" fires only when nothing else was refused).
+      d.unsupported.map(&.construct).should eq ["Foo-Bar"]
       d.participant?("Foo").should be_nil
       d.participants.should be_empty
     end

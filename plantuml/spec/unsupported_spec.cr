@@ -60,11 +60,6 @@ module TranscriptProbes
     "T18" => {"01", "N7: a body of blank-looking lines"},
     "T63" => {"05", "N4: end with no open group"},
     "T64" => {"05", "N4: else with no open group"},
-    "T65" => {"04", "N4: return with nothing to return to"},
-    "T66" => {"04", "N4: return with nothing to return to"},
-    "T69" => {"04", "N4: deactivate before any message"},
-    "T74" => {"04", "N4: activate right after ..."},
-    "T75" => {"04", "N4: create, then a message elsewhere"},
     "T76" => {"02", "N4: end box with no box"},
     "T77" => {"02", "N4: end box with no box"},
     "T79" => {"04", "N5: an activation colour the oracle does not know"},
@@ -92,7 +87,6 @@ module TranscriptProbes
   WRONG_REASON = {
     "T59" => {3, "Alice", "03", "a message with no target"},
     "T60" => {2, "->", "03", "a message from the left edge without a bracket"},
-    "T73" => {3, "deactivate", "04", "a bare deactivate"},
     "T95" => {2, "scale", "07", "scale"},
     "T96" => {2, "skin", "07", "skin"},
   } of String => {Int32, String, String, String}

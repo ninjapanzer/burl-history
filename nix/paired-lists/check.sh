@@ -25,6 +25,13 @@
 # comparing nothing, because a pattern that stops matching is the
 # quietest way for this check to pass.
 #
+# Every `flake-module.nix` in the tree is read for `<name>-spec` check
+# derivations, and each must name a shard (a leading `burl-` is dropped
+# unless the whole name is one, as `burl-otel` is). So a future module that
+# defines `<x>-spec` for something that is not a shard fails here, as
+# "names x, which the truth does not contain": name the check after the
+# shard it runs, or do not end it in `-spec`.
+#
 # The grid it prints on success is the record of which shard is in which
 # list; CONTRIBUTING.md's "Adding a shard" points here instead of
 # keeping a copy that goes stale.

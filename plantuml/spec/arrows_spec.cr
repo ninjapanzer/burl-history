@@ -354,7 +354,10 @@ describe "area 03: colours (D26)" do
   it "D26: an unknown colour name is refused, in the bracket and after the target (probes p022, p023)" do
     ["A -[#zzz]> B : x", "A -> B #zzz : x", "A -[#red,#zzz]> B : x", "[-[#zzz]-> A : x", "[-> A #zzz : x"].each do |line|
       d = PlantUML.parse(line)
-      {line, d.renderable?, d.messages.size, d.unsupported.map(&.construct)}.should eq({line, false, 0, ["#zzz"]})
+      # The colour refusal first; "empty diagram" second, because the one
+      # refused line leaves no participants (area 01's ruling; post-merge
+      # reconciliation of lanes 03 and 01, 2026-09-26).
+      {line, d.renderable?, d.messages.size, d.unsupported.map(&.construct)}.should eq({line, false, 0, ["#zzz", "empty diagram"]})
     end
     PlantUML.parse("A -[#red,#FF0000]> B : x").renderable?.should be_true
     PlantUML.parse("A -> B ++ #gold : x").renderable?.should be_true

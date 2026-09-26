@@ -45,34 +45,19 @@ module PlantUML
         return after
       when autonumber_line?(text)
         autonumber(text, raw, number)
-      when m = /\A==+\s*(.*?)\s*==+\z/.match(text)
-        @elements << Divider.new(number, raw, m[1])
-      when m = /\A\.\.\.(.*?)\.\.\.\z/.match(text)
-        @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1].presence)
-      when text == "..."
-        @elements << Spacer.new(number, raw, Spacer::Kind::Delay)
-      when m = /\A\|\|(\d*)\|\|\z/.match(text)
-        @elements << Spacer.new(number, raw, Spacer::Kind::Gap, pixels: m[1].to_i?)
-      when text == "|||"
-        @elements << Spacer.new(number, raw, Spacer::Kind::Gap)
+      when spacing(text, raw, number)
+        # A divider, delay, gap or page break: area 05, groups_notes.cr.
       when LIFELINE_LINE.matches?(text)
         lifeline_line(text, raw, number)
-      when text =~ /\Aend(\s+(alt|opt|loop|par|par2|break|critical|group|ref))?\z/i
-        @elements << GroupEnd.new(number, raw)
-      when m = /\Aelse\b(.*)\z/i.match(text)
-        @elements << GroupElse.new(number, raw, m[1].strip.presence)
+      when next_index = group_or_note(text, raw, number, lines, index)
+        # A group line, a note or a ref: area 05, groups_notes.cr.
+        return next_index
       when m = /\Aand\b(.*)\z/i.match(text)
         # Not a keyword here, whatever a Mermaid habit suggests. The
         # reference implementation rejects the whole diagram; so does
         # this, by name.
         unsupported(number, raw, "and", Unsupported::Reason::OutOfScope,
           "`par` branches are separated by `else`; `and` is a syntax error")
-      when m = /\A(#{GROUP_KEYWORDS.keys.join("|")})\b(.*)\z/i.match(text)
-        group(m[1].downcase, m[2].strip, raw, number)
-      when m = /\A(h|r)?note\b(.*)\z/i.match(text)
-        return note(m[1]?, m[2].strip, raw, number, lines, index)
-      when m = /\Aref\b(.*)\z/i.match(text)
-        return reference(text, raw, number, lines, index)
       when next_index = declaration(text, raw, number, lines, index)
         return next_index
       when message(text, raw, number)

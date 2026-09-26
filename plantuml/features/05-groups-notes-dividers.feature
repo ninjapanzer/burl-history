@@ -1109,8 +1109,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle reports a syntax error on line 3
 
-  @parser @differs
-  Scenario: burl accepts note over three participants
+  @parser
+  Scenario: burl refuses note over three participants
     # T49; D14
     Given the diagram:
       """
@@ -1120,7 +1120,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "note"
+    And participant "C" does not exist
 
   @oracle
   Scenario: note over with no participant is a syntax error
@@ -1135,8 +1136,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle reports a syntax error on line 3
 
-  @parser @differs
-  Scenario: burl accepts note over with no participant
+  @parser
+  Scenario: burl refuses note over with no participant
     # T93; D24
     Given the diagram:
       """
@@ -1146,7 +1147,7 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "note"
 
   # CONFORMANCE: "A note with no : runs until end note" -- `reads a multi-line note terminated by end note`
   @parser
@@ -1473,8 +1474,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle exits 0
 
-  @parser @differs
-  Scenario: burl does not know note top
+  @parser
+  Scenario: note top is an arrow note
     # T60; D22
     Given the diagram:
       """
@@ -1484,7 +1485,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 3 is unsupported as "note"
+    Then element 2 is a Note
+    And it is renderable
 
   @oracle
   Scenario: note across spans every participant
@@ -1500,8 +1502,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output contains "across everything"
 
-  @parser @differs
-  Scenario: burl does not know note across
+  @parser
+  Scenario: note across is a note
     # T50; D15
     Given the diagram:
       """
@@ -1512,7 +1514,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 4 is unsupported as "note"
+    Then element 3 is a Note
+    And it is renderable
 
   @oracle
   Scenario: the misspelling accross is refused by name
@@ -1540,6 +1543,10 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is syntax-checked by the oracle
     Then the oracle's output contains "CLASS"
 
+  # deliberate (for now): undecided, open question 4 of the spec. The
+  # oracle does not reject this line, it reclassifies the whole diagram
+  # as a class diagram (T52), which burl cannot follow; burl reads it as
+  # the note it was plainly meant to be.
   @parser @differs
   Scenario: burl reads two spaces after of as a note on the participant
     # T52; D16
@@ -1579,8 +1586,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle reports a syntax error on line 3
 
-  @parser @differs
-  Scenario: burl accepts a note on the diagram's edge
+  @parser
+  Scenario: burl refuses a note on the diagram's edge
     # T54; D17
     Given the diagram:
       """
@@ -1590,7 +1597,7 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "note"
 
   @oracle
   Scenario: a leading slash merges a note onto the previous note's row
@@ -1606,8 +1613,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output matches transcript 56 of 05-groups-notes-dividers.md
 
-  @parser @differs
-  Scenario: burl does not know the note-merge slash
+  @parser
+  Scenario: a leading slash merges a note onto the previous note's row
     # T56; D18
     Given the diagram:
       """
@@ -1618,7 +1625,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 4 is unsupported as "/"
+    Then the note at element 3 is placed right "B"
+    And it is renderable
 
   @oracle
   Scenario: a note stereotype does not become part of a participant name
@@ -1633,8 +1641,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle draws, left to right: A, B
 
-  @parser @differs
-  Scenario: burl reads a note stereotype as part of the participant name
+  @parser
+  Scenario: a note stereotype is not part of the participant name
     # T57; D19
     Given the diagram:
       """
@@ -1644,7 +1652,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then participant "A <<warn>>" exists
+    Then there are 2 participants
+    And the note at element 2 is placed over "A"
 
   @oracle
   Scenario: a one-line note with empty text is drawn, and the diagram continues
@@ -1660,8 +1669,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output contains "m2"
 
-  @parser @differs
-  Scenario: burl reads a one-line note with empty text as a block and loses the rest
+  @parser
+  Scenario: a one-line note with empty text is a note, and the diagram continues
     # T58; D20
     Given the diagram:
       """
@@ -1672,7 +1681,9 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then there are 1 messages
+    Then there are 2 messages
+    And element 2 is a Note
+    And it is renderable
 
   @oracle
   Scenario: a block note with no body lines draws nothing
@@ -1689,6 +1700,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output matches transcript 96 of 05-groups-notes-dividers.md
 
+  # deliberate: the parser records every note line it is given; that a
+  # note with no lines is not drawn (S27, D21) is the renderer's to honour.
   @parser @differs
   Scenario: burl keeps a block note with no body lines as an empty note
     # T96; D21
@@ -1733,8 +1746,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle reports a syntax error on line 3
 
-  @parser @differs
-  Scenario: burl closes a note on end with two spaces before note
+  @parser
+  Scenario: end with two spaces before note does not close a note
     # T98; D30
     Given the diagram:
       """
@@ -1747,7 +1760,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "note"
+    And it is not renderable
 
   @oracle
   Scenario: a block note loses only the indentation its lines share
@@ -1765,8 +1779,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output matches transcript 99 of 05-groups-notes-dividers.md
 
-  @parser @differs
-  Scenario: burl strips every line of a block note
+  @parser
+  Scenario: a block note keeps the indentation its lines do not share
     # T99; D31
     Given the diagram:
       """
@@ -1781,7 +1795,7 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is parsed
     Then the note at element 2 reads:
       """
-      four
+        four
       two
       """
 

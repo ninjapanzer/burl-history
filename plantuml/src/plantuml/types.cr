@@ -83,6 +83,12 @@ module PlantUML
     RightOf
     # `note over A` or `note over A, B`.
     Over
+    # `note top` / `note bottom`, with no participant -- placed against
+    # the previous message, like `Left` and `Right`.
+    Top
+    Bottom
+    # `note across`: every column, no participant named.
+    Across
   end
 
   # The outline a note is drawn with: `note`, `hnote`, `rnote`.

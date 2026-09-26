@@ -667,7 +667,10 @@ whose first character is `!` becomes `Unsupported`, reason `OutOfScope`,
 detail "the preprocessor is out of scope", construct = the line's first
 whitespace-delimited word (`src/plantuml.cr:699-701`). That was checked
 on every probe below (`09/burl-verdicts.txt`), so the burl column gives
-only the construct.
+only the construct. **Since 26bd9083 the reason is `Preprocessor`,
+with no detail** (`src/plantuml/unsupported.cr`, `Parser#preprocessor`),
+and `spec/unsupported_spec.cr` asserts it, with the construct, on every
+`!` line of T7-T142.
 
 | directive | class (`TLineType.java`) | runs at | what it does | oracle | burl construct |
 |---|---|---|---|---|---|
@@ -761,6 +764,10 @@ probe.
   `-> Bob : x` (T60) and `Alice ->` (T59) are all sequence syntax the
   oracle accepts in some context, and all get `OutOfScope` with "not a
   line of the sequence grammar".
+  **Since 26bd9083** the enum has the third member, `Preprocessor`, and
+  every `!` line gets it; `OutOfScope` no longer covers the
+  preprocessor. The five misassignments stand: their dispatch is areas
+  03, 04 and 07's (N9).
 - **R3. A refusal keeps its line number and source.** `line_number` is
   the 1-based physical line of the string handed to `PlantUML.parse`,
   and `source` is that line unstripped (`:259-265, 1031-1033`). It is
@@ -780,7 +787,12 @@ probe.
 - **R7. A refusal names its construct.** `Unsupported#message` is
   "burl does not draw this yet: <construct> (<detail>)" (`:481-484`). The
   word "yet" is a promise that fits `NotImplemented` only; for an
-  `OutOfScope` line it tells the reader something false.
+  `OutOfScope` line it tells the reader something false. **Since
+  26bd9083 the message follows the reason**: `NotImplemented` "burl
+  does not draw this yet: <construct>", `OutOfScope` "not
+  sequence-diagram syntax: <construct>", `Preprocessor` "burl does not
+  run the PlantUML preprocessor: <directive>", each with ` (<detail>)`
+  when there is one.
 - **R8. The parse is total.** `PlantUML.parse` returns a `Diagram` for
   every input (`:11-13`). **Measured breach**: `autonumber 1 99999999999`
   raises `ArgumentError: Invalid Int32` from `String#to_i` at
@@ -5219,32 +5231,36 @@ R1-R5 (S10), each measured above.
 | D4 | two diagrams in one source, or `@startuml` twice | both drawn, or the second start restarts the block | the second `@startuml` refused | one fence is one picture (R5) | T21, T22, T30 |
 | D5 | text before `@startuml` or after `@enduml` | ignored | refused, `Unsupported` | nothing is discarded (R1); text outside the frame is a mistake or a second thing | T24, T25 |
 | D6 | several bad lines | the first one reported | every one reported | burl parses to the end; S11 lists them all | T51 |
-| D7 | any `!` line | run by the preprocessor, or (`!pragma`, `!assume`, unknown words) by the diagram | refused by name, `OutOfScope`, "the preprocessor is out of scope" | the preprocessor is out of scope (`CONFORMANCE.md`) | S9, T102-T142 |
+| D7 | any `!` line | run by the preprocessor, or (`!pragma`, `!assume`, unknown words) by the diagram | refused by name, `Preprocessor` (until 26bd9083, `OutOfScope` with the detail "the preprocessor is out of scope") | the preprocessor is out of scope (`CONFORMANCE.md`) | S9, T102-T142 |
 | D8 | a non-sequence `@start...` | drawn (`@startmindmap`) or **unsupported** | refused by name | only sequence diagrams are in scope | T32, T33 |
 | D9 | the text of a refusal | "Syntax Error?" and friends, a type guess, the Welcome text, adverts, a version-age warning | burl's own message naming the construct and the line | S11: deterministic, and names the construct | T4, T8 |
 
 ### Disagreements that are not deliberate
 
-Each of these is recorded, tagged `@differs` in the feature file, and
-**left in the parser as it is**; they are listed for a decision, not
-fixed here.
+Each of these was recorded, tagged `@differs` in the feature file, and
+left in the parser as it was. The status column says where each one
+stands now: FIXED names the commit, "belongs to area NN" names the
+area whose parser file holds the code, and whose lane owns the fix.
+`spec/unsupported_spec.cr` lists every exit-200 transcript source burl
+still calls renderable as a `pending` example naming its area, and
+asserts the rest are refused and that no probe makes the parse raise.
 
-| # | probe | the oracle | burl today | which rule it breaks | T |
-|---|---|---|---|---|---|
-| N1 | `participant Foo-Bar` | 200, `Syntax Error?` | **renderable**: one participant `Foo`; `-Bar` dropped | R1, and `CONFORMANCE.md`'s "An unquoted participant name may not contain `-`" row, whose spec example tests only the message form | T8, T15 |
-| N2 | `Alice -> Foo-Bar : x` | 0, reclassified to ACTIVITY | refused, but as `Alice`, "not a line of the sequence grammar": `HYPHENATED` (`src/plantuml.cr:610`) looks only left of the arrow | the hyphen rule's own promise to name the hyphen | T12 |
-| N3 | `autonumber 1 99999999999` | 200, M23 | **`PlantUML.parse` raises** `ArgumentError: Invalid Int32` (`src/plantuml.cr:822`) | R8, the parse is total | T84 |
-| N4 | `end`, `else`, `return`, `deactivate`, `activate`, `create`, `end box` out of order | 200, M1/M2/M4/M12/M13/M17 | all renderable; `end box` leaves no element | R1 for `end box`; the rest are the "nothing checks the balance" rows of `CONFORMANCE.md` | T45, T63-T66, T69, T74-T77 |
-| N5 | trailing text the oracle rejects: `autonumber abc`, bad `autonumber` formats, `order abc`, unknown colours, a gap too large for an int | 200 | renderable; the text ignored or read as nothing | R1 (the tail is dropped) | T40, T79-T83, T85, T86 |
-| N6 | empty `title`, `caption`, `header`, `footer` blocks | 200, M28-M31 | renderable, the field `""` | -- (a grammar gap) | T91-T94 |
-| N7 | an empty diagram: nothing, a comment, blank lines, only a `skinparam`, only a `title` | welcome (0), "Empty description" (200), or an empty class diagram (0) | renderable with no participants and nothing to draw | -- (needs a decision: Q7) | T16-T18, T43, T44 |
-| N8 | `Alice - Bob : x`, `Alice -- Bob : x` | 0, reclassified to CLASS | renderable: messages with no head | D1, turned around: burl accepts what the oracle does not read as sequence syntax | T41, T42 |
-| N9 | sequence syntax the oracle accepts in context: bare `deactivate`, `scale`, `skin`, `-> Bob`, `Alice ->` | 0 when used correctly (T59, T60; the others' errors here are about their arguments) | `OutOfScope`, "not a line of the sequence grammar" | R2: these are `NotImplemented` | T59, T60, T73, T95, T96 |
-| N10 | a multi-line note never closed | 200 on the `note` line | the note swallows `@enduml`; not renderable only through `complete?`; no `Unsupported` names the note | R3/S11: the reader is not pointed at the line | T89 |
-| N11 | `\startuml` ... `\enduml` | 0 | both lines refused | -- (the backslash frame is not read) | T29 |
-| N12 | `%upper("hi")` in a label | draws `HI` | renderable, label kept verbatim | D7: a builtin call is preprocessor output burl cannot reproduce, so the picture differs silently | T132 |
-| N13 | the `Unsupported` message for an `OutOfScope` line | -- | "burl does not draw this yet: ..." | R7 | S10 |
-| N14 | `HYPHENATED`'s detail text | `Foo-Bar -> Baz` stays a sequence error on 1.2026.3 | the detail says the oracle "stops treating the whole diagram as a sequence diagram" | true on 1.2026.8 without `dot` per `CONFORMANCE.md`, false on this binary (T9), true for the target side (T12) | T9, T12 |
+| # | probe | the oracle | burl today | which rule it breaks | T | status |
+|---|---|---|---|---|---|---|
+| N1 | `participant Foo-Bar` | 200, `Syntax Error?` | **renderable**: one participant `Foo`; `-Bar` dropped | R1, and `CONFORMANCE.md`'s "An unquoted participant name may not contain `-`" row, whose spec example tests only the message form | T8, T15 | belongs to area 02 |
+| N2 | `Alice -> Foo-Bar : x` | 0, reclassified to ACTIVITY | refused, but as `Alice`, "not a line of the sequence grammar": `HYPHENATED` (`src/plantuml.cr:610`) looks only left of the arrow | the hyphen rule's own promise to name the hyphen | T12 | belongs to area 02 |
+| N3 | `autonumber 1 99999999999` | 200, M23 | **`PlantUML.parse` raises** `ArgumentError: Invalid Int32` (`src/plantuml.cr:822`) | R8, the parse is total | T84 | belongs to area 06 |
+| N4 | `end`, `else`, `return`, `deactivate`, `activate`, `create`, `end box` out of order | 200, M1/M2/M4/M12/M13/M17 | all renderable; `end box` leaves no element | R1 for `end box`; the rest are the "nothing checks the balance" rows of `CONFORMANCE.md` | T45, T63-T66, T69, T74-T77 | belongs to areas 04 and 05 (`end box`: area 02, whose spec holds `box`) |
+| N5 | trailing text the oracle rejects: `autonumber abc`, bad `autonumber` formats, `order abc`, unknown colours, a gap too large for an int | 200 | renderable; the text ignored or read as nothing | R1 (the tail is dropped) | T40, T79-T83, T85, T86 | belongs to areas 02 (`order abc`, a participant colour), 04 (an activation colour), 05 (the gap), 06 (`autonumber`) |
+| N6 | empty `title`, `caption`, `header`, `footer` blocks | 200, M28-M31 | renderable, the field `""` | -- (a grammar gap) | T91-T94 | belongs to area 01 |
+| N7 | an empty diagram: nothing, a comment, blank lines, only a `skinparam`, only a `title` | welcome (0), "Empty description" (200), or an empty class diagram (0) | renderable with no participants and nothing to draw | -- (needs a decision: Q7) | T16-T18, T43, T44 | belongs to area 01 |
+| N8 | `Alice - Bob : x`, `Alice -- Bob : x` | 0, reclassified to CLASS | renderable: messages with no head | D1, turned around: burl accepts what the oracle does not read as sequence syntax | T41, T42 | belongs to area 03 |
+| N9 | sequence syntax the oracle accepts in context: bare `deactivate`, `scale`, `skin`, `-> Bob`, `Alice ->` | 0 when used correctly (T59, T60; the others' errors here are about their arguments) | `OutOfScope`, "not a line of the sequence grammar" | R2: these are `NotImplemented` | T59, T60, T73, T95, T96 | reason and message FIXED (26bd9083): `Reason` and `#message` are right; which reason each construct gets belongs to areas 03 (`-> Bob`, `Alice ->`), 04 (bare `deactivate`) and 07 (`scale`, `skin`) |
+| N10 | a multi-line note never closed | 200 on the `note` line | the note swallows `@enduml`; not renderable only through `complete?`; no `Unsupported` names the note | R3/S11: the reader is not pointed at the line | T89 | belongs to area 05 |
+| N11 | `\startuml` ... `\enduml` | 0 | both lines refused | -- (the backslash frame is not read) | T29 | belongs to area 01 |
+| N12 | `%upper("hi")` in a label | draws `HI` | renderable, label kept verbatim | D7: a builtin call is preprocessor output burl cannot reproduce, so the picture differs silently | T132 | DEFECT (open): refusing it means recognising a builtin call inside label text, which areas 03, 05 and 01 read, and deciding whether every `%name(` in text is a refusal |
+| N13 | the `Unsupported` message for an `OutOfScope` line | -- | "burl does not draw this yet: ..." | R7 | S10 | FIXED (26bd9083): the message follows the reason (R7) |
+| N14 | `HYPHENATED`'s detail text | `Foo-Bar -> Baz` stays a sequence error on 1.2026.3 | the detail says the oracle "stops treating the whole diagram as a sequence diagram" | true on 1.2026.8 without `dot` per `CONFORMANCE.md`, false on this binary (T9), true for the target side (T12) | T9, T12 | FIXED (26bd9083): the detail now says only "quote it; the reference implementation does not read a hyphenated word as one name", true of both sides |
 
 ## Open questions
 

@@ -1885,7 +1885,8 @@ Feature: Errors and refusal
     Then line 1 is unsupported as "\startuml"
 
   # T132 -- N12
-  @parser @differs
+  # DEFECT: not fixed in area 09 -- refusing it means recognising a builtin call inside label text, which areas 03, 05 and 01 read, and deciding whether every %name( in text is a refusal
+  @parser @defect
   Scenario: The parser keeps a builtin function call in a label verbatim
     Given the diagram:
       """

@@ -84,8 +84,7 @@ module PlantUML
     private def dispatch(text, raw, number, lines, index) : Int32
       case
       when text.starts_with?('!')
-        unsupported(number, raw, text.split(/\s/).first,
-          Unsupported::Reason::OutOfScope, "the preprocessor is out of scope")
+        preprocessor(number, raw, text)
       when m = /\A(hide|show)\s+(.+)\z/i.match(text)
         if m[2].downcase == "footbox"
           @footbox = m[1].downcase == "show"
@@ -148,8 +147,8 @@ module PlantUML
         unsupported(number, raw, text.split(/\s+/).first,
           Unsupported::Reason::OutOfScope,
           "an unquoted participant name may not contain a hyphen -- " \
-          "quote it, and the reference implementation stops treating " \
-          "the whole diagram as a sequence diagram if you do not")
+          "quote it; the reference implementation does not read a " \
+          "hyphenated word as one name")
       else
         unsupported(number, raw, text.split(/\s+/).first,
           Unsupported::Reason::OutOfScope,

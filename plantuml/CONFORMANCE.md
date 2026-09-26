@@ -268,10 +268,26 @@ takes the whole diagram down.
 The rule ticket #339 asks for: a note using something unsupported must
 **say so, naming the construct**, rather than rendering silently wrong.
 
+Every refusal is an `Unsupported` element carrying one of three
+`Unsupported::Reason`s, and `Unsupported#message` is worded by the
+reason, so only the first one promises anything:
+
+| Reason | What it means | `#message` |
+|---|---|---|
+| `NotImplemented` | The oracle reads the line as sequence syntax, in some context; burl does not draw it yet. A gap in burl | `burl does not draw this yet: <construct>` |
+| `OutOfScope` | Not sequence syntax: another diagram type, a second diagram, or a line the oracle rejects or reads as some other diagram type. A mistake in the note | `not sequence-diagram syntax: <construct>` |
+| `Preprocessor` | A line whose first non-blank character is `!`. Told apart by the enum, not by a detail string | `burl does not run the PlantUML preprocessor: <directive>` |
+
+A detail, when the refusal has one, follows in parentheses. **Not yet
+right:** a bare `deactivate`, `scale`, `skin`, `-> Bob` and `Alice ->`
+are sequence syntax the oracle accepts in context and are still refused
+as `OutOfScope`; the dispatch that picks their reason belongs to the
+areas that own them (`formal-spec/09-errors-and-refusal.md`, N9).
+
 | The rule | This shard | Asserted by |
 |---|---|---|
-| A preprocessor directive is named, not run | `!include`, `!define`, `!theme`, ... | `names the preprocessor directive it will not run` |
-| A construct that is in the grammar and not implemented is distinguished from one that is out of scope | `Unsupported::Reason` has both | `names a ref frame as not implemented rather than dropping it` |
+| A preprocessor directive is named, not run | `!include`, `!define`, `!theme`, ..., reason `Preprocessor` | `names the preprocessor directive it will not run` |
+| A construct that is in the grammar and not implemented is distinguished from one that is out of scope and from a preprocessor line | `Unsupported::Reason` has all three | `names a ref frame as not implemented rather than dropping it` |
 | An unsupported line keeps its number and its text | So a reader can be pointed at the line, not just told a feature is missing | `keeps an unsupported line's number and source so a reader can be pointed at it` |
 | A diagram holding anything unsupported must not be drawn | `#renderable?` is false | `is not renderable when anything in it is unsupported` |
 | **No line is ever discarded** | An unrecognised line becomes an element like any other. This is the structural rule the whole parser is built around: dropping is not expressible | `turns an unrecognised line into an element rather than discarding it` |

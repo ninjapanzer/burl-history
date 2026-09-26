@@ -96,6 +96,21 @@ in `nix flake check` downloads it. What guards against drift is the
 Oracle row naming the version, which `conformance-check.sh` refuses to
 run without.
 
+## Where the source lives
+
+The parser is **one source file per spec area**, so that work on one
+area of [`formal-spec/`](formal-spec/README.md) touches one file.
+`src/plantuml.cr` holds the module doc comment, the requires and
+`PlantUML.parse`; `src/plantuml/types.cr` the shared enums, `Element`
+and `Diagram`; `src/plantuml/parser.cr` the `Parser` skeleton (its
+state, the line loop and `dispatch`), which every area file reopens with
+its own private defs. The areas: `frame.cr` (01, headings and the
+multi-line skip -- the frame loop and comment stripping are inside
+`Parser#parse`), `participants.cr` (02), `arrows.cr` (03),
+`lifelines.cr` (04), `groups_notes.cr` (05), `autonumber.cr` (06),
+`skinparam.cr` (07) and `unsupported.cr` (09). Area 08, layout, has no
+parser code. `doc-examples-check.sh` walks every `src/**/*.cr`.
+
 ## The formal spec and the features
 
 `CONFORMANCE.md` records what this parser does about each rule it met.

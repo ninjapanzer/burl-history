@@ -81,7 +81,7 @@ Source: <commit sha> of plantuml/plantuml, <date>; oracle <version line>.
   can re-run it.
 - **A refusal is a measurement too.** "Exit 200, `Syntax Error?` on line
   3" is a result and gets a transcript.
-- **Keep the parser's names.** Where `src/plantuml.cr` already has a type
+- **Keep the parser's names.** Where `src/plantuml/` already has a type
   for a thing (`ParticipantKind`, `Arrow`, `GroupKind`, ...), use it, so
   the spec and the code share a vocabulary.
 - **Short sentences, one claim each.** This is a specification, not an

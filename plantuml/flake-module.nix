@@ -110,7 +110,7 @@
         installPhase = "touch $out";
       };
 
-      # The examples in src/plantuml.cr's doc comments, run.
+      # The examples in the doc comments of src/**/*.cr, run.
       #
       # The same mechanism as todotxt's, lifted rather than rewritten.
       # It earns its place here for a reason that shard did not have: in

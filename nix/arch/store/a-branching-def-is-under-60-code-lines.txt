@@ -16,7 +16,7 @@ backend/src/burl/serve/client.cr self.blob? def-lines over-60
 backend/src/burl/serve/client.cr self.fetch def-lines over-60
 backend/src/burl/serve/host.cr serve_receive def-lines over-60
 backend/src/burl/smart_view.cr self.parse def-lines over-60
-plantuml/src/plantuml.cr dispatch def-lines over-60
+plantuml/src/plantuml/parser.cr dispatch def-lines over-60
 todotxt/src/todotxt.cr self.parse_line def-lines over-60
 ui/src/burl_ui/app.cr initialize def-lines over-60
 ui/src/burl_ui/app.cr reset_to! def-lines over-60

@@ -71,7 +71,7 @@ describe "PlantUML participants (area 02)" do
     it "refuses participant Foo-Bar, naming the hyphenated id (T77)" do
       d = parse("@startuml\nparticipant Foo-Bar\n@enduml")
       d.renderable?.should be_false
-      d.unsupported.map(&.construct).should eq ["Foo-Bar"]
+      d.unsupported.map(&.construct).should eq ["Foo-Bar", "empty diagram"]
       d.participant?("Foo").should be_nil
       d.participants.should be_empty
     end
@@ -84,12 +84,12 @@ describe "PlantUML participants (area 02)" do
     end
 
     it "refuses a hyphenated alias on either side of as" do
-      d = parse(%(@startuml\nparticipant "Long" as Foo-Bar\nactor Foo-Bar as Z\n@enduml))
+      d = parse(%(@startuml\nparticipant "Long" as Foo-Bar\nactor Foo-Bar as Z\nAlice -> Bob : y\n@enduml))
       d.unsupported.map(&.construct).should eq ["Foo-Bar", "Foo-Bar"]
     end
 
     it "refuses a hyphenated message target under the target's name (N2)" do
-      d = parse("@startuml\nAlice -> Foo-Bar : x\n@enduml")
+      d = parse("@startuml\nAlice -> Foo-Bar : x\nAlice -> Bob : y\n@enduml")
       d.unsupported.map(&.construct).should eq ["Foo-Bar"]
       d.unsupported.first.detail.not_nil!.should contain "may not contain a hyphen"
     end

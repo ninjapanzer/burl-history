@@ -11,7 +11,8 @@
 # in transcript order, then the @parser scenarios, the scenarios of the
 # "Where burl differs" rows D1-D25 (@parser where the row was fixed,
 # @differs where it is deliberate, @defect where it is open), the
-# @renderer scenarios, and two @unmeasured hypotheses.
+# @renderer scenarios, one @unmeasured hypothesis, one measured one, and
+# its @parser sibling.
 #
 # One step used here was added to ../features/README.md for this area:
 # "message <n> has a <top|bottom> half head". "deactivates the target"
@@ -3520,7 +3521,8 @@ Feature: Arrows and messages
 
   # G2: dressing2 is `_?>>?(?:[ox][%s]|\(\d+\))?` (CommandArrow.java:124),
   # so an inclination and a terminator cannot share the right end.
-  @unmeasured @oracle
+  # Measured 2026-09-26: exit 200 (probe scratchpad/fix/03/p058.puml).
+  @oracle
   Scenario: An inclination and a cross on the same end are a syntax error
     Given the diagram:
       """
@@ -3530,3 +3532,16 @@ Feature: Arrows and messages
       """
     When it is run through the oracle
     Then the oracle exits 200
+
+  # G2, Open question 9: the parser agrees with the oracle's exit 200.
+  @parser
+  Scenario: The parser refuses an inclination and a cross on the same end
+    Given the diagram:
+      """
+      @startuml
+      A ->(10)x B : x
+      @enduml
+      """
+    When it is parsed
+    Then it is not renderable
+    And there are 0 messages

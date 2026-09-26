@@ -2619,11 +2619,11 @@ row has a crystal example in `spec/arrows_spec.cr` named for it and a
 | D10 | `-[plain]>`, `-[thickness=3]>`, `-[red]>`, `-[#red;#blue]>` | refused: class diagram (T50, T51), syntax error (T52), description diagram (T126) | renderable, bracket text in `#color` | no | FIXED (0c9e0730) |
 | D11 | `A [#red]-> B` | legal: the bracket may precede the only dash (T53) | `Unsupported` (`PATTERN` requires `-+` before `[`) | no, but safe | FIXED (1a07c262) |
 | D12 | `-_>`, `->(10)`, `(10)<-`, `(5)<->(5)` | legal (T57, T58, T118, T158) | `Unsupported` | no, but safe | FIXED (1a07c262) |
-| D13 | `A <- B` and every reversed form | the message is **from `B` to `A`** (`data-entity-1` is `B`, T4 and 12 more; `CommandArrow.java:333-341`) | `from` `A`, `to` `B`, `Direction::RightToLeft` | arguably deliberate: burl records the lexeme as written and puts the reversal in `Direction`. A consumer asking "who sent it" must combine the two. Same for `]<- A` (burl: from `]`; oracle: `A` to the right edge, T86) | DELIBERATE: `from`/`to` are the endpoints as written and `direction` carries the reversal, so a line reads back as it was written; `Message#sender`/`#receiver` (this commit) give the oracle's sender for every form, edge messages included |
+| D13 | `A <- B` and every reversed form | the message is **from `B` to `A`** (`data-entity-1` is `B`, T4 and 12 more; `CommandArrow.java:333-341`) | `from` `A`, `to` `B`, `Direction::RightToLeft` | arguably deliberate: burl records the lexeme as written and puts the reversal in `Direction`. A consumer asking "who sent it" must combine the two. Same for `]<- A` (burl: from `]`; oracle: `A` to the right edge, T86) | DELIBERATE: `from`/`to` are the endpoints as written and `direction` carries the reversal, so a line reads back as it was written; `Message#sender`/`#receiver` (3d4dcc6e) give the oracle's sender for every form, edge messages included |
 | D14 | `A -> B++` | activation of `B` (T76) | participant `B++`: `BARE_NAME` admits `+`, and the greedy name wins before `act` is tried | no: a real bug | FIXED (1a07c262) |
 | D15 | `A -> B #red : x` | legal: `lifecolor` without an activation (T77) | `Unsupported` (`MESSAGE` only admits a colour after an activation) | no, but safe | FIXED (1a07c262) |
 | D16 | `A -> B ++ --`, `**++`, `!!++`, `++!!` | not a sequence message: reclassified (T75, T142-T144) | accepted: `act` is a repeated group, so `activates?` and `deactivates?` (etc.) are both set | no | FIXED (1a07c262) |
-| D17 | `--` in any spec | deactivates the **source** (T68, T151; `CommandArrow.java:461-462`); `++--` activates the target and deactivates the source (T74) | `deactivates?` is a flag with no side; `CONFORMANCE.md` describes it as acting on the target | the flag is fine; the documentation of it is wrong, and a renderer must not close the target's bar | LEFT for area 04: the flags are right as they are (side-less, read off the token); which bar `--` closes is the activation fold's, and `Message#activation` keeps the order of a two-part spec for it. CONFORMANCE.md's row now says `--` acts on the sender (this commit) |
+| D17 | `--` in any spec | deactivates the **source** (T68, T151; `CommandArrow.java:461-462`); `++--` activates the target and deactivates the source (T74) | `deactivates?` is a flag with no side; `CONFORMANCE.md` describes it as acting on the target | the flag is fine; the documentation of it is wrong, and a renderer must not close the target's bar | LEFT for area 04: the flags are right as they are (side-less, read off the token); which bar `--` closes is the activation fold's, and `Message#activation` keeps the order of a two-part spec for it. CONFORMANCE.md's row now says `--` acts on the sender (3d4dcc6e) |
 | D18 | `?-> A`, `A ->?`, `?<- A`, `A <-?` | a short edge message (T91, T92, T134, T135) | a participant named `?` | no | FIXED (1a07c262) |
 | D19 | `-> A`, `A ->` | an edge message with the edge implied (T93, T94) | `Unsupported` | no, but safe | FIXED (1a07c262) |
 | D20 | `[-> A +-*!` | legal: edge activation is any run of `+*!-` (T100) | `Unsupported` | no, but safe | FIXED (1a07c262) |
@@ -2677,5 +2677,7 @@ row has a crystal example in `spec/arrows_spec.cr` named for it and a
    `@unmeasured` scenario.
 9. **Can an inclination and a terminator share an end?** G2's
    `dressing2` offers `[ox][%s]` *or* `\(\d+\)`, not both, so
-   `A ->(10)x B` should be a syntax error. UNMEASURED; carried as an
-   `@unmeasured` scenario.
+   `A ->(10)x B` should be a syntax error. **Settled 2026-09-26**: exit
+   200 under 1.2026.3 (probe `scratchpad/fix/03/p058.puml`), and burl
+   refuses it too; the scenario is now `@oracle`, with a `@parser`
+   sibling.

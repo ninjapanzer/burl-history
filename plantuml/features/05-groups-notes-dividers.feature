@@ -873,6 +873,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     Then the oracle's output contains "REF"
 
   # CONFORMANCE: "A construct that is in the grammar and not implemented is distinguished" -- `names a ref frame as not implemented rather than dropping it`
+  # deliberate: a reference frame points at a diagram burl has no way to
+  # resolve (CONFORMANCE.md), so burl refuses it by name as NotImplemented.
   @parser @differs
   Scenario: burl refuses a ref frame by name
     # T29; D11
@@ -920,8 +922,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle's output contains "m2"
 
-  @parser @differs
-  Scenario: burl does not close a multi-line ref on a bare end, and loses what follows
+  @parser
+  Scenario: burl closes a multi-line ref on a bare end and keeps what follows
     # T34; D12
     Given the diagram:
       """
@@ -934,7 +936,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then there are 1 messages
+    Then there are 2 messages
+    And line 3 is unsupported as "ref"
 
   @oracle
   Scenario: a ref spans every column between the ones it names

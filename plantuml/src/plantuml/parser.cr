@@ -72,7 +72,7 @@ module PlantUML
       when m = /\A(h|r)?note\b(.*)\z/i.match(text)
         return note(m[1]?, m[2].strip, raw, number, lines, index)
       when m = /\Aref\b(.*)\z/i.match(text)
-        return reference(m[1].strip, raw, number, lines, index)
+        return reference(text, raw, number, lines, index)
       when next_index = declaration(text, raw, number, lines, index)
         return next_index
       when message(text, raw, number)

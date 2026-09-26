@@ -140,10 +140,50 @@ module PlantUML
       index
     end
 
-    private def reference(rest, raw, number, lines, index) : Int32
-      unsupported(number, raw, "ref", Unsupported::Reason::NotImplemented,
-        "a reference frame points at a diagram burl has no way to resolve")
-      rest.includes?(':') ? index : skip_to_end(lines, index, /\Aend\s*ref\z/i)
+    # `name | "quoted name"` (`Pattern2.java:56,59`): a Unicode letter or
+    # digit, `_`, `.` or `@`, or anything between quotes.
+    QNAME = %q{(?:[\p{L}\p{N}_.@]+|["\x{201C}\x{201D}][^"\x{201C}\x{201D}]+["\x{201C}\x{201D}])}
+    # `ColorParser.java:43`: at least two word characters.
+    COLOUR = %q{\#\w+[-\\|/]?\w+}
+    URL    = %q{\[\[[^\]]*\]\]}
+
+    REF_OVER  = /\Aref(?:#{COLOUR})?\s+over\s+#{QNAME}(?:\s*,\s*#{QNAME})*\s*(?:#{URL})?\s*/i
+    REF_LINE  = /#{REF_OVER}:(?<text>.*)\z/i
+    REF_BLOCK = /#{REF_OVER}(?:\#\w+)?\z/i
+    # `"end" [ws] ["ref"]`: a bare `end` closes a ref too (G12, T34).
+    REF_END = /\Aend(?:\s?ref)?\z/i
+
+    # `ref`, refused whole in all three shapes (D11). The multi-line
+    # form consumes its body and its closer, so a bare `end` inside it
+    # never reaches grouping. One with no closer is refused on its
+    # opening line, where the oracle rejects it (T38), and the lines
+    # after it are read as usual.
+    private def reference(text, raw, number, lines, index) : Int32
+      if REF_LINE.match(text)
+        unsupported(number, raw, "ref", Unsupported::Reason::NotImplemented,
+          "a reference frame points at a diagram burl has no way to resolve")
+        return index
+      end
+      unless REF_BLOCK.match(text)
+        unsupported(number, raw, "ref", Unsupported::Reason::OutOfScope,
+          "`ref` needs `over` and a participant; the reference implementation rejects this line")
+        return index
+      end
+      if closer = block_closer(lines, index, REF_END)
+        unsupported(number, raw, "ref", Unsupported::Reason::NotImplemented,
+          "a reference frame points at a diagram burl has no way to resolve")
+        closer + 1
+      else
+        unsupported(number, raw, "ref", Unsupported::Reason::OutOfScope,
+          "a multi-line `ref` with no `end ref`; the reference implementation rejects it")
+        index
+      end
+    end
+
+    # The index of the first line from `index` on that `terminator`
+    # matches once stripped, or nil when no line does.
+    private def block_closer(lines, index, terminator) : Int32?
+      (index...lines.size).find { |i| terminator.match(lines[i].strip) }
     end
   end
 end

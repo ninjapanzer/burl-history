@@ -241,8 +241,8 @@ takes the whole diagram down.
 | `autonumber` numbers every following message | `Autonumber::Action::Start` | `reads a bare autonumber, a start, and a start with an increment` |
 | `autonumber N` starts at N; `autonumber N M` steps by M | Both read | `reads a bare autonumber, a start, and a start with an increment` |
 | `autonumber stop` and `autonumber resume` | Both read | `reads autonumber stop and resume` |
-| A quoted format string styles the number | Kept verbatim; the `<b>` and `[000]` mini-language is not parsed | `keeps an autonumber format string verbatim rather than interpreting it` |
-| `autonumber resume M` changes the increment on resume | Not read | not yet |
+| A quoted format string styles the number | Kept verbatim, and refused if it is not a pattern `java.text.DecimalFormat` compiles (06 D9); what the `<b>` and `[000]` mini-language draws is not computed | `keeps an autonumber format string verbatim rather than interpreting it` |
+| `autonumber resume M` changes the increment on resume | Read: `Autonumber::Action::Resume` with `increment` = M (06 D1); applying it is the fold's | not yet -- the parser half is asserted in `spec/autonumber_spec.cr`, which this table cannot cite |
 | The number a given message actually gets | Not computed. It is a fold over the element stream, and belongs with the renderer | not yet |
 
 ### Titles and captions

@@ -67,6 +67,7 @@ module PlantUML
         seen_body = true
         index = dispatch(text, raw, number, lines, index)
       end
+      autonumber_refuse_unstarted_resumes
 
       # A body with no frame at all is complete; a frame that opened and
       # never closed is not.
@@ -104,8 +105,8 @@ module PlantUML
         @box = label
       when m = /\A(title|header|footer|caption|legend)\b(.*)\z/i.match(text)
         return heading(m[1].downcase, m[2].strip, raw, number, lines, index)
-      when m = /\A(?:autonumber)\b(.*)\z/i.match(text)
-        autonumber(m[1].strip, raw, number)
+      when autonumber_line?(text)
+        autonumber(text, raw, number)
       when m = /\Askinparam\s+(\S+)\s*\{\z/i.match(text)
         return skinparam_block(m[1], raw, number, lines, index)
       when m = /\Askinparam\s+(\S+)\s+(.*)\z/i.match(text)

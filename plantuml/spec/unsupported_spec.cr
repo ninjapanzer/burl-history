@@ -64,10 +64,6 @@ module TranscriptProbes
     "T77" => {"02", "N4: end box with no box"},
     "T79" => {"04", "N5: an activation colour the oracle does not know"},
     "T80" => {"02", "N5: a participant colour the oracle does not know"},
-    "T81" => {"06", "N5: autonumber followed by a word"},
-    "T82" => {"06", "N5: an autonumber format DecimalFormat cannot read"},
-    "T83" => {"06", "N5: an autonumber format DecimalFormat cannot read"},
-    "T84" => {"06", "N3: autonumber start too large for an Int32 (raises)"},
     "T85" => {"05", "N5: a gap too large for an int"},
     "T86" => {"02", "N5: order that is not a number"},
     "T91" => {"01", "N6: an empty title block"},
@@ -77,9 +73,7 @@ module TranscriptProbes
   } of String => {String, String}
 
   # Sources on which `PlantUML.parse` raises today.
-  RAISES = {
-    "T84" => {"06", "N3: autonumber 1 99999999999 raises ArgumentError"},
-  } of String => {String, String}
+  RAISES = {} of String => {String, String}
 
   # N9: lines of the sequence grammar that are refused as `OutOfScope`
   # where R2 says `NotImplemented`. The reason is this area's; which

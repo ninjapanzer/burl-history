@@ -9,10 +9,11 @@
 # utxt prints a number rendered as <b>digits</b> in mathematical bold
 # digits (𝟏 𝟐 𝟑); anything else in plain ASCII.
 #
-# @differs scenarios assert what burl's parser does TODAY where it is
-# behind the oracle. None is a deliberate departure; each names its row
-# (D1..D15) in the spec's "Where burl differs" and flips when that row
-# is closed.
+# Each parser scenario that once asserted burl behind the oracle names
+# its row (D1..D15) in the spec's "Where burl differs"; the fixed rows
+# now assert the oracle's answer and are tagged @parser. None of the
+# rows is a deliberate departure. A @defect scenario is a row this area
+# could not close, with the reason above it.
 
 Feature: Autonumber
 
@@ -175,11 +176,11 @@ Feature: Autonumber
     When it is parsed
     Then the autonumber at element 1 steps by 0
 
-  # ------------------------------------------------- parser, behind the oracle
+  # ------------------------------------------- parser, the rows it now agrees on
 
-  # D1; T6. CONFORMANCE.md: `autonumber resume M` -- "Not read"; in fact misread.
-  @parser @differs
-  Scenario: burl reads autonumber resume M as a restart at M
+  # D1; T6. CONFORMANCE.md: `autonumber resume M` -- was "Not read"; in fact it was misread as a restart.
+  @parser
+  Scenario: autonumber resume M is read as a resume stepping by M
     Given the diagram:
       """
       @startuml
@@ -193,12 +194,12 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then the autonumber at element 5 is a start
-    And the autonumber at element 5 starts at 3
+    Then the autonumber at element 5 resumes
+    And the autonumber at element 5 steps by 3
 
   # D2; T7
-  @parser @differs
-  Scenario: burl reads autonumber resume "F" as a start with a format
+  @parser
+  Scenario: autonumber resume "F" is read as a resume with a format
     Given the diagram:
       """
       @startuml
@@ -210,11 +211,30 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then the autonumber at element 4 is a start
+    Then the autonumber at element 4 is a resume
+    And the autonumber format is "<u>(0)"
+
+  # D3; T7
+  @parser
+  Scenario: autonumber resume M "F" is read as a resume with a step and a format
+    Given the diagram:
+      """
+      @startuml
+      autonumber 3
+      A -> B : one
+      autonumber stop
+      autonumber resume 5 "<i>#"
+      A -> B : two
+      @enduml
+      """
+    When it is parsed
+    Then the autonumber at element 4 resumes
+    And the autonumber at element 4 steps by 5
+    And the autonumber format is "<i>#"
 
   # D4; T8
-  @parser @differs
-  Scenario: burl reads autonumber inc A as a bare start
+  @parser
+  Scenario: autonumber inc A is read as an inc
     Given the diagram:
       """
       @startuml
@@ -225,11 +245,26 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then the autonumber at element 3 is a start
+    Then the autonumber at element 3 is a inc
+
+  # D4; T10
+  @parser
+  Scenario: autonumber inc with no letter is read as an inc
+    Given the diagram:
+      """
+      @startuml
+      autonumber 7
+      A -> B : one
+      autonumber inc
+      A -> B : two
+      @enduml
+      """
+    When it is parsed
+    Then the autonumber at element 3 is a inc
 
   # D5; T8
-  @parser @differs
-  Scenario: burl reads the dotted start 1.1.1 as start 1, step 1
+  @parser
+  Scenario: The dotted start 1.1.1 is read as one start value
     Given the diagram:
       """
       @startuml
@@ -238,12 +273,11 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then the autonumber at element 1 starts at 1
-    And the autonumber at element 1 steps by 1
+    Then the autonumber at element 1 starts at 1.1.1
 
   # D5; T11
-  @parser @differs
-  Scenario: burl reads the dotted start 1-2 as start 1, step 2
+  @parser
+  Scenario: The dotted start 1-2 is read as one start value
     Given the diagram:
       """
       @startuml
@@ -252,12 +286,24 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then the autonumber at element 1 starts at 1
-    And the autonumber at element 1 steps by 2
+    Then the autonumber at element 1 starts at 1-2
+
+  # D5; T14
+  @parser
+  Scenario: Leading zeros in a dotted start are dropped by the parser
+    Given the diagram:
+      """
+      @startuml
+      autonumber 01.02
+      A -> B : one
+      @enduml
+      """
+    When it is parsed
+    Then the autonumber at element 1 starts at 1.2
 
   # D6; T34
-  @parser @differs
-  Scenario: burl refuses autonumber10, which the oracle reads as a start at 10
+  @parser
+  Scenario: autonumber10 is read as a start at 10
     Given the diagram:
       """
       @startuml
@@ -266,11 +312,11 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "autonumber10"
+    Then the autonumber at element 1 starts at 10
 
   # D7; T35b
-  @parser @differs
-  Scenario: burl accepts autonumber 1 1 1, which the oracle rejects
+  @parser
+  Scenario: autonumber 1 1 1 is refused, as the oracle rejects it
     Given the diagram:
       """
       @startuml
@@ -279,12 +325,12 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And the autonumber at element 1 starts at 1
+    Then it is not renderable
+    And line 2 is unsupported as "autonumber"
 
   # D7; T35d
-  @parser @differs
-  Scenario: burl reads autonumber resume5 as a start at 5
+  @parser
+  Scenario: autonumber resume5 is refused, as the oracle rejects it
     Given the diagram:
       """
       @startuml
@@ -295,11 +341,11 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then the autonumber at element 3 starts at 5
+    Then line 4 is unsupported as "autonumber resume"
 
   # D7; T35c
-  @parser @differs
-  Scenario: burl reads autonumber stop now as a start
+  @parser
+  Scenario: autonumber stop now is refused, as the oracle rejects it
     Given the diagram:
       """
       @startuml
@@ -308,11 +354,25 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then the autonumber at element 1 is a start
+    Then line 2 is unsupported as "autonumber stop"
+
+  # D7; T35i
+  @parser
+  Scenario: autonumber inc with two letters is refused, as the oracle rejects it
+    Given the diagram:
+      """
+      @startuml
+      autonumber 1.1
+      autonumber inc AB
+      A -> B : one
+      @enduml
+      """
+    When it is parsed
+    Then line 3 is unsupported as "autonumber inc"
 
   # D8; T4
-  @parser @differs
-  Scenario: burl does not treat typographic quotes as format quotes
+  @parser
+  Scenario: Typographic quotes delimit a format
     Given the diagram:
       """
       @startuml
@@ -321,11 +381,12 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then the autonumber at element 1 steps by 0
+    Then the autonumber at element 1 starts at 1
+    And the autonumber format is "[0]"
 
   # D9; T36
-  @parser @differs
-  Scenario: burl keeps an invalid DecimalFormat pattern and stays renderable
+  @parser
+  Scenario: An invalid DecimalFormat pattern is refused, as the oracle refuses it
     Given the diagram:
       """
       @startuml
@@ -334,12 +395,28 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And the autonumber format is "0.0.0"
+    Then it is not renderable
+    And line 2 is unsupported as "autonumber"
+
+  # D9; T36c
+  @parser
+  Scenario: An invalid DecimalFormat pattern on a resume is refused
+    Given the diagram:
+      """
+      @startuml
+      autonumber
+      A -> B : one
+      autonumber stop
+      autonumber resume "0 #"
+      A -> B : two
+      @enduml
+      """
+    When it is parsed
+    Then line 5 is unsupported as "autonumber resume"
 
   # D10; T38
-  @parser @differs
-  Scenario: burl accepts autonumber inc before any start
+  @parser
+  Scenario: autonumber inc before any start is refused, where the oracle crashes
     Given the diagram:
       """
       @startuml
@@ -348,11 +425,39 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 2 is unsupported as "autonumber inc"
+
+  # D10; T37
+  @parser
+  Scenario: autonumber resume before any start is refused when a message follows, where the oracle crashes
+    Given the diagram:
+      """
+      @startuml
+      autonumber resume
+      A -> B : one
+      @enduml
+      """
+    When it is parsed
+    Then line 2 is unsupported as "autonumber resume"
+
+  # D10; T39
+  @parser
+  Scenario: autonumber inc past the last component is refused, where the oracle crashes
+    Given the diagram:
+      """
+      @startuml
+      autonumber 1.1
+      A -> B : one
+      autonumber inc C
+      A -> B : two
+      @enduml
+      """
+    When it is parsed
+    Then line 4 is unsupported as "autonumber inc"
 
   # D11; T40
-  @parser @differs
-  Scenario: burl reads autonumber -1 as a start at 1
+  @parser
+  Scenario: autonumber -1 is refused, as the oracle stops reading a sequence diagram
     Given the diagram:
       """
       @startuml
@@ -361,10 +466,13 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then the autonumber at element 1 starts at 1
+    Then line 2 is unsupported as "autonumber"
 
   # D13; T22
-  @parser @differs
+  # DEFECT: not this area's to fix -- `newpage` is refused by area 01/05's
+  # dispatch, and the numbering across pages is the fold's (renderer).
+  # Flips when newpage is read.
+  @parser @defect
   Scenario: A numbered diagram with newpage is not renderable in burl
     Given the diagram:
       """

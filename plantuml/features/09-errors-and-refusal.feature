@@ -1653,9 +1653,9 @@ Feature: Errors and refusal
     When it is parsed
     Then line 2 is unsupported as "Alice"
 
-  # T84 -- N3: R8 says the parse is total; today it raises
-  @parser @differs
-  Scenario: The parser raises on an autonumber start too large for an Int32
+  # T84 -- N3: R8, the parse is total. Fixed by area 06 (autonumber.cr).
+  @parser
+  Scenario: The parser refuses an autonumber step too large for an Int32
     Given the diagram:
       """
       @startuml
@@ -1664,7 +1664,8 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then parsing raises "Invalid Int32"
+    Then it is not renderable
+    And line 2 is unsupported as "autonumber"
 
   # T63 -- N4
   @parser @differs
@@ -1736,9 +1737,9 @@ Feature: Errors and refusal
     Then line 2 is unsupported as "return"
     And it is not renderable
 
-  # T81 -- N5
-  @parser @differs
-  Scenario: The parser accepts autonumber followed by a word
+  # T81 -- N5. Fixed by area 06 (autonumber.cr, 06-autonumber.md D7).
+  @parser
+  Scenario: The parser refuses autonumber followed by a word
     Given the diagram:
       """
       @startuml
@@ -1747,7 +1748,7 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 2 is unsupported as "autonumber"
 
   # T86 -- N5
   @parser @differs
@@ -1775,9 +1776,9 @@ Feature: Errors and refusal
     When it is parsed
     Then it is renderable
 
-  # T82 -- N5
-  @parser @differs
-  Scenario: The parser accepts an autonumber format the oracle cannot read
+  # T82 -- N5. Fixed by area 06 (autonumber.cr, 06-autonumber.md D9).
+  @parser
+  Scenario: The parser refuses an autonumber format the oracle cannot read
     Given the diagram:
       """
       @startuml
@@ -1786,7 +1787,7 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 2 is unsupported as "autonumber"
 
   # T91 -- N6
   @parser @differs

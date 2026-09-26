@@ -796,7 +796,8 @@ probe.
 - **R8. The parse is total.** `PlantUML.parse` returns a `Diagram` for
   every input (`:11-13`). **Measured breach**: `autonumber 1 99999999999`
   raises `ArgumentError: Invalid Int32` from `String#to_i` at
-  `src/plantuml.cr:822` (T84 burl).
+  `src/plantuml.cr:822` (T84 burl). Fixed by lane 06 (b5c8109e): the line is now an
+  `Unsupported` `autonumber`.
 
 ### S11. What a renderer draws when a diagram is not renderable
 
@@ -5249,9 +5250,9 @@ asserts the rest are refused and that no probe makes the parse raise.
 |---|---|---|---|---|---|---|
 | N1 | `participant Foo-Bar` | 200, `Syntax Error?` | **renderable**: one participant `Foo`; `-Bar` dropped | R1, and `CONFORMANCE.md`'s "An unquoted participant name may not contain `-`" row, whose spec example tests only the message form | T8, T15 | belongs to area 02 |
 | N2 | `Alice -> Foo-Bar : x` | 0, reclassified to ACTIVITY | refused, but as `Alice`, "not a line of the sequence grammar": `HYPHENATED` (`src/plantuml.cr:610`) looks only left of the arrow | the hyphen rule's own promise to name the hyphen | T12 | belongs to area 02 |
-| N3 | `autonumber 1 99999999999` | 200, M23 | **`PlantUML.parse` raises** `ArgumentError: Invalid Int32` (`src/plantuml.cr:822`) | R8, the parse is total | T84 | belongs to area 06 |
+| N3 | `autonumber 1 99999999999` | 200, M23 | **`PlantUML.parse` raises** `ArgumentError: Invalid Int32` (`src/plantuml.cr:822`) | R8, the parse is total | T84 | FIXED by lane 06 (b5c8109e): an `Unsupported` `autonumber`, `OutOfScope`; the parse no longer raises |
 | N4 | `end`, `else`, `return`, `deactivate`, `activate`, `create`, `end box` out of order | 200, M1/M2/M4/M12/M13/M17 | all renderable; `end box` leaves no element | R1 for `end box`; the rest are the "nothing checks the balance" rows of `CONFORMANCE.md` | T45, T63-T66, T69, T74-T77 | belongs to areas 04 and 05 (`end box`: area 02, whose spec holds `box`) |
-| N5 | trailing text the oracle rejects: `autonumber abc`, bad `autonumber` formats, `order abc`, unknown colours, a gap too large for an int | 200 | renderable; the text ignored or read as nothing | R1 (the tail is dropped) | T40, T79-T83, T85, T86 | belongs to areas 02 (`order abc`, a participant colour), 04 (an activation colour), 05 (the gap), 06 (`autonumber`) |
+| N5 | trailing text the oracle rejects: `autonumber abc`, bad `autonumber` formats, `order abc`, unknown colours, a gap too large for an int | 200 | renderable; the text ignored or read as nothing | R1 (the tail is dropped) | T40, T79-T83, T85, T86 | belongs to areas 02 (`order abc`, a participant colour), 04 (an activation colour), 05 (the gap), 06 (`autonumber`): FIXED by lane 06 -- `autonumber abc` (T81) in b5c8109e, the bad formats (T82, T83) in 03a9c755, each an `Unsupported` naming the command |
 | N6 | empty `title`, `caption`, `header`, `footer` blocks | 200, M28-M31 | renderable, the field `""` | -- (a grammar gap) | T91-T94 | belongs to area 01 |
 | N7 | an empty diagram: nothing, a comment, blank lines, only a `skinparam`, only a `title` | welcome (0), "Empty description" (200), or an empty class diagram (0) | renderable with no participants and nothing to draw | -- (needs a decision: Q7) | T16-T18, T43, T44 | belongs to area 01 |
 | N8 | `Alice - Bob : x`, `Alice -- Bob : x` | 0, reclassified to CLASS | renderable: messages with no head | D1, turned around: burl accepts what the oracle does not read as sequence syntax | T41, T42 | belongs to area 03 |

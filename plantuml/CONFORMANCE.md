@@ -98,33 +98,40 @@ Out of scope, stated here rather than discovered:
 | Eight declaration keywords: `participant`, `actor`, `boundary`, `control`, `entity`, `database`, `collections`, `queue` | All eight, into `ParticipantKind` | `reads every participant kind keyword` |
 | `X as Y` gives a participant a display name and an id | **The id is always the unquoted half**, on whichever side it is written | `takes the id from the unquoted half of an alias, whichever side it is on` |
 | Quoting both halves of `as` leaves no id | Refused. The oracle rejects it, and this is the case that proves the rule above is one rule and not two orderings | `refuses a declaration that quotes both halves of as, as the reference implementation does` |
-| A declaration may carry `<<stereotype>>` and a trailing `#colour` | Both read; the colour is recorded and not acted on | `reads an alias, a stereotype and a colour off one declaration` |
-| `order N` customises column position | **Every participant without an `order` is drawn first, in first-mention order; the ordered ones follow, ascending.** See below | `puts every unordered participant before every ordered one, whatever the source order` |
-| Ordered participants sort among themselves | Ascending by the number | `sorts the ordered participants among themselves, ascending` |
-| A low `order` does not reach the left edge | It cannot: it is in the second group | `does not let a low order number jump ahead of an unordered participant` |
-| `box "Label" ... end box` groups adjacent columns | Recorded on each participant as `#box`; it does not reorder anything | `records the box a participant was declared inside` |
+| A declaration may carry `<<stereotype>>`, `order N`, `[[url]]` and `#colour`, **in that order** | All read; a line with them out of order, or with any other trailing text, is refused. The colour must be one the oracle knows (a name, 3/6/8-digit hex, or a two-colour gradient) and is then recorded and not acted on | `reads an alias, a stereotype and a colour off one declaration` |
+| `order N` customises column position | **A stable sort by `order`, a participant with no `order` counting as 0**, over the participants in the order they were last inserted. See below | `puts every unordered participant before every ordered one, whatever the source order` |
+| Ordered participants sort among themselves | Ascending by the number; equal numbers keep insertion order | `sorts the ordered participants among themselves, ascending` |
+| A positive `order` does not reach the left edge; `order 0` is no order; a negative `order` does | Positive orders sort after every unordered participant, `order 0` keeps its place, `order -1` draws first (`formal-spec/02-participants.md`, T29, T30; the zero and negative cases are asserted in `spec/participants_spec.cr`, D2, which this check does not read) | `does not let a low order number jump ahead of an unordered participant` |
+| Re-declaring a participant moves it and changes nothing else | Moved to the end of its order group and into the box open now; kind, display, order, stereotype and colour on the line are ignored (`02-participants.md`, D3) | not yet -- asserted in `spec/participants_spec.cr` (D3), which this check does not read |
+| `box "Label" ... end box` groups adjacent columns | Recorded on each participant: `#enclosure` is the innermost `Box`, `#box` its label (`""` for an unlabelled box), and boxes nest through `Box#parent`. It does not reorder anything | `records the box a participant was declared inside` |
 | A participant's display name is **not** an addressable id | `participant "Long Name" as L` then `"Long Name" -> Bob` makes a *second* column, in the oracle. This shard agrees by construction: lookup is by id | not yet -- asserted only indirectly, by the id rule above |
 
-#### `order` is not a sort key, and this took six probes
+#### `order` is a stable sort, and it took two rounds of probes
 
-The obvious reading of `order 10` is "put this participant tenth", or at
-least "sort everything by this number". Neither is what happens. The
-measured rule is that `order` moves a participant **out of the natural
-sequence entirely**, into a group that always follows every participant
-that has no `order` at all.
+The obvious reading of `order 10` is "put this participant tenth". It is
+not that. The rule, read off the oracle's `addWithOrder` and re-measured
+on 1.2026.3 (`formal-spec/02-participants.md`, *Column order*), is **a
+stable sort by `order` of the participants in the order they were last
+inserted, where no `order` counts as 0**. Inserted means first mention,
+first declaration, or any re-declaration -- and a re-declaration ignores
+the `order` it gives.
 
-| Source | Oracle draws | Refutes |
+| Source | Oracle draws | What it shows |
 |---|---|---|
-| `participant Big order 99` then `Zed -> Amy` | `Zed Amy Big` | "declaration order wins" |
-| `Zed -> Amy` then `participant Later order 1` | `Zed Amy Later` | "the number is a global sort key" |
-| `Zed -> Amy` then `participant Zero order 0` | `Zed Amy Zero` | "0 means first" |
-| `Third order 30`, `First order 10`, then `Zed -> Amy`, `First -> Third` | `Zed Amy First Third` | "declared participants come first" |
-| `Last 30`, `Middle 20`, `First 10` | `First Middle Last` | -- confirms the within-group sort |
-| `Zed -> Amy` then `participant Zed order 99` | `Amy Zed` | -- an implicit participant can be *given* an order later, and moves |
+| `participant Big order 99` then `Zed -> Amy` | `Zed Amy Big` | 99 sorts after two 0s |
+| `Zed -> Amy` then `participant Later order 1` | `Zed Amy Later` | 1 sorts after two 0s |
+| `Zed -> Amy` then `participant Zero order 0` | `Zed Amy Zero` | three 0s, in insertion order |
+| `Third order 30`, `First order 10`, then `Zed -> Amy`, `First -> Third` | `Zed Amy First Third` | the 0s first, then 10, 30 |
+| `Last 30`, `Middle 20`, `First 10` | `First Middle Last` | ascending |
+| `Zed -> Amy` then `participant Zed order 99` | `Amy Zed` | the re-declaration moves Zed last among the 0s; the 99 is ignored |
+| `Zed -> Amy` then `participant Neg order -1` | `Neg Zed Amy` | a negative order goes first |
+| `participant Zero order 0` then `Zed -> Amy` | `Zero Zed Amy` | `order 0` is no order |
 
-The fifth row is why an "implicit index" model looked right for a while
-and is wrong: under it, `Later order 1` in row two would tie with `Zed`
-and draw second. It draws third.
+The first six rows were this document's original probes, and the rule it
+drew from them -- "every unordered participant first, then the ordered
+ones ascending" -- is the stable sort restricted to orders of 1 and
+above. The last two rows, and `Zed -> Amy` then `participant Zed order
+-5` drawing `Amy Zed`, are what it got wrong.
 
 ### The hyphen rule
 
@@ -133,7 +140,7 @@ its own section because the failure mode is not an error message.
 
 | The rule | This shard | Asserted by |
 |---|---|---|
-| **An unquoted participant name may not contain `-`** | Refused, naming the hyphen and saying to quote it | `refuses an unquoted participant name containing a hyphen` |
+| **An unquoted participant name may not contain `-`** | Refused wherever a participant is named -- a declaration, or either side of an arrow -- naming the hyphenated name and saying to quote it | `refuses an unquoted participant name containing a hyphen` |
 | Quoting it makes it legal everywhere | Parses; the id is the name with its hyphen | `accepts the same name once it is quoted` |
 | A hyphen is fine in a label, a title, a group label, a note or a divider | All of them; only *names* are constrained | `allows a hyphen anywhere that is not a name` |
 

@@ -1619,17 +1619,20 @@ pipe-rc=0 pipestatus=200 0
 
 `CONFORMANCE.md`'s rows for this area, re-measured on 1.2026.3:
 
+**The burl column is burl before 8333290c (lane 02); the last column says
+where each row stands now.**
+
 | `CONFORMANCE.md` rule | Oracle 1.2026.3 | burl | Status |
 |---|---|---|---|
 | A name a message mentions becomes a participant | agrees (T3, T52) | agrees | holds |
-| Eight declaration keywords | agrees (T1, T2); `create` is a ninth *prefix* | eight | holds; `create` prefix is D11 |
+| Eight declaration keywords | agrees (T1, T2); `create` is a ninth *prefix* | eight | holds; the `create` prefix is D11, fixed by lane 04 |
 | The id is always the unquoted half | agrees (T3, T4); both unquoted gives the right half (T5) | same, by the same rule (`name, id = first, second`) | holds, and extended to A3 |
 | Quoting both halves leaves no id | exit 200 (T6) | refused | holds |
-| `<<stereotype>>` and trailing `#colour` | agrees (T13, T16c); the slots are ordered (T18, T19) | read in any order | D5 |
-| `order N`: unordered first, then ordered ascending | the six pictures hold (T23-28); **the rule does not** (T29, T30, T35, T36) | implements the rule | D2, D3 |
-| `box "Label" ... end box` | agrees for the simple case (T43) | records `#box` | holds; D10 for the rest |
+| `<<stereotype>>` and trailing `#colour` | agrees (T13, T16c); the slots are ordered (T18, T19) | read in any order | D5 FIXED (8333290c) |
+| `order N`: unordered first, then ordered ascending | the six pictures hold (T23-28); **the rule does not** (T29, T30, T35, T36) | implements the rule | D2, D3 FIXED (8333290c): `Diagram#participants` is the stable sort |
+| `box "Label" ... end box` | agrees for the simple case (T43) | records `#box` | holds; D10a-d FIXED (8333290c) |
 | A display name is not an addressable id | agrees (T39) | agrees by construction | holds |
-| An unquoted name may not contain `-` | agrees (T76-79) | refused **only on a message line**; `participant Foo-Bar` is accepted as `Foo` | D1 |
+| An unquoted name may not contain `-` | agrees (T76-79) | refused **only on a message line**; `participant Foo-Bar` is accepted as `Foo` | D1 FIXED (8333290c): refused on a declaration and on either side of an arrow, naming the hyphenated id |
 | Quoting it makes it legal | agrees; the bare form stays illegal (T78) | agrees | holds |
 | `Foo-Bar -> Baz` reclassifies into Graphviz | **not on 1.2026.3**: plain sequence syntax error (T76) | refused | version-dependent (Open question 1) |
 
@@ -1638,28 +1641,28 @@ New rows. "Deliberate" means it follows an existing burl decision;
 
 | # | Question | Oracle 1.2026.3 | burl | Kind |
 |---|---|---|---|---|
-| D1 | `participant Foo-Bar` | exit 200 (T77, T79) | `DECL` stops `BARE_NAME` at the `-` and takes `-Bar` as an unread tail: one participant `Foo`, renderable. The same diagram renders wrong instead of failing | defect |
-| D2 | `order 0`; negative orders | `order 0` equals no order (T30); `-1` goes first (T29) | `order 0` joins the ordered group; `\border\s+(\d+)` cannot read `-1`, so it is `nil` | defect |
-| D3 | Re-declaring an existing id | moves it last and ignores kind, display, order, stereotype, colour (T35-38) | replaces the record in place: keeps position, takes the new kind, display and order (`Zed Amy` for T35; Bob an `Actor` for T37; name `L2` for T38) | defect |
-| D4 | More than 7 order digits | exit 200 (T33) | accepted | defect |
-| D5 | Tail slots out of sequence | exit 200 (T18, T19) | accepted. `order` and `<<...>>` are found anywhere in the tail; the colour only at its end, so `#red order 1` reads order 1 and no colour | defect |
-| D6 | Colour validation | `##red`, `#F`, `#line:red`, `#back:...`, unknown names are all exit 200 (T16a-f, T17) | all accepted and recorded. `#red-blue` records no colour. `Foo#red` becomes **id `Foo#red`** (T16c), because `#` is a `BARE_NAME` character | defect. Ignoring colour is deliberate (`CONFORMANCE.md`); failing to see the id boundary is not |
-| D7 | Characters in an unquoted id | only `\p{L}\p{N}_.@` (T9, T10) | `BARE_NAME` admits `$`, `#`, `+`, `*`, `;`, and more, and anything after the first space is an unread tail: `participant Foo Bar` gives `Foo`, and `participant Plain\nName` gives `Plain` (T8, T71 accepted) | defect |
-| D8 | Typographic quotes | quote (T11) | not quotes: `“Foo` is an id | defect |
-| D9 | `participant Aorder 1` | id `A`, order 1 (T34) | id `Aorder` | defect, pathological |
-| D10a | Unlabelled box, `box #red` | a box with no label (T44, T46) | `box` gives `#box` nil, the same as no box. `box #red` gives the label `#red` | defect |
-| D10b | Nested boxes | C is in Outer (T47, T48) | one `@box` slot: the inner `end box` sets it to nil, so C is in no box | defect |
-| D10c | `endbox` | closes the box (T45) | `Unsupported`, "not a line of the sequence grammar"; renderable false | defect (refuses, so safe) |
-| D10d | `end box` with no box | exit 200, `Missing starting box` (T49) | accepted silently | defect |
-| D10e | `box` / `end box` produce elements | n/a | produce **no element**: the line is folded into parser state | recorded against `CONFORMANCE.md`'s "No line is ever discarded" |
-| D11 | `create <kind> X`, `create "L" as X`, `create X <<S>>`, `create participant X order N` | declarations with a CREATE event (T59-62) | `Lifeline::Create` whose target is the rest of the line: participants with ids `actor Carl`, `"Long Carl" as C`, `Carl <<S>>`, `participant Carl order 5`, plus the real one from the next message | defect |
-| D12 | `create X <<S>>` on an existing X | a re-declaration: nothing is created (T64) | `Lifeline::Create` for `Bob <<S>>` | defect (D11's shape) |
-| D13 | Multi-line `participant Foo [` ... `]` | a multi-line display (T65-68) | not implemented: every body line and the `]` become `Unsupported` "not a line of the sequence grammar" (the reason is wrong: the lines are sequence grammar) | not implemented; refuses, so safe |
-| D14 | `actor Foo [` ... `]` | reclassified as a CLASS diagram, exit 0 (T69) | refused line by line | deliberate: the `CONFORMANCE.md` rule that burl keeps a sequence diagram a sequence diagram |
-| D15 | `\n` in a display | two lines (T70) | the name keeps the two characters `\` `n` | a renderer obligation, not a parse difference: the renderer must split |
-| D16 | `hide unlinked`, `hide @unlinked`, `show unlinked` | implemented (T72-75) | `Unsupported` `NotImplemented` | deliberate refusal (`CONFORMANCE.md`: `hide` of anything but the footbox is refused by name) |
+| D1 | `participant Foo-Bar` | exit 200 (T77, T79) | `DECL` stops `BARE_NAME` at the `-` and takes `-Bar` as an unread tail: one participant `Foo`, renderable. The same diagram renders wrong instead of failing | FIXED (8333290c): refused, naming `Foo-Bar` |
+| D2 | `order 0`; negative orders | `order 0` equals no order (T30); `-1` goes first (T29) | `order 0` joins the ordered group; `\border\s+(\d+)` cannot read `-1`, so it is `nil` | FIXED (8333290c) |
+| D3 | Re-declaring an existing id | moves it last and ignores kind, display, order, stereotype, colour (T35-38) | replaces the record in place: keeps position, takes the new kind, display and order (`Zed Amy` for T35; Bob an `Actor` for T37; name `L2` for T38) | FIXED (8333290c); `ParticipantDecl#redeclaration?` marks the line |
+| D4 | More than 7 order digits | exit 200 (T33) | accepted | FIXED (8333290c) |
+| D5 | Tail slots out of sequence | exit 200 (T18, T19) | accepted. `order` and `<<...>>` are found anywhere in the tail; the colour only at its end, so `#red order 1` reads order 1 and no colour | FIXED (8333290c) |
+| D6 | Colour validation | `##red`, `#F`, `#line:red`, `#back:...`, unknown names are all exit 200 (T16a-f, T17) | all accepted and recorded. `#red-blue` records no colour. `Foo#red` becomes **id `Foo#red`** (T16c), because `#` is a `BARE_NAME` character | FIXED (8333290c): colours are checked against `HColorSet`'s names and hex, and `Foo#red` is id `Foo`. Not acting on a colour stays deliberate |
+| D7 | Characters in an unquoted id | only `\p{L}\p{N}_.@` (T9, T10) | `BARE_NAME` admits `$`, `#`, `+`, `*`, `;`, and more, and anything after the first space is an unread tail: `participant Foo Bar` gives `Foo`, and `participant Plain\nName` gives `Plain` (T8, T71 accepted) | FIXED (8333290c): the id is `code`, and a line with an unread tail is refused |
+| D8 | Typographic quotes | quote (T11) | not quotes: `“Foo` is an id | FIXED (8333290c) |
+| D9 | `participant Aorder 1` | id `A`, order 1 (T34) | id `Aorder` | FIXED (8333290c) |
+| D10a | Unlabelled box, `box #red` | a box with no label (T44, T46) | `box` gives `#box` nil, the same as no box. `box #red` gives the label `#red` | FIXED (8333290c): `Box#label` is `""`, and `box #red` is a colour |
+| D10b | Nested boxes | C is in Outer (T47, T48) | one `@box` slot: the inner `end box` sets it to nil, so C is in no box | FIXED (8333290c): parent links. `Participant#enclosure` is the innermost `Box`, `Box#parent` the next one out |
+| D10c | `endbox` | closes the box (T45) | `Unsupported`, "not a line of the sequence grammar"; renderable false | FIXED (8333290c) |
+| D10d | `end box` with no box | exit 200, `Missing starting box` (T49) | accepted silently | FIXED (8333290c): refused, "Missing starting box" |
+| D10e | `box` / `end box` produce elements | n/a | produce **no element**: the line is folded into parser state | OPEN, unchanged: a box line still leaves no element. Giving it one renumbers every element-index step after a box in areas 07 and 08, a shard-wide decision rather than this area's |
+| D11 | `create <kind> X`, `create "L" as X`, `create X <<S>>`, `create participant X order N` | declarations with a CREATE event (T59-62) | `Lifeline::Create` whose target is the rest of the line: participants with ids `actor Carl`, `"Long Carl" as C`, `Carl <<S>>`, `participant Carl order 5`, plus the real one from the next message | FIXED by lane 04 in `lifelines.cr` (`create_declaration`, branch lane-puml-04-lifelines), through area 02's `participant_decl` |
+| D12 | `create X <<S>>` on an existing X | a re-declaration: nothing is created (T64) | `Lifeline::Create` for `Bob <<S>>` | FIXED by lane 04 in `lifelines.cr`: on an existing participant it is a re-declaration (D3's rule) and creates nothing |
+| D13 | Multi-line `participant Foo [` ... `]` | a multi-line display (T65-68) | not implemented: every body line and the `]` become `Unsupported` "not a line of the sequence grammar" (the reason is wrong: the lines are sequence grammar) | FIXED (8333290c): one `ParticipantDecl`, the display the body lines joined with a newline; an unclosed block is refused on its opening line |
+| D14 | `actor Foo [` ... `]` | reclassified as a CLASS diagram, exit 0 (T69) | refused line by line | DELIBERATE: the `CONFORMANCE.md` rule that burl keeps a sequence diagram a sequence diagram. The opening line is refused as a declaration and each body line on its own |
+| D15 | `\n` in a display | two lines (T70) | the name keeps the two characters `\` `n` | DELIBERATE: a renderer obligation, not a parse difference. The renderer must split the drawn name at the two characters |
+| D16 | `hide unlinked`, `hide @unlinked`, `show unlinked` | implemented (T72-75) | `Unsupported` `NotImplemented` | DELIBERATE: `CONFORMANCE.md` refuses `hide` of anything but the footbox, by name |
 | D17 | Inline alias in a message, `"Long" as L -> Bob` | accepted (T42) | `Unsupported` | area 03; recorded because it creates a participant |
-| D18 | `participant ""` | exit 200 (T12) | a participant with id `""` | defect |
+| D18 | `participant ""` | exit 200 (T12) | a participant with id `""` | FIXED (8333290c) |
 
 ## Open questions
 
@@ -1670,12 +1673,13 @@ New rows. "Deliberate" means it follows an existing burl decision;
    burl's refusal is right for both.
 2. **Nested box rendering.** The classic renderer splits the outer box
    around the inner (T47); teoz nests them (T48). burl has to pick one,
-   and its model has to hold a chain of boxes first (D10b). To settle:
-   a burl design decision; the transcripts give both pictures.
+   and its model has to hold a chain of boxes first (D10b, now fixed: the
+   `Box#parent` chain holds both pictures). To settle: a burl design
+   decision; the transcripts give both pictures.
 3. **`CONFORMANCE.md`'s order rule should be replaced** by the stable
-   sort in *Column order*, and its row 6 explanation corrected. That is a
-   change to `CONFORMANCE.md` and to `Diagram#participants`, outside this
-   document. To settle: the owner of those two files.
+   sort in *Column order*, and its row 6 explanation corrected. **Settled
+   in 8333290c**: `Diagram#participants` is the stable sort, and
+   `CONFORMANCE.md`'s `order` rows say so.
 4. **Single-backslash gradient** `#red\blue` (T16e measured only two
    backslashes). To settle: one probe.
 5. **`create  actor X` with two spaces.** The `CREATE` regex allows one

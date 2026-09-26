@@ -8,7 +8,7 @@ module PlantUML
   # :nodoc:
   class Parser
     # PlantUML's `%s`: `\s` plus the non-breaking space (the grammar's `ws`).
-    private WS = %q([\s\x{00A0}])
+    private FRAME_WS = %q([\s\x{00A0}])
 
     # G2. `start` is case-sensitive, the type word is not; `\` may stand
     # for `@` (D3, T15).
@@ -20,10 +20,10 @@ module PlantUML
     # The keywords this file owns when they begin a line: a line that
     # starts with one of them followed by a separator or the end of the
     # line is read here, and refused here if it fits no form.
-    private HEADING_HEAD = /\A(?:(left|right|center)#{WS}*)?(title|header|footer|caption|legend)(?=[\s\x{00A0}:]|\z)/i
+    private HEADING_HEAD = /\A(?:(left|right|center)#{FRAME_WS}*)?(title|header|footer|caption|legend)(?=[\s\x{00A0}:]|\z)/i
 
     # G19, G21, G23, G24: the one-line form, `keyword sep text`.
-    private HEADING_LINE = /\A(?:(?:left|right|center)#{WS}*)?(?:title|header|footer|caption|legend)(?:#{WS}*:#{WS}*|#{WS}+)(.*)\z/i
+    private HEADING_LINE = /\A(?:(?:left|right|center)#{FRAME_WS}*)?(?:title|header|footer|caption|legend)(?:#{FRAME_WS}*:#{FRAME_WS}*|#{FRAME_WS}+)(.*)\z/i
 
     # The one-line text: quoted (quotes dropped, tried first), or holding
     # a letter, digit, `_` or `.` (S21).
@@ -31,13 +31,13 @@ module PlantUML
     private TEXT_CHAR   = /[\p{L}\p{N}_.]/
 
     # G20, G22, G23, G24: the block openers.
-    private HEADING_BLOCK = /\A(?:(?:left|right|center)#{WS}*)?(?:title|header|footer|caption)\z/i
-    private LEGEND_BLOCK  = /\Alegend(?:#{WS}+(?:top|bottom))?(?:#{WS}+(?:left|right|center))?\z/i
+    private HEADING_BLOCK = /\A(?:(?:left|right|center)#{FRAME_WS}*)?(?:title|header|footer|caption)\z/i
+    private LEGEND_BLOCK  = /\Alegend(?:#{FRAME_WS}+(?:top|bottom))?(?:#{FRAME_WS}+(?:left|right|center))?\z/i
 
     # G16-G18.
-    private NEWPAGE     = /\A@?newpage(?:(?:#{WS}*:#{WS}*|#{WS}+)(.*))?\z/i
-    private IGNORE_PAGE = /\Aignore#{WS}*newpage\z/i
-    private AUTONEWPAGE = /\Aautonewpage#{WS}+\d+\z/i
+    private NEWPAGE     = /\A@?newpage(?:(?:#{FRAME_WS}*:#{FRAME_WS}*|#{FRAME_WS}+)(.*))?\z/i
+    private IGNORE_PAGE = /\Aignore#{FRAME_WS}*newpage\z/i
+    private AUTONEWPAGE = /\Aautonewpage#{FRAME_WS}+\d+\z/i
 
     @in_comment = false
     @comment_from = 0
@@ -257,7 +257,7 @@ module PlantUML
     # no terminator comes before the end of the diagram; the comment
     # state is then put back, since nothing was consumed.
     private def read_block(key, lines, index) : {Array(String), Int32}?
-      terminator = /\Aend#{WS}?#{key}\z/i
+      terminator = /\Aend#{FRAME_WS}?#{key}\z/i
       saved = @in_comment
       body = [] of String
       while index < lines.size

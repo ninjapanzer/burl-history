@@ -411,12 +411,21 @@ spec *ARGS:
     cd "{{ justfile_directory() }}"
     set -- {{ ARGS }}
 
-    shards=(todotxt plantuml raylib-widgets raylib-compose burl-otel backend ui)
+    # One list. The shard names accepted as the first argument, and the
+    # ones named when it is not one, are both this array; they used to
+    # be three copies in this recipe.
+    all_shards=(todotxt plantuml raylib-widgets raylib-compose burl-otel backend ui)
+    shards=("${all_shards[@]}")
     case "${1:-}" in
-      todotxt|plantuml|raylib-widgets|raylib-compose|burl-otel|backend|ui) shards=("$1"); shift ;;
       "") ;;
       -*) ;;
-      *) echo "unknown shard ${1:?}; expected todotxt, plantuml, raylib-widgets, raylib-compose, burl-otel, backend or ui" >&2; exit 2 ;;
+      *)
+        if printf '%s\n' "${all_shards[@]}" | grep -qxF -- "$1"; then
+          shards=("$1"); shift
+        else
+          expected="$(printf '%s, ' "${all_shards[@]:0:${#all_shards[@]}-1}")"
+          echo "unknown shard ${1:?}; expected ${expected%, } or ${all_shards[-1]}" >&2; exit 2
+        fi ;;
     esac
 
     rc=0

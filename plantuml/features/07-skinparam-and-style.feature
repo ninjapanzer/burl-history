@@ -206,14 +206,10 @@ Feature: Skinparam and style
     When it is parsed
     Then line 2 is unsupported as "hide stereotype"
 
-  # CONFORMANCE.md scope table: `!pragma` refused as a preprocessor directive; T115
-  # DEFECT: the oracle accepts every pragma (T115-T118), and burl draws
-  # the teoz engine, so `!pragma teoz` should be a recorded no-op. Not
-  # fixed in area 07: every `!` line is refused in dispatch's first
-  # branch, which area 09 owns, and 09's running scenario "A pragma is
-  # refused by name" asserts this same refusal. Both have to move together.
-  @defect
-  Scenario: A pragma is refused as a preprocessor directive
+  # Other departures, pragma row; T115: the oracle accepts it and switches
+  # to teoz. burl draws that engine, so the pragma is recorded as a no-op
+  @parser
+  Scenario: pragma teoz is recorded as a no-op and does not refuse the diagram
     Given the diagram:
       """
       @startuml
@@ -225,7 +221,23 @@ Feature: Skinparam and style
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "!pragma"
+    Then element 1 is a Pragma
+    And it is renderable
+
+  # G7; T98 of 09-errors-and-refusal.md: the oracle rejects graphviz_dot by name, exit 200
+  @parser
+  Scenario: A graphviz_dot pragma is refused, as the oracle refuses it
+    Given the diagram:
+      """
+      @startuml
+      Alice -> Bob : hi
+      !pragma graphviz_dot jdot
+      Bob -> Alice : ok
+      @enduml
+      """
+    When it is parsed
+    Then line 3 is unsupported as "!pragma"
+    And it is not renderable
 
   # T89: the oracle refuses it too, exit 200
   @parser

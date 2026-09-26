@@ -128,6 +128,50 @@ module PlantUML
     end
   end
 
+  # `!pragma name [value]`, which the reference implementation hands to
+  # the diagram rather than running it as a preprocessor directive
+  # (`CommandPragma`), recorded the way a skinparam is.
+  #
+  # `#name` is lower-cased, as `CommandPragma` stores it; `#value` is nil
+  # when none was given (for `teoz` that means `true`, T117).
+  #
+  # **`teoz` is a no-op here, whatever its value.** It picks between the
+  # reference implementation's two sequence engines, puma and teoz
+  # (T115, T116). burl has one layout engine, modelled on teoz (see
+  # `formal-spec/08-layout.md`), so the pragma cannot change what burl
+  # draws: it is recorded, `#no_op?` is true, and it never makes a
+  # diagram unrenderable. Of the other pragmas only `sequence_message_span`
+  # moves anything in a sequence diagram (teoz only, T120), and it is the
+  # one with `#layout?`; the rest are stored and read by nobody here, as
+  # an unknown pragma is on the oracle (T118).
+  #
+  # ```
+  # d = PlantUML.parse("!pragma teoz true\nAlice -> Bob : hi")
+  # d.renderable?                                # => true
+  # d.elements.first.as(PlantUML::Pragma).no_op? # => true
+  # ```
+  class Pragma < Element
+    getter name : String
+    getter value : String?
+
+    def initialize(@line_number, @source, @name, @value)
+    end
+
+    # `PragmaKey.lazyFrom` compares letters only, ignoring case, `_` and
+    # digits.
+    private def key : String
+      name.gsub(/[^a-z]/, "")
+    end
+
+    def no_op? : Bool
+      key == "teoz"
+    end
+
+    def layout? : Bool
+      key == "sequencemessagespan"
+    end
+  end
+
   # :nodoc:
   class Parser
     # The footbox as the `hide`/`show footbox` and `footbox on|off`
@@ -187,6 +231,10 @@ module PlantUML
         hide_show(m[1], m[2], raw, number)
       when text =~ /\Ascale\s/i
         return nil unless scale(text, raw, number)
+      when m = /\Askin\s+([\w.]+)\z/i.match(text)
+        unsupported(number, raw, "skin", Unsupported::Reason::NotImplemented,
+          "a skin restyles the whole diagram and moves its geometry (T81); " \
+          "burl draws in its own theme")
       else
         return nil
       end
@@ -353,7 +401,7 @@ module PlantUML
                   factor = m[1].to_f?
                   divisor = m[2]?.try(&.to_f?)
                   if factor == 0 || divisor == 0
-                    unsupported(number, raw, "scale", Unsupported::Reason::OutOfScope,
+                    unsupported(number, raw, "scale", Unsupported::Reason::NotImplemented,
                       "Scale cannot be zero, and the reference implementation rejects it (T73)")
                     return true
                   end
@@ -364,12 +412,40 @@ module PlantUML
                   return false
                 end
       if numbers.any? { |n| n.to_f?.nil? }
-        unsupported(number, raw, "scale", Unsupported::Reason::OutOfScope,
+        unsupported(number, raw, "scale", Unsupported::Reason::NotImplemented,
           "not a number; the reference implementation rejects it")
       else
         @elements << Scale.new(number, raw, value)
       end
       true
+    end
+
+    # A `!pragma` line, handed over by `preprocessor` (area 09) before it
+    # refuses a `!` line: `CommandPragma`'s grammar, `!pragma WS+ name
+    # (WS+ value)?`, recorded as a `Pragma`. Refused where the oracle
+    # refuses: a name that is not `[A-Za-z_][A-Za-z_0-9]*` (T128), any
+    # `graphviz_dot` (renamed to `layout`, T97, T98), and a `layout` or
+    # `svgsize` with no value, which the oracle dereferences and fails on
+    # (probed: exit 200 for both).
+    private def pragma(number, raw, text)
+      m = /\A!pragma\s+([A-Za-z_][A-Za-z_0-9]*)(?:\s+(.*))?\z/i.match(text)
+      unless m
+        return unsupported(number, raw, "!pragma", Unsupported::Reason::OutOfScope,
+          "a pragma is `!pragma name [value]`, the name a letter or `_` then " \
+          "letters, digits or `_`; the reference implementation rejects this line")
+      end
+      name = m[1].downcase
+      value = m[2]?.try(&.strip).presence
+      if name == "graphviz_dot"
+        unsupported(number, raw, "!pragma", Unsupported::Reason::OutOfScope,
+          "the reference implementation rejects graphviz_dot: " \
+          "\"This directive has been renamed to '!pragma layout ...'\"")
+      elsif value.nil? && (name == "layout" || name == "svgsize")
+        unsupported(number, raw, "!pragma", Unsupported::Reason::OutOfScope,
+          "`!pragma #{name}` needs a value; the reference implementation fails without one")
+      else
+        @elements << Pragma.new(number, raw, name, value)
+      end
     end
   end
 end

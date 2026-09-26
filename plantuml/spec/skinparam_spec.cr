@@ -302,3 +302,57 @@ describe "PlantUML skinparam block closing line" do
     d.unsupported.map(&.line_number).should eq [3]
   end
 end
+
+describe PlantUML::Pragma do
+  it "records !pragma teoz, with any value or none, as a no-op the diagram can be drawn with (T115-T117)" do
+    ["!pragma teoz true", "!pragma teoz false", "!pragma teoz", "!PRAGMA TEOZ TRUE"].each do |line|
+      d = parse("#{line}\nAlice -> Bob : hi")
+      d.renderable?.should be_true
+      p = d.elements.first.as(PlantUML::Pragma)
+      p.name.should eq "teoz"
+      p.no_op?.should be_true
+      p.layout?.should be_false
+    end
+    parse("!pragma teoz").elements.first.as(PlantUML::Pragma).value.should be_nil
+  end
+
+  it "records other pragmas like skinparams: sequence_message_span is layout, an unknown one is not (T118, T120)" do
+    span = parse("!pragma sequence_message_span true\nAlice -> Bob : hi").elements.first.as(PlantUML::Pragma)
+    span.value.should eq "true"
+    span.layout?.should be_true
+    span.no_op?.should be_false
+    d = parse("!pragma fooBar baz\nAlice -> Bob : hi")
+    d.renderable?.should be_true
+    foo = d.elements.first.as(PlantUML::Pragma)
+    {foo.name, foo.value, foo.layout?}.should eq({"foobar", "baz", false})
+  end
+
+  it "refuses the pragmas the oracle rejects, naming !pragma (T97, T98, T128)" do
+    ["!pragma 123 abc", "!pragma graphviz_dot jdot", "!pragma graphviz_dot",
+     "!pragma layout", "!pragma svgsize", "!pragma"].each do |line|
+      d = parse("Alice -> Bob : hi\n#{line}\nBob -> Alice : ok")
+      d.renderable?.should be_false
+      u = d.unsupported.first
+      {u.line_number, u.construct, u.reason}.should eq({3, "!pragma", PlantUML::Unsupported::Reason::OutOfScope})
+    end
+  end
+
+  it "still refuses every other ! line as the preprocessor" do
+    parse("!pragmatic x\nAlice -> Bob : hi").unsupported.first.reason
+      .should eq PlantUML::Unsupported::Reason::Preprocessor
+  end
+end
+
+describe "PlantUML skin and scale refusals (N9)" do
+  it "refuses a skin by name as not implemented: it is sequence syntax that moves geometry (T81, T96)" do
+    ["skin rose", "skin nosuchskin"].each do |line|
+      u = parse("#{line}\nAlice -> Bob : hi").unsupported.first
+      {u.construct, u.reason}.should eq({"skin", PlantUML::Unsupported::Reason::NotImplemented})
+    end
+  end
+
+  it "refuses a zero scale as not implemented, naming scale: the command is sequence syntax (T73, T95)" do
+    u = parse("scale 0\nAlice -> Bob : hi").unsupported.first
+    {u.line_number, u.construct, u.reason}.should eq({2, "scale", PlantUML::Unsupported::Reason::NotImplemented})
+  end
+end

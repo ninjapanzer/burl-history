@@ -1447,9 +1447,11 @@ Feature: Errors and refusal
     When it is parsed
     Then line 2 is unsupported as "!theme"
 
-  # T105 -- D7
-  @parser @differs
-  Scenario: A pragma is refused by name
+  # T105 -- D7. A pragma is area 07's now: the oracle hands it to the
+  # diagram, and burl records it as a Pragma element (teoz a no-op,
+  # because burl draws that engine) rather than refusing it
+  @parser
+  Scenario: A pragma is recorded rather than refused
     Given the diagram:
       """
       @startuml
@@ -1458,7 +1460,8 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "!pragma"
+    Then element 1 is a Pragma
+    And it is renderable
 
   # T116 -- D7
   @parser @differs

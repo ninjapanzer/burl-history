@@ -2971,7 +2971,7 @@ Alice -> Alice : self
 
 ## Where burl differs
 
-### From `CONFORMANCE.md` (skinparam section, copied at `3c46edd5`; `CONFORMANCE.md` now carries the rows as `bb306b83` left them)
+### From `CONFORMANCE.md` (skinparam section, copied at `3c46edd5`; `CONFORMANCE.md` now carries the rows as `f6f12432` left them)
 
 | The rule | This shard | Asserted by |
 |---|---|---|
@@ -2991,7 +2991,7 @@ The parser was measured with a scratch driver that calls
 `PlantUML.parse` on the same probe files and prints each element. It
 was built from a copy of `src/` in the probe directory; the tree was
 not touched. Its output (B-numbers) is quoted where it is used below.
-**This is the parser at `3c46edd5`, before `bb306b83`**: the Status
+**This is the parser at `3c46edd5`, before `f6f12432`**: the Status
 columns of the next two tables say what each row is now.
 
 | # | Probe | burl parser output |
@@ -3043,24 +3043,24 @@ key no converter reads. "Parser says" is the parser before the fix.
 
 | # | Key | Parser says | Oracle does | Evidence | Status |
 |---|---|---|---|---|---|
-| D1 | `participantpadding` | layout | nothing moves; only a warning banner | T22, B5 | FIXED (`bb306b83`) |
-| D2 | `sequenceboxpadding` | layout | nothing | T28 | FIXED (`bb306b83`) |
-| D3 | `lifelinestrategy` | layout | nothing | T33, T34 | FIXED (`bb306b83`) |
-| D4 | `sequencereferencealign` | layout | nothing | T38, T39 | FIXED (`bb306b83`) |
-| D5 | `sequenceparticipant` | layout | `underline` only: text decoration, no geometry | T76 | FIXED (`bb306b83`) |
-| D6 | `sequencearrowthickness` | layout | stroke width only; no coordinate moves | T29, B10 | FIXED (`bb306b83`) |
-| D7 | `wrapmessagewidth` | not layout | wraps labels, and wins over `maxMessageSize` | T4, B11 | FIXED (`bb306b83`) |
-| D8 | `minclasswidth` | not layout | widens participant boxes | T55, B12 | FIXED (`bb306b83`) |
-| D9 | `sequencemessagepadding`, `sequencemessagemargin` | not layout | add label boxes and row height | T56, T57, B13 | FIXED (`bb306b83`) |
-| D10 | `shadowing` | not layout | +3 units of room | T40 | FIXED (`bb306b83`) |
-| D11 | `dpi` | not layout | scales the whole image | T67, B14 | FIXED (`bb306b83`) |
-| D12 | `footbox` | not layout, and `#footbox?` stays true | hides the footbox | T100, B15 | FIXED (`bb306b83`): layout, and `#footbox?` follows it |
-| D13 | `actorstyle` | not layout | resizes actor figures | T61, T62 | FIXED (`bb306b83`) |
-| D14 | `defaulttextalignment` | not layout | moves every label | T59 | FIXED (`bb306b83`) |
-| D15 | every `<element>FontSize` / `<element>FontName` other than the two defaults | not layout | text metrics move boxes | T48, T49, T52 | FIXED (`bb306b83`) |
-| D16 | `maxasciimessagelength` | not layout | changes `utxt` column spacing | T74 | FIXED (`bb306b83`) |
-| D17 | spellings the oracle normalises: `SequenceMessageAlignment`, `sequence_message_align`, `ArrowThickness`, `sequenceParticipantPadding` | not layout | identical to the listed spelling | T14, T15, T30, T24; B7, B8, B9, B6 | FIXED (`bb306b83`): `Skinparam.normalize` is `cleanForKeySlow`, and `layout?` uses it |
-| D18 | `style` | layout for **any** value | only `strictuml` does anything (`SkinParam.java:233`) | T35 | FIXED (`bb306b83`) |
+| D1 | `participantpadding` | layout | nothing moves; only a warning banner | T22, B5 | FIXED (`f6f12432`) |
+| D2 | `sequenceboxpadding` | layout | nothing | T28 | FIXED (`f6f12432`) |
+| D3 | `lifelinestrategy` | layout | nothing | T33, T34 | FIXED (`f6f12432`) |
+| D4 | `sequencereferencealign` | layout | nothing | T38, T39 | FIXED (`f6f12432`) |
+| D5 | `sequenceparticipant` | layout | `underline` only: text decoration, no geometry | T76 | FIXED (`f6f12432`) |
+| D6 | `sequencearrowthickness` | layout | stroke width only; no coordinate moves | T29, B10 | FIXED (`f6f12432`) |
+| D7 | `wrapmessagewidth` | not layout | wraps labels, and wins over `maxMessageSize` | T4, B11 | FIXED (`f6f12432`) |
+| D8 | `minclasswidth` | not layout | widens participant boxes | T55, B12 | FIXED (`f6f12432`) |
+| D9 | `sequencemessagepadding`, `sequencemessagemargin` | not layout | add label boxes and row height | T56, T57, B13 | FIXED (`f6f12432`) |
+| D10 | `shadowing` | not layout | +3 units of room | T40 | FIXED (`f6f12432`) |
+| D11 | `dpi` | not layout | scales the whole image | T67, B14 | FIXED (`f6f12432`) |
+| D12 | `footbox` | not layout, and `#footbox?` stays true | hides the footbox | T100, B15 | FIXED (`f6f12432`): layout, and `#footbox?` follows it |
+| D13 | `actorstyle` | not layout | resizes actor figures | T61, T62 | FIXED (`f6f12432`) |
+| D14 | `defaulttextalignment` | not layout | moves every label | T59 | FIXED (`f6f12432`) |
+| D15 | every `<element>FontSize` / `<element>FontName` other than the two defaults | not layout | text metrics move boxes | T48, T49, T52 | FIXED (`f6f12432`) |
+| D16 | `maxasciimessagelength` | not layout | changes `utxt` column spacing | T74 | FIXED (`f6f12432`) |
+| D17 | spellings the oracle normalises: `SequenceMessageAlignment`, `sequence_message_align`, `ArrowThickness`, `sequenceParticipantPadding` | not layout | identical to the listed spelling | T14, T15, T30, T24; B7, B8, B9, B6 | FIXED (`f6f12432`): `Skinparam.normalize` is `cleanForKeySlow`, and `layout?` uses it |
+| D18 | `style` | layout for **any** value | only `strictuml` does anything (`SkinParam.java:233`) | T35 | FIXED (`f6f12432`) |
 
 D17 was the structural one: **`layout?` needed `cleanForKey`'s five
 rules (G3) before the list lookup**, or the same parameter was layout
@@ -3071,25 +3071,26 @@ whose *value* decides. Each row's example is in
 
 ### Other departures
 
-"This shard" is the parser before `bb306b83`.
+"This shard" is the parser before `f6f12432`.
 
 | The question | The oracle | This shard | Why / status |
 |---|---|---|---|
-| Nameless and nested blocks (`skinparam {`, `sequence {` inside) | Accepted and flattened (T17, T18) | Every line `Unsupported` (B2, B3) | FIXED (`bb306b83`): read the way `SkinLoader` reads them, a stack of prefixes concatenated with no separator |
-| A one-line block `skinparam sequence { X y }` | Refused, exit 200 (T91) | Accepted as key `sequence`, value `{ X y }` (B17) | FIXED (`bb306b83`): refused, `Unsupported` `skinparam`; so is a brace in a value (T90) |
-| An unterminated block | Refused, exit 200 (T92) | The block reader ran to the end of the source, **swallowing `@enduml`** (so `#complete?` went false) and reading every later line as a parameter | FIXED (`bb306b83`): one `Unsupported` holding the lines it claimed, stopping at the frame's `@end`. A line `SkinLoader` cannot read, which was silently dropped, is refused; so is a parameter on a block's closing line, which the oracle drops (probed: `MessageAlign right }` leaves the label left-aligned) |
-| `skinparamlocked` | The same as `skinparam` (T19) | `Unsupported` (B18) | FIXED (`bb306b83`) |
-| `style strictuml` | Hides the footbox and overrides `show footbox` (T35, T36) | `#footbox?` stays true (B16) | FIXED (`bb306b83`): `#footbox?` follows `SequenceDiagram.isShowFootbox` -- strictuml first, then a `skinparam footbox` value, then the commands. Probed: `skinparam footbox hide` beats a later `show footbox`, `skinparam footbox foo` beats `hide footbox` (shown), and strictuml is case-insensitive |
-| `skinparam footbox hide` | Hides the footbox (T100) | `#footbox?` stays true (B15) | FIXED (`bb306b83`) |
-| `footbox off`, `footbox on`, `hidefootbox` | Accepted (T96, T97, T99) | `Unsupported` (B19) | FIXED (`bb306b83`), with `showfootbox` (probed: shows) |
+| Nameless and nested blocks (`skinparam {`, `sequence {` inside) | Accepted and flattened (T17, T18) | Every line `Unsupported` (B2, B3) | FIXED (`f6f12432`): read the way `SkinLoader` reads them, a stack of prefixes concatenated with no separator |
+| A one-line block `skinparam sequence { X y }` | Refused, exit 200 (T91) | Accepted as key `sequence`, value `{ X y }` (B17) | FIXED (`f6f12432`): refused, `Unsupported` `skinparam`; so is a brace in a value (T90) |
+| An unterminated block | Refused, exit 200 (T92) | The block reader ran to the end of the source, **swallowing `@enduml`** (so `#complete?` went false) and reading every later line as a parameter | FIXED (`f6f12432`): one `Unsupported` holding the lines it claimed, stopping at the frame's `@end`. A line `SkinLoader` cannot read, which was silently dropped, is refused; so is a parameter on a block's closing line, which the oracle drops (probed: `MessageAlign right }` leaves the label left-aligned) |
+| `skinparamlocked` | The same as `skinparam` (T19) | `Unsupported` (B18) | FIXED (`f6f12432`) |
+| `style strictuml` | Hides the footbox and overrides `show footbox` (T35, T36) | `#footbox?` stays true (B16) | FIXED (`f6f12432`): `#footbox?` follows `SequenceDiagram.isShowFootbox` -- strictuml first, then a `skinparam footbox` value, then the commands. Probed: `skinparam footbox hide` beats a later `show footbox`, `skinparam footbox foo` beats `hide footbox` (shown), and strictuml is case-insensitive |
+| `skinparam footbox hide` | Hides the footbox (T100) | `#footbox?` stays true (B15) | FIXED (`f6f12432`) |
+| `footbox off`, `footbox on`, `hidefootbox` | Accepted (T96, T97, T99) | `Unsupported` (B19) | FIXED (`f6f12432`), with `showfootbox` (probed: shows) |
 | A bare `footbox` | A crash, then reclassified as a class diagram, in 1.2026.3 (T98). It would hide the footbox at `87fe16c` (G5) | Not recognised: `Unsupported` | DELIBERATE: the two oracle versions disagree, so burl refuses it by name (`OutOfScope`) rather than pick one |
 | `hide unlinked`, `hide stereotype`, and the other accepted hides | Accepted, and they change geometry (T104, T109) | Refused by name as not implemented (B20) | DELIBERATE, per #339: refuse rather than draw wrong. Still `Unsupported` `NotImplemented`, named `hide unlinked` etc. `hide circle`, `hide members` and `hide empty description` change nothing here (T110-T112) and are refused with them, on the same ruling |
 | `hide foo` | Reclassified as a class diagram (T113) | Refused by name | DELIBERATE; the same reasoning as `CONFORMANCE.md`'s reclassification row. The reason is now `OutOfScope` (it is not sequence syntax), where it was `NotImplemented` |
-| `<style>` blocks | Accepted, and they change geometry (T82, T83) | Mostly `Unsupported`, one element per line, but a `participant {` line inside the block is read as a participant declaration (B21) | FIXED (`bb306b83`): one `Unsupported` `<style>`, `NotImplemented`, holding the whole block, closed by `</style>` or a second `<style>` (T84); none of its lines is read as anything else. A one-line `<style>` (T85, T86), an unterminated block (T87) and `<style file=...>` are `OutOfScope`. The style language is not read |
-| `!pragma teoz` and other pragmas | Accepted; teoz changes the layout (T115); an unknown pragma changes nothing (T118) | Refused as a preprocessor directive (B22) | DEFECT (open). burl draws the teoz engine, so `!pragma teoz [true]` should be a recorded no-op and the others recorded like skinparams. Not fixed here: every `!` line is refused in `dispatch`'s first branch, area 09's, and 09's running scenario "A pragma is refused by name" asserts the refusal; the two must change together. 07's scenario is `@defect` |
-| `scale` | Scales the image (T69) | `Unsupported` (B23) | FIXED (`bb306b83`): a `Scale` element, geometric and uniform (`scale 2` = `dpi 192`), which does not make the diagram unrenderable; every `scale` form of G8 (probed: `2 height`, `200*100`, `max 300 height`, `max 200x100` all exit 0). `scale 0` and a zero divisor are refused (T73), and so is a malformed number (probed: `1.2.3`, exit 200) |
+| `<style>` blocks | Accepted, and they change geometry (T82, T83) | Mostly `Unsupported`, one element per line, but a `participant {` line inside the block is read as a participant declaration (B21) | FIXED (`f6f12432`): one `Unsupported` `<style>`, `NotImplemented`, holding the whole block, closed by `</style>` or a second `<style>` (T84); none of its lines is read as anything else. A one-line `<style>` (T85, T86), an unterminated block (T87) and `<style file=...>` are `OutOfScope`. The style language is not read |
+| `!pragma teoz` and other pragmas | Accepted; teoz changes the layout (T115); an unknown pragma changes nothing (T118) | Refused as a preprocessor directive (B22) | FIXED (this commit, on the ruling that area 07 owns `!pragma`): `preprocessor` (area 09) hands a `!pragma` line to `pragma` in `skinparam.cr`, which records a `Pragma` element. `teoz`, with any value or none, is a no-op: burl has one layout engine, modelled on teoz (`08-layout.md`), so neither value changes what it draws, and the diagram stays renderable. `sequence_message_span` is `#layout?` (T120); every other pragma is recorded and read by nobody, as on the oracle (T118). Refused (`OutOfScope`, naming `!pragma`) where the oracle refuses: a malformed name (09 T128), any `graphviz_dot` (09 T97, T98), and `layout` or `svgsize` with no value (probed: exit 200 for both, the value is dereferenced). 07's scenario is `@parser` again, and 09's "A pragma is refused by name" is rewritten to "A pragma is recorded rather than refused" |
+| `scale` | Scales the image (T69) | `Unsupported` (B23) | FIXED (`f6f12432`): a `Scale` element, geometric and uniform (`scale 2` = `dpi 192`), which does not make the diagram unrenderable; every `scale` form of G8 (probed: `2 height`, `200*100`, `max 300 height`, `max 200x100` all exit 0). `scale 0` and a zero divisor are refused (T73), and so is a malformed number (probed: `1.2.3`, exit 200); since the pragma commit the reason is `NotImplemented`, per 09's N9: `scale` is sequence syntax, and the error is about its argument |
+| `skin name` | Loads another skin, which moves geometry (T81); an unknown skin is rejected, exit 200 (09 T96) | `Unsupported` `skin`, `OutOfScope`, "not a line of the sequence grammar" | FIXED (this commit): refused by name as `NotImplemented`, per 09's N9: it is sequence syntax, and burl draws in its own theme |
 | `skinparam key` with no value | Refused, exit 200 (T89) | `Unsupported` (B24) | Agree; the refusal now names `skinparam` and says why |
-| A comment inside a block | `'` and single-line `/' '/` accepted (G2) | Skips `'` lines only (`skinparam_block`) | FIXED (`bb306b83`) as far as it was measured: `'` and `/' ... '/` (single- or multi-line) are skipped. Probed: a single-line `/' c '/` inside a nameless block is accepted and the parameter after it applies: the label moves right exactly as without the comment, x 34.39 -> 51.49 (Open question 8) |
+| A comment inside a block | `'` and single-line `/' '/` accepted (G2) | Skips `'` lines only (`skinparam_block`) | FIXED (`f6f12432`) as far as it was measured: `'` and `/' ... '/` (single- or multi-line) are skipped. Probed: a single-line `/' c '/` inside a nameless block is accepted and the parameter after it applies: the label moves right exactly as without the comment, x 34.39 -> 51.49 (Open question 8) |
 
 ## Open questions
 

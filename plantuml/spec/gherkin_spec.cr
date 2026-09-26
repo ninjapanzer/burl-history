@@ -127,9 +127,18 @@ describe FeatureSteps do
     end
   end
 
-  it "refuses to pick an end for a head on a message that points both ways" do
-    expect_raises(FeatureSteps::Undefined, /points both ways/) do
-      run_steps(DIAGRAM.sub("A -> B", "A <-> B") + "\n    Then message 1 has a normal head")
+  it "reads a head on a message that points both ways at its written right end" do
+    run_steps(DIAGRAM.sub("A -> B", "A /-> B") + "\n    Then message 1 has a normal head")
+    expect_raises(FeatureSteps::Failure, /expected PlantUML::Head::HalfBottom, got PlantUML::Head::Open/) do
+      run_steps(DIAGRAM.sub("A -> B", "A /-> B") + "\n    Then message 1 has a bottom half head")
+    end
+  end
+
+  it "reads the autonumber format off the last autonumber" do
+    two = DIAGRAM.sub("A -> B : hi", "autonumber \"(0)\"\n    A -> B : hi\n    autonumber 5 \"[0]\"")
+    run_steps(two + "\n    Then the autonumber format is \"[0]\"")
+    expect_raises(FeatureSteps::Failure, /expected "\(0\)", got "\[0\]"/) do
+      run_steps(two + "\n    Then the autonumber format is \"(0)\"")
     end
   end
 end

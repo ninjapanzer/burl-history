@@ -128,6 +128,14 @@ Then the autonumber format is "<text>"
 Then parsing raises "<text>"   # PlantUML.parse raised; the exception message contains <text> (09-errors-and-refusal.md, R8)
 ```
 
+Ruled for the runner (2026-09-26):
+
+- A head step (`has a <normal|thin|none> head`, `has a <top|bottom> half
+  head`) on a message that points both ways reads the arrow's written
+  right end, the `to` end.
+- `the autonumber format is "<text>"` reads the last `Autonumber` element
+  before the end of the diagram.
+
 Added for `05-groups-notes-dividers`:
 
 - `has no label` on a group or an else means `#label` is nil.
@@ -303,6 +311,10 @@ are two boxes, and the step holds if either one matches.
 - `@unmeasured` -- the spec sentence behind it says UNMEASURED; the scenario is a hypothesis.
 - `@differs` -- burl deliberately departs from the oracle here; the scenario asserts burl's behaviour and the spec's *Where burl differs* row says why.
 - `@defect` -- burl's parser is WRONG here and nobody chose it: the scenario asserts today's behaviour so that fixing the parser flips exactly one scenario, and a sibling `@oracle` scenario asserts the right answer. The nine areas were written before this tag existed and mark these with `@differs` plus a `# DEFECT` comment; retagging them is the first task of the plan's slice 3.
+
+A scenario with no runnability tag -- none of `@parser`, `@renderer`,
+`@oracle`, `@unmeasured`, as with a `@differs` or `@defect` scenario
+that does not also say `@parser` -- runs against the parser.
 
 ## Rules for writing
 

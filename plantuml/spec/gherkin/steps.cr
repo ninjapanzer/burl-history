@@ -146,16 +146,13 @@ module FeatureSteps
   end
 
   # The head at the end a message points to. For an arrow that points
-  # both ways there is no such single end, and the README does not say
-  # which one it means.
+  # both ways it is the written right end, the `to` end (README.md,
+  # "Ruled for the runner").
   def self.pointed_head(msg : PlantUML::Message) : PlantUML::Head
     case msg.arrow.direction
     in .left_to_right? then msg.arrow.right_head
     in .right_to_left? then msg.arrow.left_head
-    in .bidirectional?
-      raise Undefined.new("`has a ... head` on a message that points both ways " \
-                          "(#{msg.source.strip.inspect}): the README's \"the end the " \
-                          "message points to\" names no single end")
+    in .bidirectional? then msg.arrow.right_head
     end
   end
 
@@ -565,16 +562,11 @@ module FeatureSteps
     eq("action of autonumber at element #{m[1]}", a.action.to_s.downcase, m[2])
   end
 
-  # The README does not say which autonumber "the autonumber format"
-  # means. It is defined here only where that cannot matter: exactly one
-  # distinct format in the diagram.
+  # The last `Autonumber` element before the end of the diagram
+  # (README.md, "Ruled for the runner").
   step(/\Athe autonumber format is "(.*)"\z/) do |w, m|
-    formats = w.diagram!.elements.compact_map(&.as?(PlantUML::Autonumber)).compact_map(&.format).uniq
-    case formats.size
-    when 0 then raise Failure.new("no autonumber in the diagram carries a format")
-    when 1 then eq("autonumber format", formats.first, m[1])
-    else
-      raise Undefined.new("`the autonumber format` in a diagram with #{formats.size} distinct formats #{formats.inspect}: the README does not say which autonumber it names")
-    end
+    last = w.diagram!.elements.compact_map(&.as?(PlantUML::Autonumber)).last?
+    raise Failure.new("the diagram has no autonumber") unless last
+    eq("format of the last autonumber (#{describe(last)})", last.format, m[1])
   end
 end

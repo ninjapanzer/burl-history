@@ -13,9 +13,10 @@
 # scenario asserts 87fe16c, is tagged @unmeasured because no binary of
 # that commit was run, and says in a comment what the oracle drew.
 #
-# @differs scenarios assert what burl's parser does today where it
-# disagrees with the oracle; the spec's "Where burl differs" table names
-# each one (B<n>). None of them is deliberate.
+# The spec's "Where burl differs" table names each row (B<n>) where
+# burl's parser disagreed with the oracle. None was deliberate. The fixed
+# rows are @parser scenarios asserting the oracle; the one left, B10, is
+# @defect and asserts today's parser, with the reason above it.
 
 Feature: Lifelines and activation
 
@@ -274,27 +275,32 @@ Feature: Lifelines and activation
     When it is parsed
     Then the return at element 2 has no label
 
-  # ------------------------------------------------- parser: burl differs
+  # ------------------------------------ parser: the rows burl used to differ on
 
-  @parser @differs
-  Scenario: autoactivate is refused as not a line of the grammar
-    # T13 -- B1: the oracle reads it as a mode switch
+  @parser
+  Scenario: autoactivate on and off are mode switches
+    # T14 -- B1
     Given the diagram:
       """
       @startuml
       autoactivate on
       A -> B: call
       B -> C: nested
-      C --> B: done
-      B --> A: back
+      return inner
+      return outer
+      autoactivate off
+      A -> B: plain
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "autoactivate"
+    Then element 1 is a Autoactivate
+    And element 6 is a Autoactivate
+    And there are 3 messages
+    And it is renderable
 
-  @parser @differs
-  Scenario: a standalone B++ line is refused
-    # T15 -- B2: the oracle reads it as activate B
+  @parser
+  Scenario: a standalone B++ line is activate B and B-- is deactivate B
+    # T15 -- B2
     Given the diagram:
       """
       @startuml
@@ -305,11 +311,14 @@ Feature: Lifelines and activation
       @enduml
       """
     When it is parsed
-    Then line 3 is unsupported as "B++"
+    Then the lifeline at element 2 activates "B"
+    And the lifeline at element 4 deactivates "B"
+    And there are 3 participants
+    And it is renderable
 
-  @parser @differs
-  Scenario: a bare deactivate is refused
-    # T16 -- B3: the oracle deactivates the receiver of the message on top of the stack
+  @parser
+  Scenario: a bare deactivate is its own element
+    # T16 -- B3: which participant it deactivates is the fold's (the top of the stack's receiver)
     Given the diagram:
       """
       @startuml
@@ -320,11 +329,13 @@ Feature: Lifelines and activation
       @enduml
       """
     When it is parsed
-    Then line 4 is unsupported as "deactivate"
+    Then element 3 is a BareDeactivate
+    And element 4 is a BareDeactivate
+    And it is renderable
 
-  @parser @differs
-  Scenario: a second colour on activate is read into the target
-    # T17 -- B4: the oracle reads B, background #DarkSalmon, border #blue
+  @parser
+  Scenario: a second colour on activate is the bar's border, not part of the target
+    # T17 -- B4: B, background #DarkSalmon, border #blue
     Given the diagram:
       """
       @startuml
@@ -336,11 +347,13 @@ Feature: Lifelines and activation
       @enduml
       """
     When it is parsed
-    Then the lifeline at element 5 activates "B #DarkSalmon"
+    Then the lifeline at element 5 activates "B"
+    And the lifeline at element 5 has colour "#DarkSalmon"
+    And there are 3 participants
 
-  @parser @differs
-  Scenario: a colour touching the name is read into the target
-    # T40 -- B5: the oracle reads B with colour #red
+  @parser
+  Scenario: a colour may touch the name
+    # T40 -- B5
     Given the diagram:
       """
       @startuml
@@ -352,10 +365,12 @@ Feature: Lifelines and activation
       @enduml
       """
     When it is parsed
-    Then the lifeline at element 2 activates "B#red"
+    Then the lifeline at element 2 activates "B"
+    And the lifeline at element 2 has colour "#red"
+    And there are 3 participants
 
-  @parser @differs
-  Scenario: a colour after return is read into the label
+  @parser
+  Scenario: a colour straight after return is the arrow's, not the label's
     # T36 -- B6: the oracle draws a red arrow labelled "failed"
     Given the diagram:
       """
@@ -365,10 +380,10 @@ Feature: Lifelines and activation
       @enduml
       """
     When it is parsed
-    Then the return at element 2 is labelled "#red failed"
+    Then the return at element 2 is labelled "failed"
 
-  @parser @differs
-  Scenario: a parallel return is refused
+  @parser
+  Scenario: & return is a parallel return
     # T37 -- B7
     Given the diagram:
       """
@@ -380,11 +395,13 @@ Feature: Lifelines and activation
       @enduml
       """
     When it is parsed
-    Then line 5 is unsupported as "&"
+    Then element 4 is a Return
+    And the return at element 4 is labelled "b-back"
+    And it is renderable
 
-  @parser @differs
-  Scenario: create participant is read as a create of a participant named "participant C"
-    # T21 -- B8: the oracle declares C and creates it
+  @parser
+  Scenario: create participant declares the participant and creates it
+    # T21 -- B8
     Given the diagram:
       """
       @startuml
@@ -394,11 +411,14 @@ Feature: Lifelines and activation
       @enduml
       """
     When it is parsed
-    Then the lifeline at element 2 creates "participant C"
+    Then the lifeline at element 2 creates "C"
+    And participant "C" was declared
+    And there are 3 participants
+    And it is renderable
 
-  @parser @differs
-  Scenario: a hyphen in an activate target is accepted
-    # T53 -- B9: the oracle reports a syntax error on line 3
+  @parser
+  Scenario: a hyphen in an activate target is refused
+    # T53 -- B9: the oracle reports a syntax error on this line
     Given the diagram:
       """
       @startuml
@@ -407,9 +427,14 @@ Feature: Lifelines and activation
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "activate"
+    And it is not renderable
+    And there are 2 participants
 
-  @parser @differs
+  # DEFECT: B10 is area 03's D16. The fix is the `act` group of
+  # Parser::MESSAGE in src/plantuml/arrows.cr, which is not this area's
+  # file; flip this scenario when that lands.
+  @parser @defect
   Scenario: two ++ tokens on one message are read as one activation
     # T45 -- B10: the oracle stops treating the line as a sequence message
     Given the diagram:
@@ -420,6 +445,148 @@ Feature: Lifelines and activation
       """
     When it is parsed
     Then message 1 activates the target
+
+  # ------------------------------------------------- parser: refusals (B12)
+
+  @parser
+  Scenario: the parser refuses a return with nothing to return to
+    # T7 -- "Nowhere to return to."
+    Given the diagram:
+      """
+      @startuml
+      participant A
+      return
+      @enduml
+      """
+    When it is parsed
+    Then line 3 is unsupported as "return"
+    And it is not renderable
+
+  @parser
+  Scenario: the parser refuses a return whose only candidate is a group end
+    # T49
+    Given the diagram:
+      """
+      @startuml
+      alt x
+        A -> B : in
+      end
+      return
+      @enduml
+      """
+    When it is parsed
+    Then line 5 is unsupported as "return"
+
+  @parser
+  Scenario: the parser refuses a return whose only candidate is a found message
+    # T50
+    Given the diagram:
+      """
+      @startuml
+      [-> A : found
+      return
+      @enduml
+      """
+    When it is parsed
+    Then line 3 is unsupported as "return"
+
+  @parser
+  Scenario: the parser refuses deactivate before any message of a participant never activated
+    # T8 -- "You cannot deactivate here"
+    Given the diagram:
+      """
+      @startuml
+      participant A
+      deactivate A
+      @enduml
+      """
+    When it is parsed
+    Then line 3 is unsupported as "deactivate"
+    And it is not renderable
+
+  @parser
+  Scenario: the parser refuses a bare deactivate with nothing open
+    # T54 -- "Nothing to deactivate."
+    Given the diagram:
+      """
+      @startuml
+      A -> B : one
+      deactivate
+      @enduml
+      """
+    When it is parsed
+    Then line 3 is unsupported as "deactivate"
+
+  @parser
+  Scenario: the parser refuses a message after create that is not to the created participant
+    # T19 -- the oracle points at the message: After create command, you have to send a message to "C"
+    Given the diagram:
+      """
+      @startuml
+      A -> B: one
+      create C
+      A -> B: not to C
+      @enduml
+      """
+    When it is parsed
+    Then line 4 is unsupported as "create"
+    And it is not renderable
+
+  @parser
+  Scenario: the parser refuses activate after deactivate of the same participant on the same message
+    # T29 -- "Activate/Deactivate already done on B"
+    Given the diagram:
+      """
+      @startuml
+      A -> B ++ : one
+      deactivate B
+      activate B
+      @enduml
+      """
+    When it is parsed
+    Then line 4 is unsupported as "activate"
+
+  @parser
+  Scenario: the parser refuses activate straight after a return that deactivated the same participant
+    # T56
+    Given the diagram:
+      """
+      @startuml
+      A -> B ++ : call
+      return done
+      activate B
+      @enduml
+      """
+    When it is parsed
+    Then line 4 is unsupported as "activate"
+
+  @parser
+  Scenario: the parser refuses an activation change straight after a delay
+    # T30 -- "You cannot Activate/Deactivate just after a ..."
+    Given the diagram:
+      """
+      @startuml
+      A -> B: one
+      ...
+      activate B
+      @enduml
+      """
+    When it is parsed
+    Then line 4 is unsupported as "activate"
+    And it is not renderable
+
+  @parser
+  Scenario: the parser accepts a deactivate of an inactive participant after a message
+    # T4 -- accepted by the oracle, and not an error
+    Given the diagram:
+      """
+      @startuml
+      A -> B: hello
+      deactivate B
+      @enduml
+      """
+    When it is parsed
+    Then it is renderable
 
   # ------------------------------------------ renderer: the activation fold
 

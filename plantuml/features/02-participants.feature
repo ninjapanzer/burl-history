@@ -1639,9 +1639,9 @@ Feature: Participants
     And the oracle's output contains "Carl"
     And the oracle's output contains "┌┼┐"
 
-  # Transcript 59. DEFECT D11
-  @differs
-  Scenario: burl reads create actor as the creation of a participant named with the keyword
+  # Transcript 59. D11, fixed in area 04 (lifelines.cr, create_declaration)
+  @parser
+  Scenario: burl reads create actor as a declaration of an actor that also creates it
     Given the diagram:
       """
       @startuml
@@ -1651,13 +1651,14 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then the lifeline at element 2 creates "actor Carl"
-    And participant "actor Carl" exists
-    And there are 4 participants
+    Then the lifeline at element 2 creates "Carl"
+    And participant "Carl" is a actor
+    And participant "Carl" was declared
+    And there are 3 participants
 
-  # Transcript 60. DEFECT D11
-  @differs
-  Scenario: burl reads create with an alias as the creation of a participant named with the whole alias
+  # Transcript 60. D11, fixed in area 04 (lifelines.cr, create_declaration)
+  @parser
+  Scenario: burl reads create with an alias as a declaration that also creates it
     Given the diagram:
       """
       @startuml
@@ -1667,8 +1668,10 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then participant "C" was not declared
-    And there are 4 participants
+    Then the lifeline at element 2 creates "C"
+    And participant "C" was declared
+    And participant "C" is displayed as "Long Carl"
+    And there are 3 participants
 
   # Transcript 62
   @oracle
@@ -1685,9 +1688,9 @@ Feature: Participants
     Then the oracle exits 0
     And the oracle's output contains "<<S>>"
 
-  # Transcript 62. DEFECT D11
-  @differs
-  Scenario: burl reads the stereotype after create as part of the id
+  # Transcript 62. D11, fixed in area 04 (lifelines.cr, create_declaration)
+  @parser
+  Scenario: burl reads the stereotype after create as the declaration's stereotype
     Given the diagram:
       """
       @startuml
@@ -1697,8 +1700,9 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then the lifeline at element 2 creates "Carl <<S>>"
-    And participant "Carl <<S>>" exists
+    Then the lifeline at element 2 creates "Carl"
+    And participant "Carl" has stereotype "S"
+    And participant "Carl <<S>>" does not exist
 
   # Transcript 63
   @renderer
@@ -1729,9 +1733,9 @@ Feature: Participants
     Then the oracle exits 0
     And the oracle draws, left to right: Alice, Bob
 
-  # Transcript 64. DEFECT D12
-  @differs
-  Scenario: burl reads create with a stereotype on an existing participant as a creation
+  # Transcript 64. D12, fixed in area 04 (lifelines.cr, create_declaration)
+  @parser
+  Scenario: burl reads create with a stereotype on an existing participant as a re-declaration
     Given the diagram:
       """
       @startuml
@@ -1741,7 +1745,8 @@ Feature: Participants
       @enduml
       """
     When it is parsed
-    Then the lifeline at element 2 creates "Bob <<S>>"
+    Then element 2 is a ParticipantDecl
+    And there are 2 participants
 
   # Transcript 65
   @oracle

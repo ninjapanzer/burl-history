@@ -1776,9 +1776,9 @@ Feature: Errors and refusal
     When it is parsed
     Then it is renderable
 
-  # T82 -- N5
-  @parser @differs
-  Scenario: The parser accepts an autonumber format the oracle cannot read
+  # T82 -- N5. Fixed by area 06 (autonumber.cr, 06-autonumber.md D9).
+  @parser
+  Scenario: The parser refuses an autonumber format the oracle cannot read
     Given the diagram:
       """
       @startuml
@@ -1787,7 +1787,7 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 2 is unsupported as "autonumber"
 
   # T91 -- N6
   @parser @differs

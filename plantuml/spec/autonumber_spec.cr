@@ -159,6 +159,49 @@ describe "autonumber (06)" do
     end
   end
 
+  describe "D9: an invalid DecimalFormat pattern" do
+    it "refuses the line naming the pattern, like the oracle's Error in pattern (T36)" do
+      u = refusal(%(autonumber 1 "0.0.0"\nA -> B : one), 2)
+      u.construct.should eq "autonumber"
+      u.detail.not_nil!.should contain "Error in pattern : 0.0.0"
+      refusal(%(autonumber 1 "0 #"\nA -> B : one), 2).detail.not_nil!.should contain "Malformed pattern"
+    end
+
+    it "refuses an invalid pattern on a resume too (T36c)" do
+      u = refusal(%(autonumber\nA -> B : one\nautonumber stop\nautonumber resume "0 #"\nA -> B : two), 5)
+      u.construct.should eq "autonumber resume"
+    end
+
+    it "gives the JDK's own message for each way a pattern is refused (T25)" do
+      {
+        "0 #"     => %(Malformed pattern "0 #"),
+        "0.0.0"   => %(Multiple decimal separators in pattern "0.0.0"),
+        "#0#"     => %(Malformed pattern "#0#"),
+        "0'"      => %(Malformed pattern "0'"),
+        "0#0"     => %(Unexpected '0' in pattern "0#0"),
+        "0%%"     => %(Too many percent/per mille characters in pattern "0%%"),
+        ";0"      => %(Unquoted special character ';' in pattern ";0"),
+        "0E"      => %(Malformed exponential pattern "0E"),
+        "0E0.0E0" => %(Multiple exponential symbols in pattern "0E0.0E0"),
+        "#,##0,"  => %(Malformed pattern "#,##0,"),
+      }.each do |pattern, message|
+        PlantUML::DecimalPattern.error(pattern).should eq message
+      end
+    end
+
+    it "accepts every pattern the format table shows drawn (T24, T25)" do
+      ["0", "00", "000", "#", "##", "#0", "[000]", "(0)", "<b>0</b>", "<b>[000]",
+       "<u>0", "<i>0", "<s>0", "<font color=red>0", "<color:red>0", "Msg 0:",
+       "0 End", "#,##0", "0.00", "0%", "'#'0", "0;(0)", "0E0", "0.", "<size:20>0",
+       "<back:yellow>0", "**0**", "0-", "A0", "<b>000</b>", "Step ", "''0",
+       "<font color=blue>0</font>", "__0__", "//0//", "<font color=#FF0000>0",
+       "<font color='#FF0000'>0", "<size:'20'>0", "0<size:20>", "<b>0</b>.",
+       "#,##0.00", "<b>x0"].each do |pattern|
+        {pattern, PlantUML::DecimalPattern.error(pattern)}.should eq({pattern, nil})
+      end
+    end
+  end
+
   describe "D10: resume and inc with no start before them" do
     it "refuses an inc before any start, at the inc (T38)" do
       u = refusal("autonumber inc\nA -> B : one", 2)

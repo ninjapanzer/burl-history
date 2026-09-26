@@ -385,8 +385,8 @@ Feature: Autonumber
     And the autonumber format is "[0]"
 
   # D9; T36
-  @parser @differs
-  Scenario: burl keeps an invalid DecimalFormat pattern and stays renderable
+  @parser
+  Scenario: An invalid DecimalFormat pattern is refused, as the oracle refuses it
     Given the diagram:
       """
       @startuml
@@ -395,8 +395,24 @@ Feature: Autonumber
       @enduml
       """
     When it is parsed
-    Then it is renderable
-    And the autonumber format is "0.0.0"
+    Then it is not renderable
+    And line 2 is unsupported as "autonumber"
+
+  # D9; T36c
+  @parser
+  Scenario: An invalid DecimalFormat pattern on a resume is refused
+    Given the diagram:
+      """
+      @startuml
+      autonumber
+      A -> B : one
+      autonumber stop
+      autonumber resume "0 #"
+      A -> B : two
+      @enduml
+      """
+    When it is parsed
+    Then line 5 is unsupported as "autonumber resume"
 
   # D10; T38
   @parser

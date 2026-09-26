@@ -379,6 +379,21 @@ draws `1,234.00` under en-US and `1.234,00` when the same binary runs
 with `-Duser.language=de -Duser.country=DE` (T44). The oracle's crash
 page names its defaults as `Language: en`, `Country: US` (T26).
 
+**What the parser checks.** `PlantUML::DecimalPattern.error` is a port
+of `DecimalFormat.applyPattern`'s checking -- every statement that can
+throw, none that only configures -- so a format is refused exactly when
+`new DecimalFormat(F)` throws, and the refusal carries the JDK's message
+(D9). Measured, not argued: 65765 distinct patterns (39 hand-picked seeds,
+T25's four refusals among them; random strings of length 1-9 over `0 # . , ; % ‰ ' E ¤ - x < > 1`
+and space up to 60000, and every string of length 1-4 over
+`0 # . , ; % ' E x`) were run
+through the oracle's JVM (`DV.java`, `new DecimalFormat(line)`) and
+through the port; the two outputs, `OK` or the exception message, agree
+on every line (18704 accepted, 47061 refused, all seven JDK messages
+represented). A mutation that dropped the unclosed-quote test made 12347
+lines differ. The harness is `scratchpad/fix/06/{DV.java,dv.cr,gen.cr}`.
+What a pattern *formats to* is not implemented anywhere yet.
+
 ## Oracle transcripts
 
 All under `PlantUML version 1.2026.3 / 208af3a [2026-05-08 16:11:48 UTC]`,
@@ -1147,29 +1162,30 @@ renderer's or another area's say so.
 | `autonumber` numbers every following message | `Autonumber::Action::Start` | `reads a bare autonumber, a start, and a start with an increment` |
 | `autonumber N` starts at N; `autonumber N M` steps by M | Both read | `reads a bare autonumber, a start, and a start with an increment` |
 | `autonumber stop` and `autonumber resume` | Both read | `reads autonumber stop and resume` |
-| A quoted format string styles the number | Kept verbatim; the `<b>` and `[000]` mini-language is not parsed | `keeps an autonumber format string verbatim rather than interpreting it` |
+| A quoted format string styles the number | Kept verbatim, and refused if it is not a pattern `java.text.DecimalFormat` compiles (06 D9); what the `<b>` and `[000]` mini-language draws is not computed | `keeps an autonumber format string verbatim rather than interpreting it` |
 | `autonumber resume M` changes the increment on resume | Read: `Autonumber::Action::Resume` with `increment` = M (06 D1); applying it is the fold's | not yet -- the parser half is asserted in `spec/autonumber_spec.cr`, which this table cannot cite |
 | The number a given message actually gets | Not computed. It is a fold over the element stream, and belongs with the renderer | not yet |
 
 | # | oracle | burl before area 06's fixer lane | transcript | status |
 |---|---|---|---|---|
-| D1 | `autonumber resume 3` resumes, stepping by 3 from the current value | **Misread**, not merely unread: `Start` with `start = 3` -- a restart at 3. `CONFORMANCE.md`'s "Not read" understates it | T6 | FIXED (@C1@): `Resume`, `increment` = M |
-| D2 | `autonumber resume "F"` resumes with format F | `Start`, `format = F`, no start: a restart at 1 | T7 | FIXED (@C1@): `Resume`, `format` = F |
-| D3 | `autonumber resume M "F"` | `Start`, `start = M`, `format = F` | T7 | FIXED (@C1@): `Resume`, both |
-| D4 | `autonumber inc [X]` bumps a component | `Start` with no fields: a restart at 1. No action exists for it | T8-T10 | FIXED (@C1@): `Action::Inc`, `component` = the letter as a 0-based index, nil without one |
-| D5 | A dotted `START` (`1.1.1`, `1-2`, `1/2/3`) is one start value | The digits are scanned as start and increment: `1.1.1` is start 1 step 1, `1-2` is start 1 step 2, the third component is dropped | T8, T11 | FIXED (@C1@): `components` and `separators`, leading zeros dropped; `start` is nil for a dotted number, `start_number` prints it back |
-| D6 | `autonumber10` starts at 10 | `Unsupported` (`autonumber\b` needs a word boundary) | T34 | FIXED (@C1@): the dispatch also takes a line the start grammar matches whole |
-| D7 | Ten malformed lines are syntax errors, exit 200 | All read as `Start` from whatever digits and first `"..."` they contain: `autonumber 1 1 1` is start 1 step 1, `autonumber resume5` is start 5, `autonumber 1 '0'` is start 1 step 0, `autonumber 1 ""` has format `""`, `autonumber stop now` is a bare start | T35 | FIXED (@C1@): each is `Unsupported`, `OutOfScope` (area 09 R2: the oracle rejects it), named `autonumber`, `autonumber stop`, `autonumber resume` or `autonumber inc`; so is `autonumber abc` (area 09 T81) |
-| D8 | `“` and `”` quote a format | Only `"` does; `autonumber 1 “[0]”` is start 1 step 0, no format; `autonumber "<b>x0”` is start 0 | T4 | FIXED (@C1@): all four quote characters of `%g`, unmatched pairs included |
-| D9 | An invalid DecimalFormat pattern refuses the diagram, `Error in pattern` | Kept verbatim; the diagram is renderable | T36 | OPEN: the pattern check is the next commit on this lane |
-| D10 | `resume` or `inc` before any start crashes the oracle | Read (`Resume`, or `Start` for `inc`); a renderer must choose what to do. Refusing by name is the rule #339 suggests | T37, T38 | FIXED (@C1@): refused by name, `OutOfScope`. `inc` at its own line (it crashes there); a `resume` only when a numbered message follows it while it is running, since that is where the oracle crashes and a `resume` nothing follows is harmless. `inc` with a letter past the latest start's last component (T39) is refused the same way |
-| D11 | `autonumber -1` reclassifies the whole diagram | `Start` with `start = 1` | T40 | FIXED (@C1@): `Unsupported` `autonumber`, `OutOfScope`, detail naming the reclassification |
+| D1 | `autonumber resume 3` resumes, stepping by 3 from the current value | **Misread**, not merely unread: `Start` with `start = 3` -- a restart at 3. `CONFORMANCE.md`'s "Not read" understates it | T6 | FIXED (de3b8951): `Resume`, `increment` = M |
+| D2 | `autonumber resume "F"` resumes with format F | `Start`, `format = F`, no start: a restart at 1 | T7 | FIXED (de3b8951): `Resume`, `format` = F |
+| D3 | `autonumber resume M "F"` | `Start`, `start = M`, `format = F` | T7 | FIXED (de3b8951): `Resume`, both |
+| D4 | `autonumber inc [X]` bumps a component | `Start` with no fields: a restart at 1. No action exists for it | T8-T10 | FIXED (de3b8951): `Action::Inc`, `component` = the letter as a 0-based index, nil without one |
+| D5 | A dotted `START` (`1.1.1`, `1-2`, `1/2/3`) is one start value | The digits are scanned as start and increment: `1.1.1` is start 1 step 1, `1-2` is start 1 step 2, the third component is dropped | T8, T11 | FIXED (de3b8951): `components` and `separators`, leading zeros dropped; `start` is nil for a dotted number, `start_number` prints it back |
+| D6 | `autonumber10` starts at 10 | `Unsupported` (`autonumber\b` needs a word boundary) | T34 | FIXED (de3b8951): the dispatch also takes a line the start grammar matches whole |
+| D7 | Ten malformed lines are syntax errors, exit 200 | All read as `Start` from whatever digits and first `"..."` they contain: `autonumber 1 1 1` is start 1 step 1, `autonumber resume5` is start 5, `autonumber 1 '0'` is start 1 step 0, `autonumber 1 ""` has format `""`, `autonumber stop now` is a bare start | T35 | FIXED (de3b8951): each is `Unsupported`, `OutOfScope` (area 09 R2: the oracle rejects it), named `autonumber`, `autonumber stop`, `autonumber resume` or `autonumber inc`; so is `autonumber abc` (area 09 T81) |
+| D8 | `“` and `”` quote a format | Only `"` does; `autonumber 1 “[0]”` is start 1 step 0, no format; `autonumber "<b>x0”` is start 0 | T4 | FIXED (de3b8951): all four quote characters of `%g`, unmatched pairs included |
+| D9 | An invalid DecimalFormat pattern refuses the diagram, `Error in pattern` | Kept verbatim; the diagram is renderable | T36 | FIXED (@C2@): the whole of `DecimalFormat.applyPattern`'s checking, not a subset -- see *The format mini-language*; refused as `Unsupported`, detail `Error in pattern : F -- <the JDK's message>` |
+
+| D10 | `resume` or `inc` before any start crashes the oracle | Read (`Resume`, or `Start` for `inc`); a renderer must choose what to do. Refusing by name is the rule #339 suggests | T37, T38 | FIXED (de3b8951): refused by name, `OutOfScope`. `inc` at its own line (it crashes there); a `resume` only when a numbered message follows it while it is running, since that is where the oracle crashes and a `resume` nothing follows is harmless. `inc` with a letter past the latest start's last component (T39) is refused the same way |
+| D11 | `autonumber -1` reclassifies the whole diagram | `Start` with `start = 1` | T40 | FIXED (de3b8951): `Unsupported` `autonumber`, `OutOfScope`, detail naming the reclassification |
 | D12 | `%autonumber%` in a label or a note is replaced | The label is kept verbatim; the renderer must substitute | T29, T30 | RENDERER'S: the substitution needs the fold's `last`; the parser keeps the label verbatim, as it should |
 | D13 | `newpage` carries the numbering across pages | `newpage` is `Unsupported` (area 01/05), so such a diagram is not renderable at all | T22 | ANOTHER AREA'S: `newpage` is refused by area 01/05's dispatch; the scenario is `@defect` until it is read. Carrying the number across pages is then the fold's, which needs nothing new: it walks every element in order |
 | D14 | A `return` is numbered | It is a `Return` element, not a `Message`: the fold must count it, and a message index does not reach it | T16 | RENDERER'S: the fold counts `Return` elements as messages; nothing in the parser is missing |
 | D15 | The locale sets `,` and `.` in the output | No locale; a renderer should fix en-US, the oracle's measured default, rather than follow the host | T44 | RENDERER'S: the formatter fixes en-US |
-| N3 (area 09) | `autonumber 1 99999999999` stops with `NumberFormatException`, exit 200 (09 T84); so does any `START` component, `STEP` or `resume` increment past 2147483647 | `PlantUML.parse` raised `ArgumentError: Invalid Int32` | 09 T84 | FIXED (@C1@): `Unsupported` naming the command, `OutOfScope`; the parse is total |
-| D16 | `autonumber -> B : x` is a message from a participant named `autonumber` (probe `scratchpad/fix/06/p16`, exit 0, `x` drawn) | `Unsupported` `autonumber`: the dispatch took any line starting with the word. Found by the fixer lane, not in the original table | p16 | FIXED (@C1@): a line no autonumber grammar accepts and `MESSAGE` does is left to the message branch; a signed start (`autonumber -1`) is still refused, as T40 |
+| N3 (area 09) | `autonumber 1 99999999999` stops with `NumberFormatException`, exit 200 (09 T84); so does any `START` component, `STEP` or `resume` increment past 2147483647 | `PlantUML.parse` raised `ArgumentError: Invalid Int32` | 09 T84 | FIXED (de3b8951): `Unsupported` naming the command, `OutOfScope`; the parse is total |
+| D16 | `autonumber -> B : x` is a message from a participant named `autonumber` (probe `scratchpad/fix/06/p16`, exit 0, `x` drawn) | `Unsupported` `autonumber`: the dispatch took any line starting with the word. Found by the fixer lane, not in the original table | p16 | FIXED (de3b8951): a line no autonumber grammar accepts and `MESSAGE` does is left to the message branch; a signed start (`autonumber -1`) is still refused, as T40 |
 
 ### What the numbering fold will need (slice 4)
 
@@ -1213,7 +1229,11 @@ elements now or named as missing.
 - **Re-run under 1.2026.8.** Every transcript here is 1.2026.3;
   `CONFORMANCE.md`'s oracle is 1.2026.8. Settled by re-running the
   probe directory under that binary and diffing the outputs.
-- **How much of DecimalFormat should burl implement?** The oracle
+- **How much of DecimalFormat should burl implement?** Half settled:
+  the parser *checks* a pattern with the whole of the JDK's rules
+  (`PlantUML::DecimalPattern.error`, D9; no pattern the oracle compiles
+  is refused, none it refuses is kept, over 65765 patterns run through
+  the oracle's JVM). What remains open is the *formatter*. The oracle
   accepts all of it (`%`, `‰`, `¤`, `E`, `;`, quoting) and the pitfalls
   in T26/T27 are DecimalFormat's, not creole's. A subset -- `0`, `#`,
   `,`, quoting, literal prefix and suffix -- with the rest refused by

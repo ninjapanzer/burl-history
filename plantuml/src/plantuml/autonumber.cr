@@ -76,11 +76,143 @@ module PlantUML
     end
   end
 
-  # Whether a `java.text.DecimalFormat` pattern compiles.
+  # Whether a `java.text.DecimalFormat` pattern compiles, as
+  # `new DecimalFormat(pattern)` decides it: a port of the JDK's
+  # `DecimalFormat.applyPattern` with every statement that cannot throw
+  # left out. Formatting is not here; that is the renderer's.
+  #
+  # This is the whole check, not a subset: `%`, `‰`, `¤`, `E`, `;` and
+  # quoting are read as the JDK reads them, so a pattern this accepts is
+  # one the oracle compiles, and one it refuses the oracle refuses with
+  # `Error in pattern`. It was checked against the oracle's own JVM
+  # (openjdk 21.0.12) over the patterns of 06-autonumber.md's format
+  # table and a generated set.
+  #
+  # ```
+  # PlantUML::DecimalPattern.error("<b>[000]") # => nil
+  # PlantUML::DecimalPattern.error("0.0.0")
+  # # => "Multiple decimal separators in pattern \"0.0.0\""
+  # ```
   module DecimalPattern
+    QUOTE     = '\''
+    DIGIT     = '#'
+    ZERO      = '0'
+    GROUPING  = ','
+    DECIMAL   = '.'
+    SEPARATOR = ';'
+    PERCENT   = '%'
+    PER_MILLE = '‰'
+    CURRENCY  = '¤'
+    EXPONENT  = 'E'
+    NUMBER    = {DIGIT, ZERO, GROUPING, DECIMAL}
+
     # The JDK's `IllegalArgumentException` message, or nil when the
     # pattern compiles.
     def self.error(pattern : String) : String?
+      chars = pattern.chars
+      len = chars.size
+      bad = "in pattern \"#{pattern}\""
+      use_exponent = false
+      start = 0
+      j = 1 # 1 is the positive subpattern, 0 the negative one after `;`
+      while j >= 0 && start < len
+        in_quote = false
+        decimal_pos = -1
+        multiplier = 1
+        digit_left = zeros = digit_right = 0
+        grouping = -1 # a Java `byte`: past 127 it wraps and stops counting
+        phase = 0     # 0 prefix, 1 number, 2 suffix
+        next_start = len
+        pos = start
+        while pos < len
+          ch = chars[pos]
+          if phase != 1
+            if in_quote
+              if ch == QUOTE
+                if pos + 1 < len && chars[pos + 1] == QUOTE
+                  pos += 1
+                else
+                  in_quote = false
+                end
+              end
+            elsif NUMBER.includes?(ch)
+              # Even in the suffix: the number part is re-entered (T25).
+              phase = 1
+              next
+            elsif ch == CURRENCY
+              pos += 1 if pos + 1 < len && chars[pos + 1] == CURRENCY
+            elsif ch == QUOTE
+              if pos + 1 < len && chars[pos + 1] == QUOTE
+                pos += 1
+              else
+                in_quote = true
+              end
+            elsif ch == SEPARATOR
+              return "Unquoted special character '#{ch}' #{bad}" if phase == 0 || j == 0
+              next_start = pos + 1
+              break
+            elsif ch == PERCENT || ch == PER_MILLE
+              return "Too many percent/per mille characters #{bad}" if multiplier != 1
+              multiplier = ch == PERCENT ? 100 : 1000
+            end
+            pos += 1
+            next
+          end
+
+          if j == 0
+            # The negative subpattern's number part is skipped unread.
+            while pos < len && (NUMBER.includes?(chars[pos]) || chars[pos] == EXPONENT)
+              pos += 1
+            end
+            phase = 2
+            next
+          end
+          case ch
+          when DIGIT
+            zeros > 0 ? (digit_right += 1) : (digit_left += 1)
+            grouping = grouping == 127 ? -128 : grouping + 1 if grouping >= 0 && decimal_pos < 0
+          when ZERO
+            return "Unexpected '0' #{bad}" if digit_right > 0
+            zeros += 1
+            grouping = grouping == 127 ? -128 : grouping + 1 if grouping >= 0 && decimal_pos < 0
+          when GROUPING
+            grouping = 0
+          when DECIMAL
+            return "Multiple decimal separators #{bad}" if decimal_pos >= 0
+            decimal_pos = digit_left + zeros + digit_right
+          when EXPONENT
+            return "Multiple exponential symbols #{bad}" if use_exponent
+            use_exponent = true
+            pos += 1
+            exponent_digits = 0
+            while pos < len && chars[pos] == ZERO
+              exponent_digits += 1
+              pos += 1
+            end
+            return "Malformed exponential pattern \"#{pattern}\"" if digit_left + zeros < 1 || exponent_digits < 1
+            phase = 2
+            next
+          else
+            phase = 2
+            next
+          end
+          pos += 1
+        end
+
+        if zeros == 0 && digit_left > 0 && decimal_pos >= 0
+          n = decimal_pos == 0 ? 1 : decimal_pos
+          digit_right = digit_left - n
+          digit_left = n - 1
+          zeros = 1
+        end
+        if (decimal_pos < 0 && digit_right > 0) ||
+           (decimal_pos >= 0 && (decimal_pos < digit_left || decimal_pos > digit_left + zeros)) ||
+           grouping == 0 || in_quote
+          return "Malformed pattern \"#{pattern}\""
+        end
+        start = next_start
+        j -= 1
+      end
       nil
     end
   end

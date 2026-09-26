@@ -1921,9 +1921,9 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle reports a syntax error on line 2
 
-  @parser @differs
-  Scenario: burl accepts a diagram holding only a divider
-    # T72; D10
+  @parser
+  Scenario: burl refuses a diagram holding only a divider as empty
+    # T72; D10, fixed by lane 01 (its D4): no participants, no sequence diagram
     Given the diagram:
       """
       @startuml
@@ -1931,7 +1931,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then it is refused naming "empty diagram"
+    And it is not renderable
 
   @oracle
   Scenario: a divider inside a group is drawn across the whole diagram

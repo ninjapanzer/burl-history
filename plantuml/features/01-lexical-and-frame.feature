@@ -345,13 +345,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle draws, left to right: Alice, Bob
 
-  # D3.
-  # DEFECT: not fixed here. The fix (`[@\\]` in frame.cr's two directive
-  # patterns) turns 09-errors-and-refusal.feature's "The parser refuses
-  # the backslash frame" (N11) red: it pins this same behaviour, and it
-  # is area 09's file to flip.
-  @defect
-  Scenario: A backslash start directive is not recognised
+  # D3, fixed.
+  @parser
+  Scenario: A backslash start directive is recognised
     Given the diagram:
       """
       \startuml
@@ -359,8 +355,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       \enduml
       """
     When it is parsed
-    Then line 1 is unsupported as "\startuml"
-    And it is not renderable
+    Then there are 1 messages
+    And it is renderable
 
   # T15
   @oracle
@@ -471,14 +467,10 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     When it is syntax-checked by the oracle
     Then the oracle's output contains "CLASS"
 
-  # D4.
-  # DEFECT: not fixed here -- a decision is open: 09-errors-and-refusal.md
-  # Q7 (its N7) asks whether an empty diagram is "renderable, draw
-  # nothing" or refused. Refusing it also turns red 05's "burl accepts a
-  # diagram holding only a divider" (its D10), 09's N7 scenarios, and
-  # plantuml_spec.cr examples that parse bodies with no participants.
-  @defect
-  Scenario: A body with a title and no participants is renderable
+  # D4, fixed: an empty diagram is refused, named "empty diagram", on its
+  # @startuml line (09's Q7, ruled the oracle's way).
+  @parser
+  Scenario: A body with a title and no participants is refused as empty
     Given the diagram:
       """
       @startuml
@@ -488,7 +480,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     When it is parsed
     Then the diagram is titled "Only"
     And there are 0 participants
-    And it is renderable
+    And line 1 is unsupported as "empty diagram"
+    And it is not renderable
 
   # T18, row t64; T21
   @oracle
@@ -502,10 +495,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     When it is syntax-checked by the oracle
     Then the oracle's output contains "CLASS"
 
-  # D4. The title reading agrees with the oracle (G19 comes first);
-  # renderable with no participants does not.
-  # DEFECT: open on 09's Q7, as above.
-  @defect
+  # D4, fixed. The title reading agrees with the oracle (G19 comes
+  # first), and the diagram it leaves has no participants.
+  @parser
   Scenario: A line starting with the word Title is read as a title
     Given the diagram:
       """
@@ -516,7 +508,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     When it is parsed
     Then the diagram is titled "-> Bob : hi"
     And there are 0 participants
-    And it is renderable
+    And it is refused naming "empty diagram"
+    And it is not renderable
 
   # T22
   @oracle
@@ -530,18 +523,17 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output contains "Welcome to PlantUML!"
 
-  # D4.
-  # DEFECT: open on 09's Q7, as above.
-  @defect
-  Scenario: An empty frame is renderable
+  # D4, fixed.
+  @parser
+  Scenario: An empty frame is refused as an empty diagram
     Given the diagram:
       """
       @startuml
       @enduml
       """
     When it is parsed
-    Then there are 0 participants
-    And it is renderable
+    Then line 1 is unsupported as "empty diagram"
+    And it is not renderable
 
   # T23
   @oracle
@@ -848,14 +840,12 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output contains "Welcome to PlantUML!"
 
-  # D20.
-  # DEFECT: not fixed -- it hangs on D4's open decision. The oracle frames
-  # the block before the comment eats @enduml, so the frame is closed
-  # and what came before the comment is drawn (T78); but with one body
-  # line left it is the welcome screen (T35), and with none "Empty
-  # description" (T33). Following it means following those too.
-  @defect
-  Scenario: An unclosed block comment after two messages makes the diagram not renderable
+  # D20, fixed: the oracle frames the block before the comment eats
+  # @enduml, so the frame is closed and what came before the comment is
+  # drawn (T78). With one body line left it is refused as an empty
+  # diagram, the welcome screen's case (T35); with none, T33's.
+  @parser
+  Scenario: An unclosed block comment after two messages leaves them drawn
     Given the diagram:
       """
       @startuml
@@ -867,7 +857,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       """
     When it is parsed
     Then there are 2 messages
-    And it is not renderable
+    And there are 4 participants
+    And it is renderable
 
   # T78
   @oracle
@@ -1560,13 +1551,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 200
     And the oracle reports a syntax error on line 2
 
-  # D13.
-  # DEFECT: not fixed here. Refusing an empty block turns red
-  # 09-errors-and-refusal.feature's "The parser accepts an empty title
-  # block" (its N6), which pins this behaviour and is area 09's to flip;
-  # the three keywords are left together rather than split by keyword.
-  @defect
-  Scenario: An empty title block gives an empty title
+  # D13, fixed: refused on its opening line, as the oracle rejects it.
+  @parser
+  Scenario: An empty title block is refused
     Given the diagram:
       """
       @startuml
@@ -1576,8 +1563,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then the diagram's title is empty
-    And it is renderable
+    Then line 2 is unsupported as "title"
+    And there are 1 messages
+    And it is not renderable
 
   # T57
   @oracle
@@ -1916,10 +1904,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output contains "H2"
 
-  # D13.
-  # DEFECT: blocked on 09's N6 scenario, as for the empty title block.
-  @defect
-  Scenario: An empty caption block gives an empty caption
+  # D13, fixed.
+  @parser
+  Scenario: An empty caption block is refused
     Given the diagram:
       """
       @startuml
@@ -1929,8 +1916,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then the diagram's caption is empty
-    And it is renderable
+    Then line 2 is unsupported as "caption"
+    And it is not renderable
 
   # T69
   @oracle
@@ -1947,10 +1934,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 200
     And the oracle's output contains "No caption defined"
 
-  # D13.
-  # DEFECT: blocked on 09's N6 scenario, as for the empty title block.
-  @defect
-  Scenario: An empty header block gives an empty header
+  # D13, fixed.
+  @parser
+  Scenario: An empty header block is refused
     Given the diagram:
       """
       @startuml
@@ -1960,8 +1946,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then the diagram's header is empty
-    And it is renderable
+    Then line 2 is unsupported as "header"
+    And it is not renderable
 
   # T70
   @oracle

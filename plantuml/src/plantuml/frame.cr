@@ -10,12 +10,12 @@ module PlantUML
     # PlantUML's `%s`: `\s` plus the non-breaking space (the grammar's `ws`).
     private WS = %q([\s\x{00A0}])
 
-    # G2. `start` is case-sensitive, the type word is not. G2 also takes
-    # `\` for `@`; that half is D3, left open (see the spec's table).
-    private START_DIRECTIVE = /\A@start([A-Za-z0-9_]*)(?:[\s\x{00A0}{](.*))?\z/
+    # G2. `start` is case-sensitive, the type word is not; `\` may stand
+    # for `@` (D3, T15).
+    private START_DIRECTIVE = /\A[@\\]start([A-Za-z0-9_]*)(?:[\s\x{00A0}{](.*))?\z/
 
-    # G3. Any `@end...` closes, whatever follows it (T12).
-    private END_DIRECTIVE = /\A@end/
+    # G3. Any `@end...` closes, whatever follows it (T12), `\` or `@`.
+    private END_DIRECTIVE = /\A[@\\]end/
 
     # The keywords this file owns when they begin a line: a line that
     # starts with one of them followed by a separator or the end of the
@@ -40,6 +40,9 @@ module PlantUML
     private AUTONEWPAGE = /\Aautonewpage#{WS}+\d+\z/i
 
     @in_comment = false
+    @comment_from = 0
+    @start_number = nil.as(Int32?)
+    @start_raw = nil.as(String?)
 
     # The frame loop (G1-G4). Returns whether the diagram is complete.
     #
@@ -53,7 +56,7 @@ module PlantUML
       first = lines.index { |l| START_DIRECTIVE.matches?(l.strip) }
       outside = !first.nil?
       index = 0
-      seen_body = false
+      body_lines = 0
 
       while index < lines.size
         number = index + 1
@@ -87,13 +90,33 @@ module PlantUML
           next
         end
 
-        seen_body = true
+        body_lines += 1
         index = dispatch(text, raw, number, lines, index)
+      end
+
+      # D20: a block comment that never closes ate the rest, `@enduml`
+      # included. The oracle framed the block before the comment layer
+      # ran, so the frame is closed if an end directive came after the
+      # comment (T78) -- and what is left is drawn only if it is two
+      # lines or more: one is the welcome screen (T35), none "Empty
+      # description" (T33).
+      eaten = @in_comment
+      if eaten && @opened
+        @closed ||= lines[@comment_from..].any? { |l| END_DIRECTIVE.matches?(l.strip) }
+      end
+
+      # D4: the oracle never draws a sequence diagram with no
+      # participants -- it draws the welcome screen, "Empty description",
+      # or another diagram type (T18-T24) -- so neither does burl.
+      if @participants.empty? || (eaten && body_lines <= 1)
+        unsupported(@start_number || 1, @start_raw || lines.first? || "",
+          "empty diagram", Unsupported::Reason::OutOfScope,
+          @participants.empty? ? "a diagram with no participants is not a sequence diagram" : "an unclosed block comment leaves one line or none, which the reference implementation does not draw as a sequence diagram")
       end
 
       # A body with no frame at all is complete; a frame that opened and
       # never closed is not.
-      @opened ? @closed : seen_body
+      @opened ? @closed : body_lines > 0
     end
 
     private def start_directive(text, raw, number) : Nil
@@ -104,6 +127,8 @@ module PlantUML
             Unsupported::Reason::OutOfScope)
         else
           @opened = true
+          @start_number = number
+          @start_raw = raw
           @name = m[2]?.try { |n| n.strip.sub(/\A["“”]+/, "").sub(/["“”}]+\z/, "").strip }.presence
         end
       else
@@ -142,6 +167,7 @@ module PlantUML
       if text.starts_with?("/'")
         unless text.includes?("'/")
           @in_comment = true
+          @comment_from = index
           return {nil, after}
         end
         return {nil, after} if text.ends_with?("'/") # G9
@@ -176,10 +202,12 @@ module PlantUML
       opener = key == "legend" ? LEGEND_BLOCK.matches?(text) : HEADING_BLOCK.matches?(text)
       if opener && (block = read_block(key, lines, index))
         body, after = block
-        # An empty block is an error in the oracle (T57, T69, T70); here
-        # it is still the empty string. That is D13, left open.
         if key == "legend"
           unsupported(number, raw, "legend", Unsupported::Reason::NotImplemented)
+        elsif body.empty?
+          # D13: an empty block is an error in the oracle (T57, T69, T70).
+          unsupported(number, raw, key, Unsupported::Reason::OutOfScope,
+            "an empty #{key} block")
         else
           set_heading(key, body.join("\n"))
         end

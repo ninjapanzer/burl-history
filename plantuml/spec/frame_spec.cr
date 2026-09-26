@@ -44,6 +44,29 @@ describe "01 lexical structure and the frame" do
       d.messages.map(&.label).should eq ["hi"]
       d.renderable?.should be_true
     end
+
+    it "D20/T78: draws what precedes an unclosed block comment when two lines or more remain" do
+      d = parse("@startuml\nAlice -> Bob : hi\nCarol -> Dave : x\n/' never closed\nEve -> Fay : y\n@enduml")
+      d.messages.size.should eq 2
+      d.complete?.should be_true
+      d.renderable?.should be_true
+    end
+
+    it "D20/T78, p2: does the same with no frame" do
+      d = parse("Alice -> Bob : hi\nCarol -> Dave : x\n/' never closed\nEve -> Fay : y")
+      d.renderable?.should be_true
+    end
+
+    it "D20/T35: refuses what an unclosed block comment leaves when it is one line" do
+      d = parse("@startuml\nAlice -> Bob : hi\n/' never closed\nCarol -> Dave : x\n@enduml")
+      d.complete?.should be_true
+      constructs(d).should eq ["empty diagram"]
+    end
+
+    it "D20: leaves an unclosed frame unclosed when no end directive follows the comment" do
+      d = parse("@startuml\nAlice -> Bob : hi\nCarol -> Dave : x\n/' never closed")
+      d.complete?.should be_false
+    end
   end
 
   describe "the frame" do
@@ -76,6 +99,49 @@ describe "01 lexical structure and the frame" do
       d.participants.map(&.id).should eq ["Alice", "Bob"]
       d.complete?.should be_true
       constructs(d).should eq ["Carol"]
+    end
+
+    it "D3/T15: reads \\startuml and \\enduml as directives" do
+      d = parse("\\startuml\nAlice -> Bob : hi\n\\enduml")
+      d.unsupported.should be_empty
+      d.messages.size.should eq 1
+      d.renderable?.should be_true
+    end
+
+    it "D4/T22: refuses an empty frame as an empty diagram, on its @startuml line" do
+      d = parse("@startuml\n@enduml")
+      d.renderable?.should be_false
+      constructs(d).should eq ["empty diagram"]
+      u = d.unsupported.first
+      u.line_number.should eq 1
+      u.source.should eq "@startuml"
+      u.reason.should eq PlantUML::Unsupported::Reason::OutOfScope
+    end
+
+    it "D4/T23, T24: refuses a frame holding only a blank line or a comment" do
+      constructs(parse("@startuml\n\n@enduml")).should eq ["empty diagram"]
+      constructs(parse("@startuml\n' only a comment\n@enduml")).should eq ["empty diagram"]
+    end
+
+    it "D4/T20: refuses a body with a title and no participants" do
+      d = parse("@startuml\ntitle Only\n@enduml")
+      d.title.should eq "Only"
+      constructs(d).should eq ["empty diagram"]
+    end
+
+    it "D4/T21: reads `Title -> Bob : hi` as a title, leaving no participants" do
+      d = parse("@startuml\nTitle -> Bob : hi\n@enduml")
+      d.title.should eq "-> Bob : hi"
+      constructs(d).should eq ["empty diagram"]
+    end
+
+    it "D4: refuses an empty source and a bare body with no participants" do
+      constructs(parse("")).should eq ["empty diagram"]
+      constructs(parse("== only a divider ==")).should eq ["empty diagram"]
+    end
+
+    it "D4/p5: does not refuse a diagram whose only participant is declared" do
+      parse("@startuml\nparticipant A\n@enduml").renderable?.should be_true
     end
 
     it "D19: still refuses a @startuml inside an open diagram (deliberate)" do
@@ -182,6 +248,16 @@ describe "01 lexical structure and the frame" do
       d = parse("@startuml\ncenter header\nH1\nH2\nendheader\nAlice -> Bob : hi\n@enduml")
       d.header.should eq "H1\nH2"
       d.renderable?.should be_true
+    end
+
+    it "D13/T57, T69, T70: refuses an empty title, caption, header or footer block" do
+      %w(title caption header footer).each do |key|
+        d = parse("@startuml\n#{key}\nend #{key}\nAlice -> Bob : hi\n@enduml")
+        constructs(d).should eq [key]
+        d.unsupported.first.line_number.should eq 2
+        d.messages.size.should eq 1
+        d.title.should be_nil
+      end
     end
 
     it "D18/T56: refuses an unclosed title block on its own line and parses on" do

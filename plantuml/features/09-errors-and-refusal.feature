@@ -1792,9 +1792,10 @@ Feature: Errors and refusal
     When it is parsed
     Then line 2 is unsupported as "autonumber"
 
-  # T91 -- N6
-  @parser @differs
-  Scenario: The parser accepts an empty title block
+  # T91 -- N6, fixed by lane 01 (its D13): an empty block is refused on
+  # its opening line, as the oracle rejects it.
+  @parser
+  Scenario: The parser refuses an empty title block
     Given the diagram:
       """
       @startuml
@@ -1804,22 +1805,25 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "title"
+    And it is not renderable
 
-  # T16 -- N7
-  @parser @differs
-  Scenario: The parser calls an empty diagram renderable
+  # T16 -- N7, fixed by lane 01 (its D4; Q7 ruled the oracle's way): the
+  # oracle never draws an empty diagram, so burl refuses it by name.
+  @parser
+  Scenario: The parser refuses an empty diagram
     Given the diagram:
       """
       @startuml
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 1 is unsupported as "empty diagram"
+    And it is not renderable
 
-  # T43 -- N7
-  @parser @differs
-  Scenario: The parser calls a diagram with only a skinparam renderable with no participants
+  # T43 -- N7, fixed by lane 01 (its D4).
+  @parser
+  Scenario: The parser refuses a diagram with only a skinparam as empty
     Given the diagram:
       """
       @startuml
@@ -1828,6 +1832,8 @@ Feature: Errors and refusal
       """
     When it is parsed
     Then there are 0 participants
+    And it is refused naming "empty diagram"
+    And it is not renderable
 
   # T41 -- N8
   @parser @differs
@@ -1879,9 +1885,10 @@ Feature: Errors and refusal
     When it is parsed
     Then line 3 is unsupported as "deactivate"
 
-  # T29 -- N11
-  @parser @differs
-  Scenario: The parser refuses the backslash frame
+  # T29 -- N11, fixed by lane 01 (its D3): \startuml and \enduml are
+  # directives.
+  @parser
+  Scenario: The parser reads the backslash frame
     Given the diagram:
       """
       \startuml
@@ -1889,7 +1896,8 @@ Feature: Errors and refusal
       \enduml
       """
     When it is parsed
-    Then line 1 is unsupported as "\startuml"
+    Then there are 1 messages
+    And it is renderable
 
   # T132 -- N12
   # DEFECT: not fixed in area 09 -- refusing it means recognising a builtin call inside label text, which areas 03, 05 and 01 read, and deciding whether every %name( in text is a refusal

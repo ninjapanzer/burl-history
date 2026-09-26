@@ -136,6 +136,16 @@ describe "area 05: groups, notes, dividers" do
     end
   end
   describe "groups" do
+    it "refuses a stray end and a stray end ref, as the oracle does (D7, T21, T24)" do
+      d = parse("@startuml\nA -> B : m1\nend\nend ref\nA -> B : m2\n@enduml")
+      reasons(d).should eq [
+        {3, "end", PlantUML::Unsupported::Reason::OutOfScope},
+        {4, "end", PlantUML::Unsupported::Reason::OutOfScope},
+      ]
+      d.unsupported.map(&.detail.not_nil!).each(&.should(contain "Cannot create group"))
+      d.messages.size.should eq 2
+    end
+
     it "refuses a stray else or also, as the oracle does (D7, T22)" do
       d = parse("@startuml\nA -> B : m1\nelse stray\nalso stray\nA -> B : m2\n@enduml")
       reasons(d).should eq [
@@ -244,6 +254,11 @@ describe "area 05: groups, notes, dividers" do
         {PlantUML::Spacer::Kind::Gap, nil},
         {PlantUML::Spacer::Kind::Gap, 45},
       ]
+    end
+
+    it "refuses a gap too large for an int, as the oracle fails on it (09 T85)" do
+      d = parse("@startuml\nAlice -> Bob : hi\n||99999999999||\nBob -> Alice : back\n@enduml")
+      reasons(d).should eq [{3, "||", PlantUML::Unsupported::Reason::OutOfScope}]
     end
 
     it "does not read two pipes, or spaces inside the pipes, as a gap (T83, T84)" do

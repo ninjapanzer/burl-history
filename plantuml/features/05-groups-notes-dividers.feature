@@ -790,12 +790,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
     When it is run through the oracle
     Then the oracle reports "Cannot create group" on line 3
 
-  # DEFECT: D7 -- the oracle rejects a stray end (Cannot create group, T21).
-  # Not fixed: area 09's scenario "The parser accepts end with no open
-  # group" asserts the renderable reading, and that file is another
-  # lane's; the fix is one branch in groups_notes.cr once it is flipped.
-  @parser @defect
-  Scenario: burl accepts a stray end
+  @parser
+  Scenario: burl refuses a stray end
     # T21; D7
     Given the diagram:
       """
@@ -806,7 +802,8 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "end"
+    And it is not renderable
 
   @oracle
   Scenario: a stray else is an error

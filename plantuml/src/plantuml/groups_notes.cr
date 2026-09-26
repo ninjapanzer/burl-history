@@ -126,17 +126,12 @@ module PlantUML
       if m["c1"]?
         unsupported(number, raw, kw, Unsupported::Reason::OutOfScope,
           "a colour glued to `#{kw}` is not in the sequence grammar; the reference implementation rejects this line")
-      elsif kw == "end"
-        # DEFECT (D7, held): a stray `end` is `Cannot create group` to the
-        # oracle (T21, T24), and should be refused like a stray `else`.
-        # It is still a `GroupEnd` because area 09's scenario "The parser
-        # accepts end with no open group" asserts that, and that file is
-        # another lane's to flip.
-        @group_depth -= 1 if @group_depth > 0
-        @elements << GroupEnd.new(number, raw)
       elsif @group_depth == 0
         unsupported(number, raw, kw, Unsupported::Reason::OutOfScope,
           "Cannot create group -- no group is open here, and the reference implementation rejects the diagram")
+      elsif kw == "end"
+        @group_depth -= 1
+        @elements << GroupEnd.new(number, raw)
       else
         @elements << GroupElse.new(number, raw, comment, m["c2"]?)
       end
@@ -193,6 +188,11 @@ module PlantUML
         @elements << Divider.new(number, raw, m[1].strip)
       when m = DELAY.match(text)
         @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1]?.presence)
+      when (m = GAP.match(text)) && !m[1].empty? && !m[1].to_i?
+        # Java's Integer.parseInt: a count past Int32 is an exception
+        # there, exit 200 (area 09, T85).
+        unsupported(number, raw, "||", Unsupported::Reason::OutOfScope,
+          "a gap of #{m[1]} pixels does not fit an int; the reference implementation fails on it")
       when m = GAP.match(text)
         @elements << Spacer.new(number, raw, Spacer::Kind::Gap, pixels: m[1].to_i?)
       when PAGES.any?(&.match(text))

@@ -53,12 +53,9 @@ module TranscriptProbes
   # Sources the oracle rejects with exit 200 that burl still calls
   # renderable today, and the area whose lane owns the fix. Each is a
   # `pending` example below; delete its row when its area lands and the
-  # property above it covers it.
+  # property above it covers it. Area 05 deleted T63, T64 and T85.
   NOT_YET_REFUSED = {
-    "T63" => {"05", "N4: end with no open group"},
-    "T64" => {"05", "N4: else with no open group"},
     "T79" => {"04", "N5: an activation colour the oracle does not know"},
-    "T85" => {"05", "N5: a gap too large for an int"},
   } of String => {String, String}
 
   # Sources on which `PlantUML.parse` raises today.

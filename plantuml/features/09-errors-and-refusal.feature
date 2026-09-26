@@ -1671,9 +1671,10 @@ Feature: Errors and refusal
     Then it is not renderable
     And line 2 is unsupported as "autonumber"
 
-  # T63 -- N4
-  @parser @differs
-  Scenario: The parser accepts end with no open group
+  # T63 -- N4, fixed in area 05 (groups_notes.cr, grouping): refused as
+  # OutOfScope with the oracle's "Cannot create group"
+  @parser
+  Scenario: The parser refuses end with no open group
     Given the diagram:
       """
       @startuml
@@ -1682,7 +1683,8 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 3 is unsupported as "end"
+    And it is not renderable
 
   # T76 -- N4, fixed in area 02 (participants.cr, box_command)
   @parser

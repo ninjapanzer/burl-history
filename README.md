@@ -208,6 +208,26 @@ launched with. See
 [0015](docs/adr/0015-mcp-server-and-two-writer-burl.md)'s 2026-08-22
 amendment for why creating and opening are different questions.)
 
+**This repo's own `.mcp.json` runs the installed release**: `burl-mcp`
+resolved from `PATH` (a `nix profile install` or home-manager package
+built from a release tag), against `${HOME}/Documents/untitled.burl`.
+It used to be `nix run .#burl-mcp`, which builds from whatever the
+checkout holds, so after any change to the tree the first connect spent
+minutes compiling and Claude Code gave up with `CONNECT_TIMEOUT`. The
+installed binary answers `initialize` in about a second.
+
+To try an MCP tool that is not released yet, build it first and point a
+**local-scope** server at the build, so the checked-in config stays on
+the release:
+
+    nix build .#burl-mcp
+    claude mcp add burl-dev -s local -- "$PWD/result/bin/burl-mcp" /path/to/scratch.burl
+
+`result` is a GC root that moves with the next `nix build`, so rebuild
+and reconnect (`/mcp`) after changing the server. Do not point a server
+at `nix run` from a checkout that is changing: the build happens inside
+the connect and times it out.
+
 Reintegration is exposed as **reads only**: `burl_merge_report` says what
 draining a published copy would do, `burl_conflict_list` shows the queue
 a past drain left, and there is deliberately no tool that performs the
@@ -502,7 +522,7 @@ XDG rather than `~/Library`).
     nix develop .#pglite-embed  # crystal + shards + wasmer + wabt
 
     nix build .#burl-backend         # the storage library's binary
-    nix build .#burl-mcp             # the MCP server (ADR-0015)
+    nix build .#burl-mcp             # the MCP server (ADR-0015); see burl-mcp above for testing it
     nix run .#pglite-embed-spike     # instantiates the real pglite.wasm — see ADR-0009
 
     cd db && ./setup.sh --demo   # PG19 + SQL/PGQ demo — see db/README.md

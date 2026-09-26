@@ -1,12 +1,9 @@
 {
   "mcpServers": {
     "burl": {
-      "command": "nix",
+      "command": "burl-mcp",
       "args": [
-        "run",
-        ".#burl-mcp",
-        "--",
-        "/home/paulscoder/Documents/untitled.burl"
+        "${HOME}/Documents/untitled.burl"
       ]
     }
   }

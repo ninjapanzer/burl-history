@@ -323,6 +323,23 @@ module PlantUML
     def self_message? : Bool
       from == to
     end
+
+    # The participant (or edge) that sends: `to` for a reversed arrow,
+    # `from` otherwise, a two-way arrow counting as forward (S1,
+    # `CommandArrow.java:333-341`). `from`/`to` stay as written (D13).
+    #
+    # ```
+    # m = PlantUML.parse("Zed <- Amy : x").messages.first
+    # {m.from, m.sender} # => {"Zed", "Amy"}
+    # ```
+    def sender : String
+      arrow.direction.right_to_left? ? to : from
+    end
+
+    # The other end from `sender`.
+    def receiver : String
+      arrow.direction.right_to_left? ? from : to
+    end
   end
 
   # :nodoc:

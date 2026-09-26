@@ -8,10 +8,10 @@
 # order. No scenario here numbers elements.
 #
 # Layout of this file: one @oracle scenario per probed form (T1-T159),
-# in transcript order, then the @parser scenarios, the @differs
-# scenarios (one per "Where burl differs" row, D1-D25, asserting what
-# PlantUML.parse does today), the @renderer scenarios, and two
-# @unmeasured hypotheses.
+# in transcript order, then the @parser scenarios, the scenarios of the
+# "Where burl differs" rows D1-D25 (@parser where the row was fixed,
+# @differs where it is deliberate, @defect where it is open), the
+# @renderer scenarios, and two @unmeasured hypotheses.
 #
 # One step used here was added to ../features/README.md for this area:
 # "message <n> has a <top|bottom> half head". "deactivates the target"
@@ -2762,8 +2762,10 @@ Feature: Arrows and messages
     Then it is not renderable
 
   # ------------------------------------------------------------------
-  # Where burl differs. Each asserts what PlantUML.parse does today;
-  # the comment names the oracle's answer and the D-row of the spec.
+  # Where burl differs. One or more scenarios per D-row of the spec; the
+  # comment names the oracle's answer and the row's status. A fixed row
+  # is @parser and asserts the oracle's answer; a deliberate one stays
+  # @differs under a "deliberate:" comment; an open defect is @defect.
   # ------------------------------------------------------------------
 
   # D1, fixed. Oracle: a circle AND a filled head at B (T23). The circle
@@ -3028,6 +3030,8 @@ Feature: Arrows and messages
     And message 1 has a normal head
 
   # D13. Oracle: the message goes from B to A (data-entity-1 is B, T4).
+  # deliberate: from/to record the endpoints as written and the reversal
+  # is in the direction; Message#sender/#receiver give the oracle's reading.
   @differs
   Scenario: burl records a leftward arrow from its written left name
     Given the diagram:
@@ -3041,6 +3045,8 @@ Feature: Arrows and messages
     And message 1 points left
 
   # D13. Oracle: a message from A to the right edge (T86).
+  # deliberate: as above -- the edge is recorded where it is written, and
+  # Message#sender is "A".
   @differs
   Scenario: burl records ]<- as starting at the right edge
     Given the diagram:
@@ -3316,6 +3322,8 @@ Feature: Arrows and messages
     And there are 0 participants
 
   # D24. Oracle: two lines, "line1" and "line2" (T63).
+  # deliberate: a label is kept unparsed, creole and escapes included; G9
+  # (\n, \r, \l, \t, \\) is the renderer's to apply.
   @differs
   Scenario: burl keeps \n in a label verbatim
     Given the diagram:
@@ -3341,6 +3349,21 @@ Feature: Arrows and messages
     Then it is not renderable
     And there are 0 participants
     And line 2 is unsupported as "{s} <-> {e}"
+
+  # D26. Oracle: an unknown colour name is refused; the source becomes a
+  # class diagram (probe p023, scratchpad/fix/03).
+  # DEFECT: burl has no colour table (HColorSet's names), so it cannot
+  # tell #zzz from #red. Asserts today's acceptance.
+  @defect
+  Scenario: burl accepts an unknown colour name in the bracket
+    Given the diagram:
+      """
+      @startuml
+      A -[#zzz]> B
+      @enduml
+      """
+    When it is parsed
+    Then it is renderable
 
   # ------------------------------------------------------------------
   # The renderer: what the folds must produce, from the oracle's drawing.

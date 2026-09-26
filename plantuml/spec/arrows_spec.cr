@@ -330,3 +330,22 @@ describe "area 03: what a message may carry (D21)" do
     d.unsupported.map { |u| {u.construct, u.reason} }.should eq [{"{s}", PlantUML::Unsupported::Reason::NotImplemented}]
   end
 end
+
+describe "area 03: who sends (D13, deliberate)" do
+  it "D13: from/to are as written, and sender/receiver follow the arrow (T4, T86, T90, T141, T34)" do
+    {
+      "A -> B"         => {"A", "B", "A", "B"},
+      "A <- B"         => {"A", "B", "B", "A"},
+      "A <-> B"        => {"A", "B", "A", "B"},
+      "A <-x B"        => {"A", "B", "B", "A"},
+      "A x<- B"        => {"A", "B", "B", "A"},
+      "Zed <- Amy : x" => {"Zed", "Amy", "Amy", "Zed"},
+      "]<- A : x"      => {"]", "A", "A", "]"},
+      "A <-[ : x"      => {"A", "[", "[", "A"},
+      "[-> A : x"      => {"[", "A", "[", "A"},
+    }.each do |line, (from, to, sender, receiver)|
+      m = PlantUML.parse(line).messages.first
+      {line, m.from, m.to, m.sender, m.receiver}.should eq({line, from, to, sender, receiver})
+    end
+  end
+end

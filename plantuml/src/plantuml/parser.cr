@@ -20,58 +20,9 @@ module PlantUML
     end
 
     def parse : Diagram
-      lines = @source.lines
-      index = 0
-      in_block_comment = false
-      seen_body = false
-
-      while index < lines.size
-        raw = lines[index]
-        number = index + 1
-        index += 1
-        text = raw.strip
-
-        if in_block_comment
-          in_block_comment = false if text.includes?("'/")
-          next
-        end
-        if text.starts_with?("/'")
-          in_block_comment = true unless text.includes?("'/")
-          next
-        end
-        next if text.empty?
-        next if text.starts_with?("'")
-
-        if m = /\A@start(\w+)(?:\s+(.*))?\z/.match(text)
-          if m[1] == "uml"
-            if @opened
-              unsupported(number, raw, "a second @startuml in one source",
-                Unsupported::Reason::OutOfScope)
-            else
-              @opened = true
-              @name = m[2]?.try(&.strip).presence
-            end
-          else
-            unsupported(number, raw, "@start#{m[1]}",
-              Unsupported::Reason::OutOfScope,
-              "only sequence diagrams are in scope")
-          end
-          next
-        end
-
-        if /\A@end\w*\z/.match(text)
-          @closed = true
-          next
-        end
-
-        seen_body = true
-        index = dispatch(text, raw, number, lines, index)
-      end
+      # The frame loop, comments and line joining: frame.cr (area 01).
+      complete = read_frame(@source.lines)
       autonumber_refuse_unstarted_resumes
-
-      # A body with no frame at all is complete; a frame that opened and
-      # never closed is not.
-      complete = @opened ? @closed : seen_body
       refuse_activation_errors
 
       Diagram.new(
@@ -94,8 +45,8 @@ module PlantUML
           unsupported(number, raw, "#{m[1]} #{m[2]}", Unsupported::Reason::NotImplemented)
         end
       when box_command(text, raw, number)
-      when m = /\A(title|header|footer|caption|legend)\b(.*)\z/i.match(text)
-        return heading(m[1].downcase, m[2].strip, raw, number, lines, index)
+      when after = frame_line(text, raw, number, lines, index)
+        return after
       when autonumber_line?(text)
         autonumber(text, raw, number)
       when m = /\Askinparam\s+(\S+)\s*\{\z/i.match(text)

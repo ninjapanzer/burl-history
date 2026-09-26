@@ -87,7 +87,7 @@ Out of scope, stated here rather than discovered:
 | An unclosed `@startuml` is not a diagram | `#complete?` is false, and `#renderable?` with it | `is incomplete when @startuml is never closed` |
 | `@start<anything else>` is a different diagram type | Refused by name; none of them are in scope | `refuses a diagram type that is not a sequence diagram` |
 | Several diagrams may share one file | Refused: one fence is one picture | `refuses a second @startuml in one source` |
-| `'` starts a line comment; `/'` ... `'/` is a block comment | Both dropped before anything else looks at the line | `drops a ' line comment and a /' block '/ comment` |
+| `'` starts a line comment; `/'` ... `'/` is a block comment | Both dropped before anything else looks at the line. A block comment ends only at a line whose text *ends* in `'/`; an inline `/' ... '/` is removed only at the start or the end of a line, and is text in the middle (`formal-spec/01-lexical-and-frame.md`, G9-G11) | `drops a ' line comment and a /' block '/ comment` |
 | A trailing `'` on a content line is **not** a comment | Left in the label, as the oracle leaves it | `drops a ' line comment and a /' block '/ comment` |
 
 ### Participants
@@ -256,9 +256,9 @@ takes the whole diagram down.
 
 | The rule | This shard | Asserted by |
 |---|---|---|
-| `title`, `header`, `footer`, `caption` take the rest of the line | Four fields on the diagram | `reads title, header, footer and caption` |
-| Any of them may open a block closed by `end title` etc. | Lines joined with newlines | `reads a multi-line title terminated by end title` |
-| `legend` ... `end legend` | Refused by name, block skipped | not yet |
+| `title`, `header`, `footer`, `caption` take the rest of the line | Four fields on the diagram, the text after a `:` or spaces, with surrounding quotes dropped. An unquoted text needs a letter, digit, `_` or `.`, or the line is refused, as the oracle rejects it. `left`/`right`/`center` before `header` and `footer` is read and not acted on (`formal-spec/01-lexical-and-frame.md`, G19-G23) | `reads title, header, footer and caption` |
+| Any of them may open a block closed by `end title` etc. | Lines joined with newlines, comment lines removed. At most one space between `end` and the keyword; a block that never closes is refused on its opening line and the lines after it are read (`formal-spec/01-lexical-and-frame.md`, G20, G22) | `reads a multi-line title terminated by end title` |
+| `legend` ... `end legend`, and the one-line `legend text` | Both refused by name, `NotImplemented`; the block is skipped, the one-line form is not taken for a block | not yet |
 
 ### skinparam
 

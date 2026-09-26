@@ -10,10 +10,12 @@
 # "line <n>" count as PlantUML.parse does -- elements in stream order,
 # lines as 1-based source lines.
 #
-# A @differs scenario asserts what src/plantuml.cr does TODAY. Unless its
-# comment says "deliberate", the departure is a finding with no recorded
-# reason: the scenario pins current behaviour so that a change to it is
-# seen, and the paired @oracle scenario states what the oracle does.
+# A @differs scenario asserts a departure from the oracle that is
+# deliberate; its "# deliberate:" comment says why. A @defect scenario
+# pins a departure nobody chose and that is not fixed yet; its
+# "# DEFECT:" comment says why not. Both run against the parser as it
+# stands, so a change to either is seen, and the paired @oracle scenario
+# states what the oracle does.
 
 Feature: The lexical layer and the frame of a PlantUML sequence diagram
 
@@ -115,7 +117,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 100
     And the oracle writes 0 files
 
-  # CONFORMANCE.md: "refuses a second @startuml in one source". Deliberate.
+  # CONFORMANCE.md: "refuses a second @startuml in one source".
+  # deliberate: one fence is one picture (09-errors-and-refusal.md, D4).
   @differs
   Scenario: A second diagram in one source is refused
     Given the diagram:
@@ -164,7 +167,10 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle writes 2 files
 
-  # D19. Deliberate: the same rule as a second diagram.
+  # D19.
+  # deliberate: the same rule as a second diagram -- one fence is one
+  # picture, and a restart that silently discards the lines before it
+  # would break "no line is ever discarded".
   @differs
   Scenario: A @startuml inside an open diagram is refused
     Given the diagram:
@@ -193,9 +199,12 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle draws, left to right: Carol, Dave
     And the oracle's output does not contain "Alice"
 
-  # D1. Finding, not deliberate.
+  # D1, fixed in part: the line is no longer read into the diagram.
+  # deliberate: it is refused rather than ignored, because no line is
+  # silently discarded (09-errors-and-refusal.md, D5 and R1; ignoring it
+  # as the oracle does is that document's open question Q8).
   @differs
-  Scenario: A line before @startuml is parsed as part of the diagram
+  Scenario: A line before @startuml is refused, not read into the diagram
     Given the diagram:
       """
       Zed -> Yan : before
@@ -204,8 +213,10 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then there are 4 participants
-    And it is renderable
+    Then line 1 is unsupported as "Zed"
+    And there are 2 participants
+    And there are 1 messages
+    And it is not renderable
 
   # T10
   @oracle
@@ -221,9 +232,11 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle draws, left to right: Alice, Bob
     And the oracle's output does not contain "Zed"
 
-  # D1. Finding, not deliberate.
+  # D1, fixed in part, as above.
+  # deliberate: refused rather than ignored (09-errors-and-refusal.md,
+  # D5 and R1; Q8 is open).
   @differs
-  Scenario: A line after @enduml is parsed as part of the diagram
+  Scenario: A line after @enduml is refused, not read into the diagram
     Given the diagram:
       """
       @startuml
@@ -232,7 +245,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       Zed -> Yan : after
       """
     When it is parsed
-    Then there are 4 participants
+    Then line 4 is unsupported as "Zed"
+    And there are 2 participants
 
   # T11
   @oracle
@@ -248,9 +262,12 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle draws, left to right: Alice, Bob
     And the oracle's output does not contain "Zed"
 
-  # D2. Finding, not deliberate.
+  # D2, fixed in part: any @end closes, and nothing after it is read into
+  # the diagram.
+  # deliberate: the line after it is refused rather than ignored, as for
+  # D1 (09-errors-and-refusal.md, D5 and R1; Q8 is open).
   @differs
-  Scenario: Parsing continues past a mismatched @end directive
+  Scenario: Parsing stops at a mismatched @end directive
     Given the diagram:
       """
       @startuml
@@ -259,8 +276,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       Carol -> Dave : after
       """
     When it is parsed
-    Then there are 2 messages
-    And it is renderable
+    Then there are 1 messages
+    And there are 2 participants
+    And line 4 is unsupported as "Carol"
 
   # T12
   @oracle
@@ -327,8 +345,12 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle draws, left to right: Alice, Bob
 
-  # D3. Finding, not deliberate.
-  @differs
+  # D3.
+  # DEFECT: not fixed here. The fix (`[@\\]` in frame.cr's two directive
+  # patterns) turns 09-errors-and-refusal.feature's "The parser refuses
+  # the backslash frame" (N11) red: it pins this same behaviour, and it
+  # is area 09's file to flip.
+  @defect
   Scenario: A backslash start directive is not recognised
     Given the diagram:
       """
@@ -422,7 +444,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle's output contains "CLASS"
 
   # CONFORMANCE.md "Where this shard differs": a rejected line stays one
-  # Unsupported element. Deliberate.
+  # Unsupported element.
+  # deliberate: burl reads sequence diagrams only; a line of another
+  # type is refused by name rather than re-read as that type.
   @differs
   Scenario: A line of another diagram type is one unsupported element, not a reclassification
     Given the diagram:
@@ -447,8 +471,13 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     When it is syntax-checked by the oracle
     Then the oracle's output contains "CLASS"
 
-  # D4. Finding, not deliberate.
-  @differs
+  # D4.
+  # DEFECT: not fixed here -- a decision is open: 09-errors-and-refusal.md
+  # Q7 (its N7) asks whether an empty diagram is "renderable, draw
+  # nothing" or refused. Refusing it also turns red 05's "burl accepts a
+  # diagram holding only a divider" (its D10), 09's N7 scenarios, and
+  # plantuml_spec.cr examples that parse bodies with no participants.
+  @defect
   Scenario: A body with a title and no participants is renderable
     Given the diagram:
       """
@@ -475,7 +504,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
 
   # D4. The title reading agrees with the oracle (G19 comes first);
   # renderable with no participants does not.
-  @differs
+  # DEFECT: open on 09's Q7, as above.
+  @defect
   Scenario: A line starting with the word Title is read as a title
     Given the diagram:
       """
@@ -500,8 +530,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output contains "Welcome to PlantUML!"
 
-  # D4. Finding, not deliberate.
-  @differs
+  # D4.
+  # DEFECT: open on 09's Q7, as above.
+  @defect
   Scenario: An empty frame is renderable
     Given the diagram:
       """
@@ -669,10 +700,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then element 1 is a Message
     And there are 1 messages
 
-  # D5. Finding: the line is discarded, which src/plantuml.cr's own design
-  # says cannot happen.
-  @differs
-  Scenario: A leading inline block comment drops the rest of its line
+  # D5, fixed.
+  @parser
+  Scenario: A leading inline block comment is removed and the rest of its line kept
     Given the diagram:
       """
       @startuml
@@ -680,7 +710,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then there are 0 messages
+    Then there are 1 messages
+    And message 1 is labelled "hi"
     And it is renderable
 
   # T30
@@ -696,9 +727,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle draws, left to right: Alice, Bob
     And the oracle's output contains "hi"
 
-  # D6. Finding, not deliberate.
-  @differs
-  Scenario: A trailing inline block comment stays in the label
+  # D6, fixed.
+  @parser
+  Scenario: A trailing inline block comment is removed from the label
     Given the diagram:
       """
       @startuml
@@ -706,7 +737,7 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then message 1 is labelled "hi /' tail '/"
+    Then message 1 is labelled "hi"
 
   # T31
   @oracle
@@ -743,9 +774,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     When it is run through the oracle
     Then the oracle's output contains "a /' mid '/ b"
 
-  # D7. Finding, not deliberate.
-  @differs
-  Scenario: A close marker followed by text ends a block comment
+  # D7, fixed: the comment runs on and eats @enduml, as in T33.
+  @parser
+  Scenario: A close marker followed by text does not end a block comment
     Given the diagram:
       """
       @startuml
@@ -755,8 +786,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then there are 1 messages
-    And it is renderable
+    Then there are 0 messages
+    And it is not renderable
 
   # T33
   @oracle
@@ -817,11 +848,49 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output contains "Welcome to PlantUML!"
 
+  # D20.
+  # DEFECT: not fixed -- it hangs on D4's open decision. The oracle frames
+  # the block before the comment eats @enduml, so the frame is closed
+  # and what came before the comment is drawn (T78); but with one body
+  # line left it is the welcome screen (T35), and with none "Empty
+  # description" (T33). Following it means following those too.
+  @defect
+  Scenario: An unclosed block comment after two messages makes the diagram not renderable
+    Given the diagram:
+      """
+      @startuml
+      Alice -> Bob : hi
+      Carol -> Dave : x
+      /' never closed
+      Eve -> Fay : y
+      @enduml
+      """
+    When it is parsed
+    Then there are 2 messages
+    And it is not renderable
+
+  # T78
+  @oracle
+  Scenario: The oracle draws what comes before an unclosed block comment
+    Given the diagram:
+      """
+      @startuml
+      Alice -> Bob : hi
+      Carol -> Dave : x
+      /' never closed
+      Eve -> Fay : y
+      @enduml
+      """
+    When it is run through the oracle
+    Then the oracle exits 0
+    And the oracle draws, left to right: Alice, Bob, Carol, Dave
+    And the oracle's output does not contain "Eve"
+
   # ---------------------------------------------------------------- joining
 
-  # D8. Finding, not deliberate.
-  @differs
-  Scenario: A trailing backslash does not join the next line
+  # D8, fixed.
+  @parser
+  Scenario: A trailing backslash joins the next line in the parser
     Given the diagram:
       """
       @startuml
@@ -830,8 +899,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then line 3 is unsupported as "two"
-    And it is not renderable
+    Then there are 1 messages
+    And message 1 is labelled "one two"
+    And it is renderable
 
   # T36
   @oracle
@@ -847,9 +917,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output contains "one two"
 
-  # D8
-  @differs
-  Scenario: A message split after its arrow is two unsupported lines
+  # D8, fixed.
+  @parser
+  Scenario: A message split after its arrow is joined into one message
     Given the diagram:
       """
       @startuml
@@ -858,8 +928,10 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "Alice"
-    And line 3 is unsupported as "Bob"
+    Then there are 1 messages
+    And message 1 goes from "Alice" to "Bob"
+    And message 1 is labelled "hi"
+    And it is renderable
 
   # T37
   @oracle
@@ -1058,8 +1130,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
 
   # ---------------------------------------------------------------- newpage
 
-  # D9. Finding: refused, but as OutOfScope rather than NotImplemented.
-  @differs
+  # D9, fixed: refused as NotImplemented, no longer OutOfScope. No step
+  # reads the reason; spec/frame_spec.cr asserts it.
+  @parser
   Scenario: newpage is refused
     Given the diagram:
       """
@@ -1134,9 +1207,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output does not contain "Second Page"
 
-  # D9
-  @differs
-  Scenario: @newpage is refused
+  # D9, fixed: named as the construct it is, newpage.
+  @parser
+  Scenario: @newpage is refused as newpage
     Given the diagram:
       """
       @startuml
@@ -1146,7 +1219,7 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then line 3 is unsupported as "@newpage"
+    Then line 3 is unsupported as "newpage"
 
   # T46
   @oracle
@@ -1178,8 +1251,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output contains "═"
 
-  # D9
-  @differs
+  # D9, fixed.
+  @parser
   Scenario: ignore newpage is refused
     Given the diagram:
       """
@@ -1191,7 +1264,7 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "ignore"
+    Then line 2 is unsupported as "ignore newpage"
     And line 4 is unsupported as "newpage"
 
   # T45
@@ -1210,8 +1283,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output does not contain "═"
 
-  # D9
-  @differs
+  # D9, fixed.
+  @parser
   Scenario: autonewpage is refused
     Given the diagram:
       """
@@ -1298,9 +1371,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     When it is run through the oracle as svg
     Then the oracle's output matches transcript 49 of 01-lexical-and-frame.md
 
-  # D10. Finding, not deliberate.
-  @differs
-  Scenario: A colon after title stays in the title text
+  # D10, fixed.
+  @parser
+  Scenario: The parser reads a colon after title as a separator
     Given the diagram:
       """
       @startuml
@@ -1309,7 +1382,7 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then the diagram is titled ": Colon Title"
+    Then the diagram is titled "Colon Title"
 
   # T50
   @oracle
@@ -1325,9 +1398,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle's output contains "Colon Title"
     And the oracle's output does not contain ": Colon Title"
 
-  # D11. Finding, not deliberate.
-  @differs
-  Scenario: A quoted title keeps its quotes
+  # D11, fixed.
+  @parser
+  Scenario: The parser strips the quotes from a quoted title
     Given the diagram:
       """
       @startuml
@@ -1336,10 +1409,7 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then the diagram's title reads:
-      """
-      "Quoted Title"
-      """
+    Then the diagram is titled "Quoted Title"
 
   # T51
   @oracle
@@ -1423,9 +1493,10 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     When it is parsed
     Then the diagram is titled "One"
 
-  # D12. Finding: burl is more lenient.
-  @differs
-  Scenario: Two spaces between end and title still close the block
+  # D12, fixed: the block never closes, and the title line is refused, as
+  # T55 reports it.
+  @parser
+  Scenario: The parser does not close a title block at end and two spaces
     Given the diagram:
       """
       @startuml
@@ -1436,8 +1507,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then the diagram is titled "One"
-    And it is renderable
+    Then line 2 is unsupported as "title"
+    And there are 1 messages
+    And it is not renderable
 
   # T55
   @oracle
@@ -1455,7 +1527,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 200
     And the oracle reports a syntax error on line 2
 
-  # D18: the outcome agrees with T56
+  # D18, fixed: the outcome agreed with T56 already; now the title line is
+  # refused and the lines after it are read, instead of the title
+  # swallowing them and @enduml.
   @parser
   Scenario: An unclosed title block makes the diagram not renderable
     Given the diagram:
@@ -1467,7 +1541,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then it is not renderable
+    Then line 2 is unsupported as "title"
+    And there are 1 messages
+    And it is not renderable
 
   # T56
   @oracle
@@ -1484,8 +1560,12 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 200
     And the oracle reports a syntax error on line 2
 
-  # D13. Finding, not deliberate.
-  @differs
+  # D13.
+  # DEFECT: not fixed here. Refusing an empty block turns red
+  # 09-errors-and-refusal.feature's "The parser accepts an empty title
+  # block" (its N6), which pins this behaviour and is area 09's to flip;
+  # the three keywords are left together rather than split by keyword.
+  @defect
   Scenario: An empty title block gives an empty title
     Given the diagram:
       """
@@ -1514,9 +1594,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 200
     And the oracle's output contains "No title defined"
 
-  # D14. Finding, not deliberate.
-  @differs
-  Scenario: A title with no letter or digit is accepted
+  # D14, fixed.
+  @parser
+  Scenario: The parser refuses a title with no letter or digit
     Given the diagram:
       """
       @startuml
@@ -1525,8 +1605,8 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then the diagram is titled "---"
-    And it is renderable
+    Then line 2 is unsupported as "title"
+    And it is not renderable
 
   # T58
   @oracle
@@ -1658,9 +1738,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       b
       """
 
-  # D15. Finding, not deliberate.
-  @differs
-  Scenario: A comment line inside a title block becomes title text
+  # D15, fixed: the block is read through the comment layer.
+  @parser
+  Scenario: The parser removes a comment line inside a title block
     Given the diagram:
       """
       @startuml
@@ -1672,11 +1752,7 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then the diagram's title reads:
-      """
-      ' hidden
-      One
-      """
+    Then the diagram is titled "One"
 
   # T64
   @oracle
@@ -1719,9 +1795,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
 
   # ---------------------------------------------------------------- header, footer, caption
 
-  # D16. Finding, not deliberate.
-  @differs
-  Scenario: An alignment word before header or footer is refused
+  # D16, fixed. The alignment is cosmetic: read, and not recorded.
+  @parser
+  Scenario: The parser reads left, right or center before header or footer
     Given the diagram:
       """
       @startuml
@@ -1731,8 +1807,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "left"
-    And line 3 is unsupported as "right"
+    Then the diagram's header is "Left Head"
+    And the diagram's footer is "Right Foot"
+    And it is renderable
 
   # T66
   @oracle
@@ -1750,9 +1827,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     And the oracle's output contains "Left Head"
     And the oracle's output contains "Right Foot"
 
-  # D10. Finding, not deliberate.
-  @differs
-  Scenario: A colon after header, footer or caption stays in the text
+  # D10, fixed.
+  @parser
+  Scenario: The parser reads a colon after header, footer or caption as a separator
     Given the diagram:
       """
       @startuml
@@ -1763,9 +1840,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       @enduml
       """
     When it is parsed
-    Then the diagram's header is ": Colon Head"
-    And the diagram's footer is ": Colon Foot"
-    And the diagram's caption is ": Colon Cap"
+    Then the diagram's header is "Colon Head"
+    And the diagram's footer is "Colon Foot"
+    And the diagram's caption is "Colon Cap"
 
   # T67
   @oracle
@@ -1804,23 +1881,23 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     And the diagram's caption is "C1"
     And there are 1 messages
 
-  # D16. Finding, not deliberate.
-  @differs
-  Scenario: An aligned header block is refused line by line
+  # D16, fixed. T68's block with one line in it, since the header step
+  # reads a one-line value; spec/frame_spec.cr reads the two-line one.
+  @parser
+  Scenario: The parser reads an aligned header block closed by endheader
     Given the diagram:
       """
       @startuml
       center header
       H1
-      H2
       endheader
       Alice -> Bob : hi
       @enduml
       """
     When it is parsed
-    Then line 2 is unsupported as "center"
-    And line 3 is unsupported as "H1"
-    And line 5 is unsupported as "endheader"
+    Then the diagram's header is "H1"
+    And there are 1 messages
+    And it is renderable
 
   # T68
   @oracle
@@ -1839,8 +1916,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 0
     And the oracle's output contains "H2"
 
-  # D13. Finding, not deliberate.
-  @differs
+  # D13.
+  # DEFECT: blocked on 09's N6 scenario, as for the empty title block.
+  @defect
   Scenario: An empty caption block gives an empty caption
     Given the diagram:
       """
@@ -1869,8 +1947,9 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     Then the oracle exits 200
     And the oracle's output contains "No caption defined"
 
-  # D13. Finding, not deliberate.
-  @differs
+  # D13.
+  # DEFECT: blocked on 09's N6 scenario, as for the empty title block.
+  @defect
   Scenario: An empty header block gives an empty header
     Given the diagram:
       """
@@ -1967,10 +2046,10 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
     When it is run through the oracle as svg
     Then the oracle's output matches transcript 73 of 01-lexical-and-frame.md
 
-  # D17. Finding: a parser bug -- the one-line form is taken for a block
-  # opener and the rest of the source is skipped.
-  @differs
-  Scenario: A one-line legend swallows the rest of the source
+  # D17, fixed: the one-line form is refused by name (the legend is not
+  # implemented) and no longer taken for a block opener.
+  @parser
+  Scenario: A one-line legend is refused by name and the rest still parses
     Given the diagram:
       """
       @startuml
@@ -1980,7 +2059,7 @@ Feature: The lexical layer and the frame of a PlantUML sequence diagram
       """
     When it is parsed
     Then line 2 is unsupported as "legend"
-    And there are 0 messages
+    And there are 1 messages
     And it is not renderable
 
   # T74

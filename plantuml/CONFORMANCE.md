@@ -264,12 +264,14 @@ takes the whole diagram down.
 
 | The rule | This shard | Asserted by |
 |---|---|---|
-| `skinparam key value` sets one parameter | Recorded in `#skinparams`, in source order | `separates the layout-affecting skinparams from the cosmetic ones` |
-| Only some of them change layout | `Skinparam#layout?` against a short explicit list; everything else is read and changes no geometry | `separates the layout-affecting skinparams from the cosmetic ones` |
-| `skinparam name { ... }` sets several with a shared prefix | Flattened to `namekey` -- which is what PlantUML's own flat form spells | `flattens a skinparam block into prefixed keys` |
-| `hide footbox` removes the repeated participant boxes at the bottom | `#footbox?` | `reads the hide footbox directive` |
-| `hide`/`show` of anything else | Refused by name | not yet |
-| What each layout skinparam *does* to geometry | Nothing here. The list says which ones a renderer must not ignore; it does not say what they mean | not yet |
+| `skinparam key value` sets one parameter; `skinparamlocked` is the same command | Recorded in `#skinparams` under the key as written, in source order. `Skinparam#normalized_key` is the key the reference implementation compares (`SkinParam.cleanForKeySlow`: case, `_` and `.`, `sequenceParticipant`, `<x>Arrow`, `Align`), so `ArrowThickness` and `sequenceArrowThickness` are one setting | `separates the layout-affecting skinparams from the cosmetic ones` |
+| Only some of them change layout | `Skinparam#layout?` normalises the key, then checks it against the geometric rows of `formal-spec/07-skinparam-and-style.md`'s parameter table, each measured on the oracle; `style` counts only for `strictuml`. Everything else -- colours, strokes, and the keys the oracle ignores, `ParticipantPadding` among them -- is read and changes no geometry | `separates the layout-affecting skinparams from the cosmetic ones` |
+| `skinparam name { ... }` sets several with a shared prefix | Flattened to `namekey` -- which is what PlantUML's own flat form spells. A nameless `skinparam {` and nested blocks flatten the same way; a one-line block, a brace in a value and an unterminated block are refused, as the oracle refuses them | `flattens a skinparam block into prefixed keys` |
+| `hide footbox` removes the repeated participant boxes at the bottom | `#footbox?`, which also reads `show footbox`, `footbox on`/`off`, `hidefootbox`, `skinparam footbox` and `skinparam style strictuml`, in the reference implementation's order: strictuml hides it whatever follows | `reads the hide footbox directive` |
+| `hide`/`show` of anything else | Refused by name: not implemented for the hides a sequence diagram accepts (`unlinked`, `stereotype`, `circle`, `members`, `empty description`), out of scope for any other, which the reference implementation answers by drawing a class diagram | not yet in `plantuml_spec.cr`; asserted by `spec/skinparam_spec.cr` and features/07 |
+| `<style> ... </style>` restyles the diagram | One `Unsupported` `<style>` element holding the whole block, not implemented; none of its lines is read as a declaration | not yet in `plantuml_spec.cr`; asserted by `spec/skinparam_spec.cr` and features/07 |
+| `scale` scales the whole image | A `Scale` element, geometric and uniform, which leaves the diagram renderable; `scale 0` is refused | not yet in `plantuml_spec.cr`; asserted by `spec/skinparam_spec.cr` and features/07 |
+| What each layout skinparam *does* to geometry | Nothing here. The list says which ones a renderer must not ignore; it does not say what they mean. `formal-spec/07-skinparam-and-style.md`'s parameter table does | not yet |
 
 ### What it refuses, and how
 

@@ -181,7 +181,7 @@ was never reached.
 | The label is optional, and may be empty | Both give `#label` of nil | `accepts a message with no label and one with an empty label` |
 | A message may name the same participant twice | One column; `#self_message?` | `reads a self-message as one participant on both ends` |
 | `[` and `]` are the diagram's edges, for found and lost messages | Endpoints, never participants | `reads [ and ] as the diagram's edges rather than as participants` |
-| `++` and `--` after the target activate and deactivate | Read off the message, label unaffected | `reads the ++ and -- activation shorthands off the end of a message` |
+| `++` and `--` are written after the target; `++` activates the **receiver** and `--` deactivates the **sender**, not the target (04, T26) | Read off the message into `#activates?` / `#deactivates?`, label unaffected; the flags carry no side, because the side is fixed by the token | `reads the ++ and -- activation shorthands off the end of a message` |
 | `**` creates and `!!` destroys, in the same slot | Read into `#creates?` / `#destroys?` | not yet -- read but unasserted; no oracle transcript for the pair |
 | A message may cross a `box` boundary | Nothing special: boxes do not constrain messages | not yet |
 
@@ -193,7 +193,8 @@ was never reached.
 | `activate X #colour` tints the activation bar | Read, recorded, not acted on | `reads activate, deactivate and destroy, with an optional colour` |
 | `return` is a dotted reply that also deactivates | Its own element, not a message -- it names no participants and a renderer has to resolve it against the activation stack | `reads return as its own element rather than as a message` |
 | `create X` before a message draws the participant at that point | Parsed as a `Lifeline::Action::Create`; the *vertical* placement it implies is a renderer question | not yet |
-| Activation nests, and an unbalanced `deactivate` is an error | Nothing checks the balance | not yet |
+| Activation nests | Nothing to parse: nesting is the renderer's depth fold (04, T2, T28, T42) | not yet |
+| An unbalanced `deactivate` is an error only before the first message, group `end` or `==` divider; after one it is accepted and draws nothing (04, T8, T4) | Refused as `Unsupported`, with the oracle's message, by the parser's pass over the activation fold's refusals, as are the rest of 04's *What is refused* | not yet cited here: `conformance-check.sh` reads only `spec/plantuml_spec.cr`, and the examples are in `spec/lifelines_spec.cr` (`refuses deactivate and destroy before any message of a participant never activated (T8)`, `accepts deactivate of an inactive participant after a message (T4)`) |
 
 ### Notes
 

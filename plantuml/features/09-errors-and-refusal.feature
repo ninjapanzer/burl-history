@@ -1692,9 +1692,9 @@ Feature: Errors and refusal
     When it is parsed
     Then it is renderable
 
-  # T74 -- N4
-  @parser @differs
-  Scenario: The parser accepts an activation straight after a delay
+  # T74 -- N4, fixed in area 04 (lifelines.cr, refuse_activation_errors)
+  @parser
+  Scenario: The parser refuses an activation straight after a delay
     Given the diagram:
       """
       @startuml
@@ -1704,11 +1704,12 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 4 is unsupported as "activate"
+    And it is not renderable
 
-  # T75 -- N4
-  @parser @differs
-  Scenario: The parser accepts a create whose next message goes elsewhere
+  # T75 -- N4, fixed in area 04 (lifelines.cr, refuse_activation_errors)
+  @parser
+  Scenario: The parser refuses a create whose next message goes elsewhere
     Given the diagram:
       """
       @startuml
@@ -1718,11 +1719,12 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 4 is unsupported as "create"
+    And it is not renderable
 
-  # T66 -- N4
-  @parser @differs
-  Scenario: The parser accepts a return with nothing to return to
+  # T66 -- N4, fixed in area 04 (lifelines.cr, refuse_activation_errors)
+  @parser
+  Scenario: The parser refuses a return with nothing to return to
     Given the diagram:
       """
       @startuml
@@ -1731,7 +1733,8 @@ Feature: Errors and refusal
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then line 2 is unsupported as "return"
+    And it is not renderable
 
   # T81 -- N5
   @parser @differs

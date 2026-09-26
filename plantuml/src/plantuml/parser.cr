@@ -71,6 +71,7 @@ module PlantUML
       # A body with no frame at all is complete; a frame that opened and
       # never closed is not.
       complete = @opened ? @closed : seen_body
+      refuse_activation_errors
 
       Diagram.new(
         name: @name, title: @title, header: @header, footer: @footer,
@@ -119,10 +120,8 @@ module PlantUML
         @elements << Spacer.new(number, raw, Spacer::Kind::Gap, pixels: m[1].to_i?)
       when text == "|||"
         @elements << Spacer.new(number, raw, Spacer::Kind::Gap)
-      when m = /\A(activate|deactivate|destroy|create)\s+(.+)\z/i.match(text)
-        lifeline(m[1].downcase, m[2].strip, raw, number)
-      when m = /\Areturn\b(.*)\z/i.match(text)
-        @elements << Return.new(number, raw, m[1].strip.presence)
+      when LIFELINE_LINE.matches?(text)
+        lifeline_line(text, raw, number)
       when text =~ /\Aend(\s+(alt|opt|loop|par|par2|break|critical|group|ref))?\z/i
         @elements << GroupEnd.new(number, raw)
       when m = /\Aelse\b(.*)\z/i.match(text)

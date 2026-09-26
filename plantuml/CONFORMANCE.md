@@ -190,7 +190,7 @@ was never reached.
 | A message may name the same participant twice | One column; `#self_message?` | `reads a self-message as one participant on both ends` |
 | `[` and `]` are the diagram's edges, for found and lost messages | Endpoints, never participants | `reads [ and ] as the diagram's edges rather than as participants` |
 | `++` and `--` are written after the target; `++` activates the **receiver** and `--` deactivates the **sender**, not the target (04, T26; 03, S4, T68, T151) | Read off the message into `#activates?` / `#deactivates?`, label unaffected; the flags carry no side, because the side is fixed by the token | `reads the ++ and -- activation shorthands off the end of a message` |
-| `**` creates and `!!` destroys, in the same slot | Read into `#creates?` / `#destroys?` | not yet -- read but unasserted; no oracle transcript for the pair |
+| `**` creates and `!!` destroys, in the same slot | Read into `#creates?` / `#destroys?` | `D16: the activation is one token of six spellings, and its order is kept (T73, T74, T75, T142-T144)` |
 | A message may cross a `box` boundary | Nothing special: boxes do not constrain messages | not yet |
 
 ### Lifelines

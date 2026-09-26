@@ -3351,12 +3351,10 @@ Feature: Arrows and messages
     And there are 0 participants
     And line 2 is unsupported as "{s} <-> {e}"
 
-  # D26. Oracle: an unknown colour name is refused; the source becomes a
-  # class diagram (probe p023, scratchpad/fix/03).
-  # DEFECT: burl has no colour table (HColorSet's names), so it cannot
-  # tell #zzz from #red. Asserts today's acceptance.
-  @defect
-  Scenario: burl accepts an unknown colour name in the bracket
+  # D26, fixed. Oracle: an unknown colour name is refused; the source
+  # becomes a class diagram (probe p023, scratchpad/fix/03).
+  @parser
+  Scenario: An unknown colour name in the bracket is refused
     Given the diagram:
       """
       @startuml
@@ -3364,7 +3362,8 @@ Feature: Arrows and messages
       @enduml
       """
     When it is parsed
-    Then it is renderable
+    Then it is not renderable
+    And line 2 is unsupported as "#zzz"
 
   # ------------------------------------------------------------------
   # The renderer: what the folds must produce, from the oracle's drawing.

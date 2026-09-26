@@ -455,6 +455,19 @@ module PlantUML
       id
     end
 
+    # D26: `applyStyle` and the lifeline colour look every `#` token up
+    # in `HColorSet`, and an unknown name fails the line (probes p022,
+    # p023). Refuses the line, naming the colour, and says so.
+    private def unknown_color(arrow : Arrow, m : Regex::MatchData, raw, number) : Bool
+      tokens = (arrow.color || "").split(',').select(&.starts_with?('#'))
+      tokens << m["life"] if m["life"]?
+      bad = tokens.find { |c| !valid_color?(c) }
+      return false unless bad
+      unsupported(number, raw, bad, Unsupported::Reason::OutOfScope,
+        "no such colour; the reference implementation stops reading the diagram as a sequence diagram")
+      true
+    end
+
     private def message_line(m : Regex::MatchData, raw, number)
       lexeme = "#{m["d1"]?}#{m["ba1"]? || m["ba2"]?}#{m["bs1"]?.try { |s| "[#{s}]" } || m["bs2"]?.try { |s| "[#{s}]" }}#{m["bb1"]? || m["bb2"]?}#{m["d2"]?}".strip
       arrow = Arrow.from_match(lexeme, m)
@@ -462,6 +475,7 @@ module PlantUML
         unsupported(number, raw, lexeme, Unsupported::Reason::OutOfScope, arrow)
         return
       end
+      return if unknown_color(arrow, m, raw, number)
       if construct = not_implemented(m)
         unsupported(number, raw, construct, Unsupported::Reason::NotImplemented)
         return
@@ -500,6 +514,7 @@ module PlantUML
         unsupported(number, raw, edge, Unsupported::Reason::OutOfScope, arrow)
         return
       end
+      return if unknown_color(arrow, m, raw, number)
       if construct = not_implemented(m)
         unsupported(number, raw, construct, Unsupported::Reason::NotImplemented)
         return

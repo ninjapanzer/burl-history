@@ -1,0 +1,26 @@
+# checks.burl-paired-lists: members a list leaves out ON PURPOSE.
+# One line each: list <TAB> member <TAB> reason, citing where the decision
+# is recorded. The check fails on an exclusion that the list in fact
+# contains, so a row is deleted in the same change that ends it.
+fmt	pglite-embed	research, outside the gates: CONTRIBUTING "Adding a shard" (pglite-embed)
+just-format	pglite-embed	research, outside the gates: CONTRIBUTING "Adding a shard" (pglite-embed)
+ameba	pglite-embed	research, outside the gates: CONTRIBUTING "Adding a shard" (pglite-embed)
+lint-set	pglite-embed	research, outside the gates: CONTRIBUTING "Adding a shard" (pglite-embed)
+just-lint	pglite-embed	research, outside the gates: CONTRIBUTING "Adding a shard" (pglite-embed)
+arch-set	pglite-embed	research, outside the gates: CONTRIBUTING "Adding a shard" (pglite-embed)
+arch-find	pglite-embed	research, outside the gates: CONTRIBUTING "Adding a shard" (pglite-embed)
+just-spec	pglite-embed	research, outside the gates: CONTRIBUTING "Adding a shard" (pglite-embed)
+docs	pglite-embed	research, outside the gates: CONTRIBUTING "Adding a shard" (pglite-embed)
+coverage	ui	specs need Xvfb and GL, covered by the render suite instead: nix/coverage header "ui/ is out of scope, on purpose"
+coverage	burl-otel	nothing measures its coverage yet: CONTRIBUTING "Adding a shard", decisions recorded (burl-otel)
+docs	burl-otel	not on the aggregate site: CONTRIBUTING "Adding a shard", decisions recorded (burl-otel)
+coverage	raylib-compose	nothing measures its coverage yet: CONTRIBUTING "Adding a shard", decisions recorded (raylib-compose)
+docs	raylib-compose	not on the aggregate site: CONTRIBUTING "Adding a shard", decisions recorded (raylib-compose)
+coverage	plantuml	in active construction under the PlantUML plan, revisit when its renderer slice lands: CONTRIBUTING "Adding a shard" (plantuml)
+docs	plantuml	in active construction under the PlantUML plan, revisit when its renderer slice lands: CONTRIBUTING "Adding a shard" (plantuml)
+docs	todotxt	pending, decided to add (coordinator, 2026-09-26): the Open line for todotxt on the docs site; delete this row when it lands
+gl-prim	backend	cannot put a pixel on the screen: ui/gl-primitive-check.sh header ("the shards that can put a pixel on the screen")
+gl-prim	burl-otel	cannot put a pixel on the screen: ui/gl-primitive-check.sh header ("the shards that can put a pixel on the screen")
+gl-prim	todotxt	cannot put a pixel on the screen: ui/gl-primitive-check.sh header ("the shards that can put a pixel on the screen")
+gl-prim	plantuml	cannot put a pixel on the screen: ui/gl-primitive-check.sh header ("the shards that can put a pixel on the screen")
+gl-prim	pglite-embed	cannot put a pixel on the screen: ui/gl-primitive-check.sh header ("the shards that can put a pixel on the screen")

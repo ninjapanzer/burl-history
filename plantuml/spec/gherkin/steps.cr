@@ -542,6 +542,12 @@ module FeatureSteps
     eq("start of autonumber at element #{m[1]}", element(w, int(m, 1), PlantUML::Autonumber).start, int(m, 2))
   end
 
+  # A dotted start (`1.1.1`, `1-2`), compared as the reference
+  # implementation prints it: leading zeros gone, separators verbatim.
+  step(/\Athe autonumber at element (\d+) starts at (\d+[^\d\s]\S*)\z/) do |w, m|
+    eq("start of autonumber at element #{m[1]}", element(w, int(m, 1), PlantUML::Autonumber).start_number, m[2])
+  end
+
   step(/\Athe autonumber at element (\d+) steps by (\d+)\z/) do |w, m|
     eq("increment of autonumber at element #{m[1]}", element(w, int(m, 1), PlantUML::Autonumber).increment, int(m, 2))
   end
@@ -551,14 +557,8 @@ module FeatureSteps
     eq("action of autonumber at element #{m[1]}", element(w, int(m, 1), PlantUML::Autonumber).action, expected)
   end
 
-  # `inc` is one of the README's four commands and the parser's
-  # `Autonumber::Action` has no member for it, so it can only fail --
-  # a gap in the parser, not in the step.
   step(/\Athe autonumber at element (\d+) is an? (start|stop|resume|inc)\z/) do |w, m|
     a = element(w, int(m, 1), PlantUML::Autonumber)
-    if m[2] == "inc"
-      raise Failure.new("autonumber at element #{m[1]}: PlantUML::Autonumber::Action has no `inc`; the line was read as #{a.action}")
-    end
     eq("action of autonumber at element #{m[1]}", a.action.to_s.downcase, m[2])
   end
 

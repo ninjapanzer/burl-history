@@ -1,42 +1,277 @@
 # Area 06 (formal-spec/06-autonumber.md): `autonumber`.
 
 module PlantUML
-  # `autonumber`, in each of its forms.
+  # `autonumber`, in each of its four commands.
+  #
+  # The parser reads each line and decides nothing about which number a
+  # message gets: that is a fold over the element stream (06-autonumber.md,
+  # *The numbering fold*), and it belongs with the renderer. What the
+  # parser guarantees is that every field the fold needs is here, and
+  # that a line the reference implementation refuses or crashes on is an
+  # `Unsupported` instead of one of these.
+  #
+  # ```
+  # a = PlantUML.parse("autonumber 1.1.1").elements.first.as(PlantUML::Autonumber)
+  # {a.start, a.components, a.separators}
+  # # => {nil, [1, 1, 1], [".", "."]}
+  # ```
   class Autonumber < Element
     enum Action
+      # `autonumber [START] [STEP] ["F"]`: numbering on, and every field
+      # replaced -- a missing one by its default, not by what was there.
       Start
+      # `autonumber stop`.
       Stop
+      # `autonumber resume [M] ["F"]`: numbering on from the value it
+      # had; `increment` and `format` replace the old ones only if given.
       Resume
+      # `autonumber inc [X]`: bump one component of the current number.
+      Inc
     end
 
     getter action : Action
+    # The start value when `START` is one plain number (`autonumber 10`);
+    # nil for a dotted one (`1.1.1`) and when there is no `START`.
     getter start : Int32?
+    # `STEP` for a start, `M` for a resume.
     getter increment : Int32?
-    # `autonumber "<b>[000]"` -- kept verbatim, unparsed.
+    # `autonumber "<b>[000]"` -- a `java.text.DecimalFormat` pattern, kept
+    # verbatim. It has been checked to be a pattern the reference
+    # implementation compiles (`DecimalPattern.error`); what it draws is
+    # the renderer's.
     getter format : String?
+    # `START`'s runs of digits, each read as an integer, so leading zeros
+    # are gone: `01.02` is `[1, 2]`, `010` is `[10]`. Nil with no `START`.
+    getter components : Array(Int32)?
+    # The runs of non-digits between `components`, verbatim: `1-2` has
+    # `["-"]`, `1..2` has `[".."]`. Always one fewer than `components`.
+    getter separators : Array(String)?
+    # `inc`'s letter as a 0-based component index, `a` = 0; nil when no
+    # letter was written, which means the second-to-last component (the
+    # only one, for a plain number).
+    getter component : Int32?
 
     def initialize(@line_number, @source, @action, @start = nil,
-                   @increment = nil, @format = nil)
+                   @increment = nil, @format = nil, @components = nil,
+                   @separators = nil, @component = nil)
+    end
+
+    # True when `START` has more than one component. A dotted number
+    # ignores every format, its own and any later `resume`'s.
+    def dotted? : Bool
+      (components.try(&.size) || 0) > 1
+    end
+
+    # `START` as the reference implementation prints it: the components
+    # and separators in order, leading zeros gone. `"1.2"` for `01.02`.
+    def start_number : String?
+      comps = components || return nil
+      seps = separators || [] of String
+      String.build do |io|
+        comps.each_with_index do |c, i|
+          io << seps[i - 1] if i > 0
+          io << c
+        end
+      end
+    end
+  end
+
+  # Whether a `java.text.DecimalFormat` pattern compiles.
+  module DecimalPattern
+    # The JDK's `IllegalArgumentException` message, or nil when the
+    # pattern compiles.
+    def self.error(pattern : String) : String?
+      nil
     end
   end
 
   # :nodoc:
   class Parser
-    private def autonumber(rest, raw, number)
-      case rest.downcase
-      when "stop"
+    # The grammar's macros (06-autonumber.md, *Grammar*): `%s`, `%g`, and
+    # what a format may hold.
+    AUTONUMBER_WS      = %q([\s\x{00A0}])
+    AUTONUMBER_QUOTE   = %q(["\x{201C}\x{201D}\x{E121}])
+    AUTONUMBER_UNQUOTE = %q([^"\x{201C}\x{201D}\x{E121}])
+    AUTONUMBER_FORMAT  = "(?:#{AUTONUMBER_WS}+#{AUTONUMBER_QUOTE}(?<format>#{AUTONUMBER_UNQUOTE}+)#{AUTONUMBER_QUOTE})?"
+
+    # `START` is `\d(?:(?:[^%pLN%s]+|\d+)*\d)?` in the oracle; this is the
+    # same language without the nested quantifier.
+    AUTONUMBER_START = Regex.new(
+      "\\Aautonumber#{AUTONUMBER_WS}*" \
+      "(?<start>\\d(?:(?:\\d|[^\\p{L}\\p{N}\\s\\x{00A0}])*\\d)?)?" \
+      "(?:#{AUTONUMBER_WS}+(?<step>\\d+))?" \
+      "#{AUTONUMBER_FORMAT}#{AUTONUMBER_WS}*\\z", Regex::Options::IGNORE_CASE)
+    AUTONUMBER_STOP = Regex.new(
+      "\\Aautonumber#{AUTONUMBER_WS}+stop#{AUTONUMBER_WS}*\\z", Regex::Options::IGNORE_CASE)
+    AUTONUMBER_RESUME = Regex.new(
+      "\\Aautonumber#{AUTONUMBER_WS}+resume#{AUTONUMBER_WS}*" \
+      "(?:#{AUTONUMBER_WS}+(?<inc>\\d+))?#{AUTONUMBER_FORMAT}\\z", Regex::Options::IGNORE_CASE)
+    AUTONUMBER_INC = Regex.new(
+      "\\Aautonumber#{AUTONUMBER_WS}+inc(?:#{AUTONUMBER_WS}+(?<pos>[a-z]))?#{AUTONUMBER_WS}*\\z",
+      Regex::Options::IGNORE_CASE)
+    # `autonumber -1`: a sign where `START` would be.
+    AUTONUMBER_SIGNED = Regex.new("\\Aautonumber#{AUTONUMBER_WS}*-\\d", Regex::Options::IGNORE_CASE)
+    # Which command a line the grammar refuses was trying to be, for the
+    # refusal's name.
+    AUTONUMBER_KEYWORD = Regex.new(
+      "\\Aautonumber#{AUTONUMBER_WS}+(stop|resume|inc)(?!\\p{L})", Regex::Options::IGNORE_CASE)
+
+    # The dispatch predicate. A line any of the four grammars accepts,
+    # `autonumber10` included (T34); otherwise `autonumber` as a word,
+    # to be refused -- unless the line is a message, which the oracle
+    # reads it as when the grammars fail: `autonumber -> B : x` is a
+    # message from a participant named `autonumber` (probe p16). A signed
+    # start is not one, though `MESSAGE` would take `-1` for an arrow and
+    # a target (T40).
+    private def autonumber_line?(text) : Bool
+      return true if {AUTONUMBER_START, AUTONUMBER_STOP, AUTONUMBER_RESUME, AUTONUMBER_INC}.any?(&.matches?(text))
+      return true if AUTONUMBER_SIGNED.matches?(text)
+      text.matches?(/\Aautonumber\b/i) && !MESSAGE.matches?(text)
+    end
+
+    private def autonumber(text, raw, number)
+      if m = AUTONUMBER_START.match(text)
+        autonumber_start(m, raw, number)
+      elsif AUTONUMBER_STOP.matches?(text)
         @elements << Autonumber.new(number, raw, Autonumber::Action::Stop)
-      when "resume"
-        @elements << Autonumber.new(number, raw, Autonumber::Action::Resume)
+      elsif m = AUTONUMBER_RESUME.match(text)
+        autonumber_resume(m, raw, number)
+      elsif m = AUTONUMBER_INC.match(text)
+        autonumber_inc(m, raw, number)
       else
-        format = nil
-        if m = /"([^"]*)"/.match(rest)
-          format = m[1]
-          rest = rest.sub(m[0], "")
+        autonumber_refused(text, raw, number)
+      end
+    end
+
+    private def autonumber_start(m, raw, number)
+      components = separators = nil
+      if start = m["start"]?
+        components = [] of Int32
+        separators = [] of String
+        start.scan(/\d+|\D+/) do |run|
+          if run[0][0].ascii_number?
+            value = run[0].to_i32? || return autonumber_overflow(run[0], "autonumber", raw, number)
+            components << value
+          else
+            separators << run[0]
+          end
         end
-        numbers = rest.scan(/\d+/).map(&.[0].to_i)
-        @elements << Autonumber.new(number, raw, Autonumber::Action::Start,
-          start: numbers[0]?, increment: numbers[1]?, format: format)
+      end
+      step = nil
+      if digits = m["step"]?
+        step = digits.to_i32? || return autonumber_overflow(digits, "autonumber", raw, number)
+      end
+      format = m["format"]?
+      return if format && autonumber_bad_format(format, "autonumber", raw, number)
+      plain = components.try { |c| c.size == 1 ? c.first : nil }
+      @elements << Autonumber.new(number, raw, Autonumber::Action::Start,
+        start: plain, increment: step, format: format,
+        components: components, separators: separators)
+    end
+
+    private def autonumber_resume(m, raw, number)
+      inc = nil
+      if digits = m["inc"]?
+        inc = digits.to_i32? || return autonumber_overflow(digits, "autonumber resume", raw, number)
+      end
+      format = m["format"]?
+      return if format && autonumber_bad_format(format, "autonumber resume", raw, number)
+      @elements << Autonumber.new(number, raw, Autonumber::Action::Resume,
+        increment: inc, format: format)
+    end
+
+    # `inc` acts at its own line, so both ways the oracle crashes on it
+    # are decidable here: no start before it (T38), or a letter past the
+    # last component of the number the latest start made (T39).
+    private def autonumber_inc(m, raw, number)
+      letter = m["pos"]?
+      component = letter.try { |l| l.downcase[0] - 'a' }
+      latest = nil
+      @elements.reverse_each do |el|
+        if (a = el.as?(Autonumber)) && a.action.start?
+          latest = a
+          break
+        end
+      end
+      unless latest
+        return unsupported(number, raw, "autonumber inc", Unsupported::Reason::OutOfScope,
+          "there is no autonumber start before it, and the reference " \
+          "implementation crashes at this line (NullPointerException)")
+      end
+      size = latest.components.try(&.size) || 1
+      if component && component >= size
+        return unsupported(number, raw, "autonumber inc", Unsupported::Reason::OutOfScope,
+          "component #{letter} of a #{size}-component number, and the " \
+          "reference implementation crashes at this line (IndexOutOfBoundsException)")
+      end
+      @elements << Autonumber.new(number, raw, Autonumber::Action::Inc, component: component)
+    end
+
+    private def autonumber_refused(text, raw, number)
+      construct = if k = AUTONUMBER_KEYWORD.match(text)
+                    "autonumber #{k[1].downcase}"
+                  else
+                    "autonumber"
+                  end
+      detail = if AUTONUMBER_SIGNED.matches?(text)
+                 "a signed start is not an autonumber line: the reference " \
+                 "implementation stops reading the whole diagram as a " \
+                 "sequence diagram"
+               else
+                 "not a form of #{construct} the reference implementation " \
+                 "accepts: it is a syntax error there"
+               end
+      unsupported(number, raw, construct, Unsupported::Reason::OutOfScope, detail)
+    end
+
+    private def autonumber_overflow(digits, construct, raw, number)
+      unsupported(number, raw, construct, Unsupported::Reason::OutOfScope,
+        "#{digits} does not fit the reference implementation's 32-bit " \
+        "integer, and it stops with NumberFormatException")
+    end
+
+    # True, having refused the line, when `format` is not a pattern the
+    # reference implementation compiles (T36).
+    private def autonumber_bad_format(format, construct, raw, number) : Bool
+      error = DecimalPattern.error(format) || return false
+      unsupported(number, raw, construct, Unsupported::Reason::OutOfScope,
+        "Error in pattern : #{format} -- #{error}")
+      true
+    end
+
+    # A `resume` with no start before it leaves the number unset, and the
+    # reference implementation crashes at the first message numbered
+    # after it (T37). Whether one follows is only known at the end, so
+    # this runs once over the finished elements: each such `resume` that
+    # a numbered message follows becomes the refusal.
+    private def autonumber_refuse_unstarted_resumes : Nil
+      started = false
+      running = false
+      pending = [] of Int32
+      @elements.each_with_index do |el, i|
+        case el
+        when Autonumber
+          case el.action
+          when .start?
+            started = running = true
+            pending.clear
+          when .stop?
+            running = false
+          when .resume?
+            running = true
+            pending << i unless started
+          end
+        when Message, Return
+          next unless running && !started
+          pending.each do |at|
+            resume = @elements[at]
+            @elements[at] = Unsupported.new(resume.line_number, resume.source,
+              "autonumber resume", Unsupported::Reason::OutOfScope,
+              "there is no autonumber start before it, and the reference " \
+              "implementation crashes at the next message (NullPointerException)")
+          end
+          pending.clear
+        end
       end
     end
   end

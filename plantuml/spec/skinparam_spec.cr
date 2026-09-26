@@ -247,7 +247,12 @@ describe "PlantUML <style>" do
     d.complete?.should be_true
     d.renderable?.should be_false
     d.participants.should be_empty
-    d.unsupported.size.should eq 1
+    # Two refusals, and the order is the point: the <style> line is
+    # refused first, and because it swallowed every line after it the
+    # diagram has no participants, which area 01 refuses as "empty
+    # diagram" (post-merge reconciliation of lanes 07 and 01, 2026-09-26:
+    # each was green alone with `size.should eq 1`).
+    d.unsupported.map(&.construct).should eq ["<style>", "empty diagram"]
     d.unsupported.first.reason.should eq PlantUML::Unsupported::Reason::OutOfScope
   end
 end

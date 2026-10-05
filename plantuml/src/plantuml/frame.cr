@@ -282,7 +282,7 @@ module PlantUML
       # A one-line legend takes no position: every word after `legend` is
       # its text, `right` and `top` included (T83).
       if (m = HEADING_LINE.match(text)) && (value = heading_text(m[1]))
-        set_heading(key, value)
+        set_heading(key, value) unless java_line_break?(raw, number, "a #{key}")
       elsif opener
         # D12, D18: a block that never closes is a syntax error on its
         # opening line (T55, T56). The lines after it are read again.
@@ -355,6 +355,7 @@ module PlantUML
         unsupported(number, raw, construct, Unsupported::Reason::NotImplemented)
         return true
       end
+      return true if java_line_break?(raw, number, "a newpage")
       title = NEWPAGE.match!(text)[1]?
       # G16's page title needs a letter, digit, `_` or `.`.
       return false if title && !TEXT_CHAR.matches?(title)

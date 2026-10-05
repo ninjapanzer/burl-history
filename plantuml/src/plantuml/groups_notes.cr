@@ -165,6 +165,11 @@ module PlantUML
     @group_depth = 0
 
     private def grouping(m, raw, number)
+      if java_line_break?(raw, number, "a group line")
+        # A refused opener still opens, so its `end` reads as it would.
+        @group_depth += 1 unless m["kw"].downcase.in?("else", "also", "end")
+        return
+      end
       kw = m["kw"].downcase
       comment = m["comment"]?.try(&.strip).presence
       unless kw.in?("else", "also", "end")
@@ -233,9 +238,9 @@ module PlantUML
     private def spacing(text, raw, number) : Bool
       case
       when m = DIVIDER.match(text)
-        @elements << Divider.new(number, raw, m[1].strip)
+        @elements << Divider.new(number, raw, m[1].strip) unless java_line_break?(raw, number, "a divider")
       when m = DELAY.match(text)
-        @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1]?.presence)
+        @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1]?.presence) unless java_line_break?(raw, number, "a delay")
       when (m = GAP.match(text)) && !m[1].empty? && !m[1].to_i?
         # Java's Integer.parseInt: a count past Int32 is an exception
         # there, exit 200 (area 09, T85).
@@ -272,7 +277,7 @@ module PlantUML
     # (D12, T38).
     private def reference(text, raw, number, lines, index) : Int32
       if m = REF_LINE.match(text)
-        ref(m, m["text"].strip, raw, number)
+        ref(m, m["text"].strip, raw, number) unless java_line_break?(raw, number, "a ref")
         return index
       end
       unless m = REF_BLOCK.match(text)
@@ -367,6 +372,7 @@ module PlantUML
         return index
       end
 
+      return index if !block && java_line_break?(raw, number, "a note")
       pos = m["pos"].downcase
       if pos == "accross"
         unsupported(number, raw, style, Unsupported::Reason::OutOfScope,

@@ -92,6 +92,7 @@ module PlantUML
       elsif /\Adeactivate\s*\z/i.match(text)
         @elements << BareDeactivate.new(number, raw)
       elsif m = LIFELINE_RETURN.match(text)
+        return if java_line_break?(raw, number, "a return")
         return if no_such_colour?([m["color"]?], raw, number)
         @elements << Return.new(number, raw, m["label"].strip.presence,
           m["color"]?, !m["par"]?.nil?)

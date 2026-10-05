@@ -404,4 +404,39 @@ describe "area 03: control characters and Java's line breaks (D27, D28)" do
       {line, d.renderable?, d.messages.map(&.label)}.should eq({line, true, ["abc"]})
     end
   end
+
+  # T163: every other command whose text the oracle matches with `.`
+  # fails the same way, and one whose pattern reads it with `[^"]` or
+  # `\S` takes it. The separator sits on the line each source names.
+  it "D28: a line break inside any other command the oracle reads with `.` is refused on its line; quoted text takes one (T163)" do
+    {
+      "A -> B : m\nnote over A : a\u0085b"                => 5,
+      "A -> B : m\nalt a\u2028b\nA -> B : x\nend"         => 5,
+      "A -> B : m\nalt x\nA -> B : y\nelse a\u2029b\nend" => 7,
+      "A -> B : m\nalt x\nA -> B : y\nend a\u0085b"       => 7,
+      "A -> B : m\ngroup a\u0085b [c]\nA -> B : x\nend"   => 5,
+      "A -> B : m\n== a\u0085b =="                        => 5,
+      "A -> B : m\n...a\u0085b..."                        => 5,
+      "A -> B : m\nref over A : a\u0085b"                 => 5,
+      "A -> B : m\nactivate B\nreturn a\u0085b"           => 6,
+      "title a\u0085b\nA -> B : m"                        => 4,
+      "header a\u2028b\nA -> B : m"                       => 4,
+      "legend a\u0085b\nA -> B : m"                       => 4,
+      "A -> B : m\nnewpage a\u0085b"                      => 5,
+    }.each do |body, line|
+      d = PlantUML.parse(framed(body))
+      {body, d.renderable?, d.unsupported.map(&.line_number)}.should eq({body, false, [line]})
+    end
+    [
+      "A -> B : m\nnote over A : ab\u0085",
+      "A -> B : m\nalt ab\u2028\nA -> B : x\nend",
+      "A -> B : m\n== ab ==\u0085",
+      "participant \"a\u0085b\" as C\nA -> C : m",
+      "box \"a\u0085b\"\nparticipant C\nend box\nA -> C : m",
+      "A -> B : m\nnote over A\na\u0085b\nend note",
+    ].each do |body|
+      d = PlantUML.parse(framed(body))
+      {body, d.renderable?}.should eq({body, true})
+    end
+  end
 end

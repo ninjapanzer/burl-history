@@ -13,8 +13,13 @@ module PlantUML
     # The text between `<<` and `>>`, read and not acted on. It styles
     # the note; it is never part of a participant's name (T57).
     getter stereotype : String?
-    # A leading `/` or `&`: drawn on the previous note's row (T56).
+    # A leading `/` or `&` (T56): `merged?` is either. They differ: `&`
+    # draws the note in the previous tile's row (`parallel?`), and `/`
+    # merges it with the note just before it, if that is a note
+    # (`vmerge?`; `SequenceDiagram.addNote`, `tryMerge`).
     getter? merged : Bool
+    getter? parallel : Bool
+    getter? vmerge : Bool
     # How many lines the text was written on: 1 for a one-line note, and
     # a block's body-line count, blank lines included. `text` is `""` for
     # all three of `note over A :`, a block with one blank body line and
@@ -30,7 +35,7 @@ module PlantUML
 
     def initialize(@line_number, @source, @position, @shape,
                    @participants, @text, @color = nil, @stereotype = nil,
-                   @merged = false, @body_lines = 1, @url = nil)
+                   @merged = false, @body_lines = 1, @url = nil, @parallel = false, @vmerge = false)
     end
 
     # False only for a block note with no body lines, which the oracle
@@ -240,7 +245,10 @@ module PlantUML
       when m = DIVIDER.match(text)
         @elements << Divider.new(number, raw, text_trim(m[1])) unless java_line_break?(raw, number, "a divider")
       when m = DELAY.match(text)
-        @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1]?.presence) unless java_line_break?(raw, number, "a delay")
+        # `......` stays bare, as the SVG draws it; `...   ...` keeps its
+        # label of three spaces, which both oracles draw (D1, 2026-10-05).
+        # `presence` would drop that label too.
+        @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1]?.try { |t| t unless t.empty? }) unless java_line_break?(raw, number, "a delay")
       when (m = GAP.match(text)) && !m[1].empty? && !m[1].to_i?
         # Java's Integer.parseInt: a count past Int32 is an exception
         # there, exit 200 (area 09, T85).
@@ -331,18 +339,24 @@ module PlantUML
     NOTE_STYLE  = %q{(?<style>[hr]?note)[ \t\n\x0B\f\r\x{00A0}]*(?:<<(?<stereo1>.*?)>>)?[ \t\n\x0B\f\r\x{00A0}]*}
     NOTE_TAIL   = %q{[ \t\n\x0B\f\r\x{00A0}]*(?:<<(?<stereo2>.*?)>>)?[ \t\n\x0B\f\r\x{00A0}]*(?<color>} + COLOUR + %q{)?[ \t\n\x0B\f\r\x{00A0}]*(?<url>} + NOTE_LINK + %q{)?[ \t\n\x0B\f\r\x{00A0}]*}
 
-    # `of` takes any amount of whitespace here, where the oracle's
-    # one-line form takes exactly one character of it (D16, T52: two
-    # spaces there reclassify the whole diagram as a class diagram).
-    # Undecided -- open question 4 of the spec -- so burl stays lenient.
-    NOTE_ON     = /#{NOTE_PREFIX}#{NOTE_STYLE}(?<pos>right|left|over)[ \t\n\x0B\f\r\x{00A0}]+(?:of[ \t\n\x0B\f\r\x{00A0}]+)?(?<p1>#{QNAME})#{NOTE_TAIL}/i
-    NOTE_OVER2  = /#{NOTE_PREFIX}#{NOTE_STYLE}(?<pos>over)[ \t\n\x0B\f\r\x{00A0}]+(?<p1>#{QNAME})[ \t\n\x0B\f\r\x{00A0}]*,[ \t\n\x0B\f\r\x{00A0}]*(?<p2>#{QNAME})#{NOTE_TAIL}/i
-    NOTE_ACROSS = /\A(?<slash>\/)?[ \t\n\x0B\f\r\x{00A0}]*#{NOTE_STYLE}(?<pos>across|accross)#{NOTE_TAIL}/i
-    NOTE_ARROW  = /\A#{NOTE_STYLE}(?<pos>right|left|bottom|top)#{NOTE_TAIL}/i
+    # `of` takes any amount of whitespace in a block's opener
+    # (`of[%s]+`), and exactly one character of it in the one-line form
+    # (`of[%s]`, `FactorySequenceNoteCommand.java:84, 101`): there, two
+    # spaces leave no sequence command matching, and the oracle draws a
+    # class diagram (D16, T52). Paul ruled 2026-10-05, on open question 4:
+    # refuse it by name. It was read as a note on the participant until
+    # then; the line form is `NOTE_ON` with `of[ws]+` to restore that.
+    NOTE_ON      = /#{NOTE_PREFIX}#{NOTE_STYLE}(?<pos>right|left|over)[ \t\n\x0B\f\r\x{00A0}]+(?:of[ \t\n\x0B\f\r\x{00A0}]+)?(?<p1>#{QNAME})#{NOTE_TAIL}/i
+    NOTE_ON_LINE = /#{NOTE_PREFIX}#{NOTE_STYLE}(?<pos>right|left|over)[ \t\n\x0B\f\r\x{00A0}]+(?:of[ \t\n\x0B\f\r\x{00A0}])?(?<p1>#{QNAME})#{NOTE_TAIL}/i
+    NOTE_OVER2   = /#{NOTE_PREFIX}#{NOTE_STYLE}(?<pos>over)[ \t\n\x0B\f\r\x{00A0}]+(?<p1>#{QNAME})[ \t\n\x0B\f\r\x{00A0}]*,[ \t\n\x0B\f\r\x{00A0}]*(?<p2>#{QNAME})#{NOTE_TAIL}/i
+    NOTE_ACROSS  = /\A(?<slash>\/)?[ \t\n\x0B\f\r\x{00A0}]*#{NOTE_STYLE}(?<pos>across|accross)#{NOTE_TAIL}/i
+    NOTE_ARROW   = /\A#{NOTE_STYLE}(?<pos>right|left|bottom|top)#{NOTE_TAIL}/i
 
-    NOTE_FORMS  = [NOTE_ON, NOTE_OVER2, NOTE_ACROSS, NOTE_ARROW]
-    NOTE_LINES  = NOTE_FORMS.map { |r| Regex.new("#{r.source}:(?<text>.*)\\z", r.options) }
-    NOTE_BLOCKS = NOTE_FORMS.map { |r| Regex.new("#{r.source}\\z", r.options) }
+    NOTE_FORMS = [NOTE_ON, NOTE_OVER2, NOTE_ACROSS, NOTE_ARROW]
+    NOTE_LINES = [NOTE_ON_LINE, NOTE_OVER2, NOTE_ACROSS, NOTE_ARROW].map { |r| Regex.new("#{r.source}:(?<text>.*)\\z", r.options) }
+    # The one-line form as burl read it before Paul's ruling (D16).
+    NOTE_OF_WIDE = Regex.new("#{NOTE_ON.source}:(?<text>.*)\\z", NOTE_ON.options)
+    NOTE_BLOCKS  = NOTE_FORMS.map { |r| Regex.new("#{r.source}\\z", r.options) }
 
     # Any closer closes any participant note, with at most one whitespace
     # character after `end` (G19, T53, T98); an arrow note's block closes
@@ -369,6 +383,11 @@ module PlantUML
         block = true
       end
       style = /\A[&\/ \t\n\x0B\f\r\x{00A0}]*([hr]?note)/i.match(text).try(&.[1].downcase) || "note"
+      if !m && NOTE_OF_WIDE.matches?(text)
+        unsupported(number, raw, style, Unsupported::Reason::OutOfScope,
+          "more than one whitespace character after `of` in a one-line note; no sequence command takes it in the reference implementation, which reads a plain `note` as a class diagram and an `hnote` or `& note` as a syntax error (D16)")
+        return index
+      end
       unless m
         unsupported(number, raw, style, Unsupported::Reason::OutOfScope,
           "not a note the sequence grammar accepts; the reference implementation rejects this line")
@@ -422,7 +441,8 @@ module PlantUML
 
       targets.each { |t| touch(t, number) }
       @elements << Note.new(number, raw, position, note_shape(style), targets, body,
-        m["color"]?, m["stereo1"]? || m["stereo2"]?, !!(m["amp"]? || m["slash"]?), count, m["url"]?)
+        m["color"]?, m["stereo1"]? || m["stereo2"]?, !!(m["amp"]? || m["slash"]?), count, m["url"]?,
+        parallel: !!m["amp"]?, vmerge: !!m["slash"]?)
       index
     end
 

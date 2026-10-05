@@ -16,11 +16,13 @@ module PlantUML
         found << "a refused diagram" unless d.renderable?
         found << "title, header, footer, caption or legend" if d.title || d.header || d.footer || d.caption || d.legend
         found << "skinparam" unless d.skinparams.empty?
-        found << "hide footbox" unless d.footbox?
         UnlinkedFold.columns(d).each do |p|
           found << "#{p.kind.to_s.downcase} head" unless p.kind.participant?
           found << "box" if p.enclosure
-          found << "stereotype" if p.stereotype
+          # Only a plain `<<text>>` is drawn yet. A spot (`<< (C,#ADD1B2) Svc >>`
+          # draws `C << Svc >>`, 02 T13), several stereotypes (`<<A>> <<B>>`
+          # draw `<<A>><<B>>`, T14) and spaces at the edges are not.
+          found << "stereotype with a spot, spaces or several parts" unless plain_stereotype?(p.stereotype)
           text_blockers(p.name, found)
         end
         anchors = GroupFold.group_fold(d.elements).note_anchor
@@ -41,6 +43,10 @@ module PlantUML
           end
         end
         found.uniq
+      end
+
+      private def self.plain_stereotype?(s : String?) : Bool
+        s.nil? || (s == s.strip && !s.includes?("(") && !s.includes?("<<") && !s.includes?(">>"))
       end
 
       private def self.edge?(m : Message) : Bool

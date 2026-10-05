@@ -130,13 +130,18 @@ module PlantUML
       #
       # It refuses an activation of a column this message has already
       # deactivated or destroyed, when an `activate` line asks for it: that
-      # command rejects the diagram ("Activate/Deactivate already done"),
-      # and the parse does not. A `++` meeting the same rule is recorded and
+      # command rejects the diagram ("Activate/Deactivate already done").
+      # Permanent, not interim: 1.2026.3 ties every `activate`, `deactivate`
+      # and `destroy` to the last message, while 1.2026.8 (and so the shared
+      # parse, plan 193 decision C) detaches one naming a participant that
+      # message does not involve, and accepts the diagram. Text art follows
+      # 1.2026.3 (decision K), so it refuses what that build refuses (04,
+      # *Where burl differs*). A `++` meeting the same rule is recorded and
       # drawn, because `manageActivations` ignores the answer.
       private def record_life(m : Msg, e : LifeEv, command : Bool) : Nil
         return if m.self? && e.col != m.from
         if command && e.kind.activate? && m.ended.includes?(e.col)
-          raise NotDrawn.new("activation of a column its message already deactivated (1.2026.3 refuses it)")
+          raise NotDrawn.new("activation of a column its message already deactivated: 1.2026.3 refuses it, and 1.2026.8 and the parse accept it (decision K)")
         end
         m.ended << e.col unless e.kind.activate?
         m.life_kinds << e.kind

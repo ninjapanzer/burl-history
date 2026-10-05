@@ -231,7 +231,7 @@ module PlantUML
         free_x = 0.0
         index = {} of String => Int32
         UnlinkedFold.columns(@diagram).each do |p|
-          box = Box.new(free_x, Classic.display(p.name))
+          box = Box.new(free_x, head_lines(p))
           index[p.id] = @boxes.size
           @boxes << box
           free_x = box.max_x # `DrawableSetInitializer.prepareParticipant`
@@ -306,6 +306,15 @@ module PlantUML
         end
       end
 
+      # `Participant.getDisplay`: the name's lines, with the stereotype as a
+      # first line `<<text>>` -- unless `hide stereotype` hides it.
+      private def head_lines(p : Participant) : Array(String)
+        lines = Classic.display(p.name)
+        s = p.stereotype
+        return lines if s.nil? || @diagram.hides.stereotype?
+        ["<<#{s}>>"] + lines
+      end
+
       # `ArrowConfiguration.getArrowDirection` is `BOTH_DIRECTION` when
       # both its heads are something other than NONE, and `CommandArrow`
       # gives the pointing end a head always, so the question is the
@@ -351,7 +360,8 @@ module PlantUML
           @free_y += row + (m.activate_and_deactivate? ? 30 : 0)
           constrain_message(m)
         end
-        @total_height = @free_y + @head_height # the tail is as tall as the head
+        # `DrawableSet.getTailHeight`: as tall as the head, or 1 with no footbox.
+        @total_height = @free_y + (@diagram.footbox? ? @head_height : 1)
         take_constraints
         missing_space
       end
@@ -563,7 +573,9 @@ module PlantUML
         playground(area)
         @boxes.each { |b| draw_lifeline(area, b) }
         @boxes.each { |b| draw_head(area, b, (@head_height - b.height).to_f, true) }
-        @boxes.each { |b| draw_head(area, b, (@total_height - @head_height - 1).to_f, false) }
+        if @diagram.footbox?
+          @boxes.each { |b| draw_head(area, b, (@total_height - @head_height - 1).to_f, false) }
+        end
         playground(area)
       end
 
@@ -602,11 +614,12 @@ module PlantUML
 
       # `ParticipantBox.drawLineU22` with `ComponentTextLine`: the column
       # `(width - 1) / 2` of the box's full width, from three lines above
-      # the body's top to its bottom.
+      # the body's top to one row past its bottom -- a row a footbox covers,
+      # and `hide footbox` shows.
       private def draw_lifeline(area : CharArea, b : Box) : Nil
         width = b.width + 2 * OUT_MARGIN
         g = Translated.new(area, b.x.to_i, @head_height)
-        g.v_line('│', (width - 1).tdiv(2), -3, @free_y - @head_height)
+        g.v_line('│', (width - 1).tdiv(2), -3, @free_y - @head_height + 1)
       end
 
       # `ComponentTextParticipant.drawU`, as a head or a footbox.

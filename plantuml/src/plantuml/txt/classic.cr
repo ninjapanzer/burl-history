@@ -164,7 +164,10 @@ module PlantUML
       end
 
       @boxes = [] of Box
-      alias Event = Msg | NoteEv | ExoEv | LifeEv | RefEv | GapEv | DelayEv | DividerEv | NewpageEv
+      alias Event = Msg | NoteEv | ExoEv | LifeEv | RefEv | GapEv | DelayEv | DividerEv | NewpageEv | GroupEv | ElseEv | TailEv
+
+      # The groups open while `build` walks the stream (`InGroupablesStack`).
+      @open = [] of {GroupEv, InGroupList}
 
       @events = [] of Event
       # `ConstraintSet`'s list: the LEFT border, the boxes, the RIGHT
@@ -201,6 +204,8 @@ module PlantUML
         msgs = {} of Int32 => Msg
         last = nil.as(Msg?)
         pending = nil.as(Int32?)
+        # A message or a group's `end` has come: life events are tied to it.
+        tied = false
         @diagram.elements.each_with_index do |el, i|
           case el
           when Lifeline
@@ -208,40 +213,35 @@ module PlantUML
               pending = index[el.target]
               next
             end
-            life_event(index[el.target], LifeEv::Kind.parse(el.action.to_s), last, command: true)
+            life_event(index[el.target], LifeEv::Kind.parse(el.action.to_s), last, command: true, initial: !tied)
           when Message
+            tied = true
             if el.sender.in?("[", "]") || el.receiver.in?("[", "]")
-              @events << exo_event(el, index)
+              add_exo(el, index)
               next
             end
-            a = el.arrow
-            m = Msg.new(index[el.sender], index[el.receiver], Classic.display(el.label),
-              a.style.dotted?, Classic.both_ways?(a), a.direction.right_to_left?, a.hidden?)
-            m.creates = el.creates? || pending == m.to
+            m = add_message(el, index, pending)
             pending = nil
-            msgs[i] = m
-            @events << m
-            last = m
-            message_life(el, m)
+            msgs[i] = last = m
           when Ref
-            @events << ref_event(el, index)
+            r = ref_event(el, index)
+            @events << r
+            enclose(r, r.p1, r.p2)
+          when GroupStart then open_group(el)
+          when GroupElse  then add_else(el)
+          when GroupEnd
+            # `SequenceDiagram.grouping`: the `end` becomes the event later life
+            # events tie to, and it carries no message.
+            last = nil
+            tied = true
+            close_group
           when Spacer
             @events << spacer_event(el)
           when Divider
             @events << divider_event(el)
           when Newpage
             @events << NewpageEv.new
-          when Note
-            # A block note with no body lines is not drawn at all; an empty
-            # one-line note, or a block with one blank line, is an empty box
-            # (05 T58, T96, D21: `Note#drawn?`).
-            next unless el.drawn?
-            if el.position.left? || el.position.right?
-              # Anchored to nothing, it is not drawn (05 D21).
-              anchors[i]?.try { |at| msgs[at]?.try { |anchor| anchor.notes << message_note(el, anchor) } }
-            else
-              @events << note_event(el, index)
-            end
+          when Note then add_note(el, anchors[i]?.try { |at| msgs[at]? }, index)
           end
         end
       end
@@ -253,6 +253,38 @@ module PlantUML
         s = p.stereotype
         return lines if s.nil? || @diagram.hides.stereotype?
         ["<<#{s}>>"] + lines
+      end
+
+      private def add_exo(el : Message, index : Hash(String, Int32)) : Nil
+        e = exo_event(el, index)
+        @events << e
+        enclose(e, e.col)
+      end
+
+      private def add_message(el : Message, index : Hash(String, Int32), pending : Int32?) : Msg
+        a = el.arrow
+        m = Msg.new(index[el.sender], index[el.receiver], Classic.display(el.label),
+          a.style.dotted?, Classic.both_ways?(a), a.direction.right_to_left?, a.hidden?)
+        m.creates = el.creates? || pending == m.to
+        @events << m
+        enclose(m, m.from, m.to)
+        message_life(el, m)
+        m
+      end
+
+      # A block note with no body lines is not drawn at all; an empty
+      # one-line note, or a block with one blank line, is an empty box (05
+      # T58, T96, D21: `Note#drawn?`). A note on a message is drawn with
+      # it; one anchored to nothing is not drawn (05 D21).
+      private def add_note(el : Note, anchor : Msg?, index : Hash(String, Int32)) : Nil
+        return unless el.drawn?
+        if el.position.left? || el.position.right?
+          anchor.try { |m| m.notes << message_note(el, m) }
+        else
+          ne = note_event(el, index)
+          @events << ne
+          enclose(ne)
+        end
       end
 
       # `ArrowConfiguration.getArrowDirection` is `BOTH_DIRECTION` when
@@ -297,6 +329,18 @@ module PlantUML
           when GapEv, DelayEv, DividerEv, NewpageEv
             @free_y += m.height
             next
+          when GroupEv
+            @free_y += 1 # `GROUPING_SPACE`
+            m.y = @free_y.to_f
+            @free_y += m.height
+            next
+          when ElseEv
+            @free_y += 1
+            next
+          when TailEv
+            m.header.end_y = @free_y.to_f # `setEndY`
+            @free_y += 1                  # `GROUPING_SPACE`
+            next
           end
           row = m.row_height
           if m.creates?
@@ -314,6 +358,10 @@ module PlantUML
           constrain_message(m)
         end
         # `DrawableSet.getTailHeight`: as tall as the head, or 1 with no footbox.
+        # `getJustAfter`: an else is drawn down to the event after it.
+        @events.each_with_index do |e, i|
+          e.after = @events[i + 1]?.try(&.y) || 0.0 if e.is_a?(ElseEv)
+        end
         @total_height = @free_y + (@diagram.footbox? ? @head_height : 1)
         take_constraints
         missing_space
@@ -355,7 +403,7 @@ module PlantUML
       # (`Participant.incInitialLife`).
       private def initial_life : Nil
         @events.each do |e|
-          next unless e.is_a?(LifeEv) && e.kind.activate? && e.msg.nil?
+          next unless e.is_a?(LifeEv) && e.kind.activate? && e.initial?
           @boxes[e.col].life.add(true, @head_height.to_f)
         end
       end
@@ -477,6 +525,11 @@ module PlantUML
         in DelayEv   then {0.0, 0.0}
         in DividerEv then {0.0, ev.comp_width.to_f}
         in NewpageEv then {0.0, 2.0}
+        in GroupEv
+          lo = list_min(ev.list)
+          {lo - InGroupList::MARGIN10, {ev.comp_width + 5.0, list_max(ev.list) - lo + 2 * InGroupList::MARGIN10}.max}
+        in ElseEv then {list_min(ev.list) - InGroupList::MARGIN10, 1.0}
+        in TailEv then {list_min(ev.list) - InGroupList::MARGIN10, 0.0}
         in Msg
           w = ev.self? ? self_width(ev) : {ev.width.to_f, actual_width(ev)}.max
           w += create_pad(ev) if ev.creates?
@@ -542,6 +595,9 @@ module PlantUML
         in DelayEv   then draw_delay(area, ev)
         in DividerEv then draw_divider(area, ev)
         in NewpageEv then draw_newpage(area, ev)
+        in GroupEv   then draw_group(area, ev)
+        in ElseEv    then draw_else(area, ev)
+        in TailEv    then nil
         end
       end
 

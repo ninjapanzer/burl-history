@@ -54,6 +54,15 @@ module PlantUML
           when Divider
             text_blockers(el.text, found)
           when Newpage
+          when GroupStart
+            found << "a parallel group (&)" if el.parallel?
+            # `par2` lays its branches side by side on parallel frontiers, with
+            # no frame: a different layout, not drawn yet.
+            found << "par2" if el.kind.par2?
+            el.label.try { |t| text_blockers(t, found) }
+          when GroupElse
+          when GroupEnd
+            last_edge = false
           when Note then note_blockers(d, el, anchors[i]?.try { |a| d.elements[a] }, creating, found)
           else           found << el.class.name.sub("PlantUML::", "")
           end

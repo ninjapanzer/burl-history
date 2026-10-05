@@ -522,7 +522,7 @@ module PlantUML
       marks = act ? [act[0], act[2]?].compact : [] of Char
       @elements << Message.new(
         number, raw, from, to, arrow,
-        m["label"]?.try(&.strip).presence,
+        m["label"]?.try { |l| text_trim(l) }.presence,
         activates: marks.includes?('+'),
         deactivates: marks.includes?('-'),
         creates: marks.includes?('*'),
@@ -565,7 +565,7 @@ module PlantUML
       @elements << Message.new(
         number, raw,
         edge_first ? side : participant, edge_first ? participant : side,
-        arrow, m["label"]?.try(&.strip).presence,
+        arrow, m["label"]?.try { |l| text_trim(l) }.presence,
         activates: first == '+', deactivates: first == '-',
         creates: first == '*', destroys: first == '!',
         activation: act, life_color: m["life"]?,

@@ -153,11 +153,11 @@ module PlantUML
     # [ws comment]`. The keyword must be followed by whitespace, a colour
     # or the end of the line (G1), and `end` takes any comment (G4).
     GROUP_LINE = /
-      \A(?<amp>&\s*)?
+      \A(?<amp>&#{JAVA_WS}*)?
       (?<kw>opt|alt|loop|par2|par|break|critical|else|end|also|group|partition)
       (?<c1>\#\w+)?
-      (?:\s+(?<c2>\#\w+))?
-      (?:\s+(?<comment>.*))?\z
+      (?:#{JAVA_WS}+(?<c2>\#\w+))?
+      (?:#{JAVA_WS}+(?<comment>.*))?\z
     /xi
 
     # The groups open at this point in the source. The oracle rejects an
@@ -171,7 +171,7 @@ module PlantUML
         return
       end
       kw = m["kw"].downcase
-      comment = m["comment"]?.try(&.strip).presence
+      comment = m["comment"]?.try { |c| text_trim(c) }.presence
       unless kw.in?("else", "also", "end")
         @group_depth += 1
         # Counted as open even when refused, so its `end` closes it and
@@ -199,7 +199,7 @@ module PlantUML
       # Only `group` has a second label (G8, T6), split off by
       # `CommandGrouping.java:82-83`'s pattern.
       if word == "group" && comment && (b = /\A(.*\[\[.*\]\].*?|.*?)\[(.*)\]\z/.match(comment))
-        label = b[1].strip.presence
+        label = text_trim(b[1]).presence
         secondary = b[2]
       end
       @elements << GroupStart.new(number, raw, GROUP_KEYWORDS[word], label, secondary,
@@ -225,7 +225,7 @@ module PlantUML
 
     # `CommandDivider.java:61-68`: the label is greedy, so extra `=` are
     # part of it (G21, T69).
-    DIVIDER = /\A==\s*(.*)\s*==\z/
+    DIVIDER = /\A==#{JAVA_WS}*(.*)#{JAVA_WS}*==\z/
     # `CommandDelay.java:62-66`: `...` or `…`, optionally a greedy label
     # that itself ends in `...` or `…` (G22).
     DELAY = /\A(?:\.\.\.|…)(?:(.*)(?:\.\.\.|…))?\z/
@@ -238,7 +238,7 @@ module PlantUML
     private def spacing(text, raw, number) : Bool
       case
       when m = DIVIDER.match(text)
-        @elements << Divider.new(number, raw, m[1].strip) unless java_line_break?(raw, number, "a divider")
+        @elements << Divider.new(number, raw, text_trim(m[1])) unless java_line_break?(raw, number, "a divider")
       when m = DELAY.match(text)
         @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1]?.presence) unless java_line_break?(raw, number, "a delay")
       when (m = GAP.match(text)) && !m[1].empty? && !m[1].to_i?
@@ -277,7 +277,7 @@ module PlantUML
     # (D12, T38).
     private def reference(text, raw, number, lines, index) : Int32
       if m = REF_LINE.match(text)
-        ref(m, m["text"].strip, raw, number) unless java_line_break?(raw, number, "a ref")
+        ref(m, text_trim(m["text"]), raw, number) unless java_line_break?(raw, number, "a ref")
         return index
       end
       unless m = REF_BLOCK.match(text)
@@ -315,9 +315,12 @@ module PlantUML
     end
 
     # The index of the first line from `index` on that `terminator`
-    # matches once stripped, or nil when no line does.
+    # matches once trimmed as a command is, or nil when no line does.
+    # Only characters up to U+0020 go: `end note` followed by U+00A0 or
+    # U+2003 is no closer to the oracle, so the block never closes and is
+    # refused on its opener (03 T164).
     private def block_closer(lines, index, terminator) : Int32?
-      (index...lines.size).find { |i| terminator.match(lines[i].strip) }
+      (index...lines.size).find { |i| terminator.match(lines[i].strip { |c| c.ord <= 0x20 }) }
     end
 
     # The four note commands of `SequenceDiagramFactory.java:116-145`, in
@@ -402,7 +405,7 @@ module PlantUML
         colour_number, colour_raw = number + (closer - index + 1), lines[closer]
         index = closer + 1
       else
-        body = m["text"].strip
+        body = text_trim(m["text"])
         count = 1
         colour_number, colour_raw = number, raw
       end
@@ -460,8 +463,11 @@ module PlantUML
     # (`removeEmptyColumns`, S28, T99). Blank lines are kept, empty, and
     # do not count towards the shared indentation.
     private def shared_indent_removed(body : Array(String)) : String
-      body = body.map(&.rstrip)
-      indent = body.reject(&.empty?).min_of? { |l| l.size - l.lstrip.size } || 0
+      # Only ASCII spaces count: a U+00A0 or U+2003 at either end of a
+      # body line is drawn (03 T164: `note over A` then a line of U+00A0
+      # and `abc` draws `&#160;abc`).
+      body = body.map(&.rstrip { |c| c.ord <= 0x20 })
+      indent = body.reject(&.empty?).min_of? { |l| l.size - l.lstrip { |c| c.ord <= 0x20 }.size } || 0
       body.map { |l| l.empty? ? l : l[indent..] }.join("\n")
     end
   end

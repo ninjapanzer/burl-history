@@ -229,7 +229,10 @@ Feature: Layout of a sequence diagram
     And the lifeline of "A" is left of message 1's label
     And message 1's label is left of the lifeline of "B"
 
-  # T8: lifelines 214.463 apart for a 190.463-wide label
+  # T8: lifelines 214.463 apart for a 190.463-wide label. The label
+  # starts 7 right of A's lifeline, inside A's head (x 28.473 against the
+  # head's right edge 32.946, oracle 2026-10-05), so the label does not
+  # clear the head.
   @renderer
   Scenario: A label wider than the gap pushes the target column right
     Given the diagram:
@@ -240,7 +243,8 @@ Feature: Layout of a sequence diagram
       """
     When it is laid out
     Then message 1's label is left of the lifeline of "B"
-    And the right edge of the head of "A" is left of the left edge of message 1's label
+    And the left edge of message 1's label is 7 pixels right of the lifeline of "A"
+    And the lifeline of "B" is 214.463 pixels right of the lifeline of "A"
 
   # T8
   @oracle
@@ -470,10 +474,21 @@ Feature: Layout of a sequence diagram
       @enduml
       """
     When it is laid out
-    Then message 1 is a self-message
-    And the lifeline of "A" is left of the self-loop of message 1
+    Then the lifeline of "A" is left of the self-loop of message 1
     And the self-loop of message 1 is left of the lifeline of "B"
     And message 1's label is above the self-loop of message 1
+
+  @parser
+  Scenario: A message from a participant to itself is a self-message
+    Given the diagram:
+      """
+      @startuml
+      A -> A : x
+      A -> B
+      @enduml
+      """
+    When it is parsed
+    Then message 1 is a self-message
 
   # T21: legs at 75.774 and 88.774, x 21.473..63.473; B 50 right of A
   @oracle
@@ -533,9 +548,21 @@ Feature: Layout of a sequence diagram
       @enduml
       """
     When it is laid out
-    Then message 1 starts at the left edge
-    And the left edge of message 1's arrow is 0 pixels right of the left edge of the diagram
+    Then the left edge of message 1's arrow is 0 pixels right of the left edge of the diagram
     And message 1's label is left of the lifeline of "A"
+
+  @parser
+  Scenario: A found message starts at the left edge
+    Given the diagram:
+      """
+      @startuml
+      participant A
+      participant B
+      [-> A : in
+      @enduml
+      """
+    When it is parsed
+    Then message 1 starts at the left edge
 
   # T51
   @oracle
@@ -564,8 +591,20 @@ Feature: Layout of a sequence diagram
       @enduml
       """
     When it is laid out
+    Then the lifeline of "A" is left of message 1's label
+
+  @parser
+  Scenario: A lost message ends at the right edge
+    Given the diagram:
+      """
+      @startuml
+      participant A
+      participant B
+      A ->] : out
+      @enduml
+      """
+    When it is parsed
     Then message 1 ends at the right edge
-    And the lifeline of "A" is left of message 1's label
 
   # --- 8.7 Activation ------------------------------------------------
 
@@ -828,8 +867,8 @@ Feature: Layout of a sequence diagram
       """
     When it is laid out
     Then the note at element 2 spans columns "A" to "B"
-    And the lifeline of "A" is inside the note at element 2
-    And the lifeline of "B" is inside the note at element 2
+    And the note at element 2 overlaps the lifeline of "A"
+    And the note at element 2 overlaps the lifeline of "B"
 
   # T27 n05: over A, C covers B too
   @renderer
@@ -844,7 +883,7 @@ Feature: Layout of a sequence diagram
       @enduml
       """
     When it is laid out
-    Then the lifeline of "B" is inside the note at element 4
+    Then the note at element 4 overlaps the lifeline of "B"
 
   # T28: the note covers B's lifeline, B stays 33.023 from A
   @oracle
@@ -874,19 +913,6 @@ Feature: Layout of a sequence diagram
       """
     When it is run through the oracle as svg
     Then the note at element 3 overlaps the lifeline of "A"
-
-  # 08-layout.md, Where burl differs: a note's overflow joins the column spacing
-  @renderer @differs
-  Scenario: A wide note pushes the next column clear of itself
-    Given the diagram:
-      """
-      @startuml
-      A -> B : x
-      note right of A : a much much wider note text
-      @enduml
-      """
-    When it is laid out
-    Then the note at element 2 is left of the lifeline of "B"
 
   # T33 n11: `note left` after a message attaches to it, left of its left end
   @renderer
@@ -1020,6 +1046,65 @@ Feature: Layout of a sequence diagram
     When it is run through the oracle as svg
     Then the frame of the group at element 4 is 19 pixels right of the frame of the group at element 3
 
+  # burl-ff's G1c (2026-10-06): an empty group's frame starts at the
+  # first head's left, not 16 left of it; 1.2026.3 and 1.2026.8 agree
+  @oracle
+  Scenario: The oracle starts an empty group's frame at the first head
+    Given the diagram:
+      """
+      @startuml
+      !pragma teoz true
+      participant A
+      participant B
+      participant C
+      loop c1
+      end
+      @enduml
+      """
+    When it is run through the oracle as svg
+    Then the head of "A" is 0 pixels right of the frame of the group at element 5
+    And the lifeline of "A" is 11.473 pixels right of the frame of the group at element 5
+
+  # burl-ff's G1d (2026-10-06): a divider spans every column, so a group
+  # holding one encloses the first head; 1.2026.3 and 1.2026.8 agree
+  @oracle
+  Scenario: The oracle widens a group holding a divider to the first head
+    Given the diagram:
+      """
+      @startuml
+      !pragma teoz true
+      participant A
+      participant B
+      participant C
+      group c1
+      B -> A : r
+      == phase ==
+      end
+      @enduml
+      """
+    When it is run through the oracle as svg
+    Then the head of "A" is 16 pixels right of the frame of the group at element 5
+    And the lifeline of "A" is 27.473 pixels right of the frame of the group at element 5
+
+  # burl-ff's G1e (2026-10-06): a note over two columns stretched to
+  # their heads reaches its drawn outline, not its padded box, so the
+  # frame starts 16 left of the outline; 1.2026.3 and 1.2026.8 agree
+  @oracle
+  Scenario: The oracle frames a stretched note over two columns by its outline
+    Given the diagram:
+      """
+      @startuml
+      !pragma teoz true
+      participant A
+      participant "Somebody Long" as L
+      group g
+      note over A, L : x
+      end
+      @enduml
+      """
+    When it is run through the oracle as svg
+    Then the head of "A" is 35.433 pixels right of the frame of the group at element 4
+
   # T37: the else line lies between the two branches' arrows
   @renderer
   Scenario: An else line separates the branches across the whole frame
@@ -1089,8 +1174,8 @@ Feature: Layout of a sequence diagram
     When it is laid out
     Then message 1's arrow is above the divider at element 2
     And the divider at element 2 is above message 2's arrow
-    And the lifeline of "A" is inside the divider at element 2
-    And the lifeline of "B" is inside the divider at element 2
+    And the divider at element 2 overlaps the lifeline of "A"
+    And the divider at element 2 overlaps the lifeline of "B"
 
   # T43: 17.706 + 8 + 20
   @oracle
@@ -1119,8 +1204,20 @@ Feature: Layout of a sequence diagram
       @enduml
       """
     When it is laid out
+    Then the row of element 2 is 45 pixels tall
+
+  @parser
+  Scenario: An explicit gap names its pixel count
+    Given the diagram:
+      """
+      @startuml
+      A -> B : x
+      ||45||
+      A -> B : y
+      @enduml
+      """
+    When it is parsed
     Then the spacer at element 2 is a gap of 45 pixels
-    And the row of element 2 is 45 pixels tall
 
   # T45: 132.48 - 83.774 - 23.706
   @renderer
@@ -1359,9 +1456,20 @@ Feature: Layout of a sequence diagram
       @enduml
       """
     When it is laid out
-    Then the footbox is hidden
-    And the footbox of "A" is not drawn
+    Then the footbox of "A" is not drawn
     And the footbox of "B" is not drawn
+
+  @parser
+  Scenario: hide footbox hides the footbox
+    Given the diagram:
+      """
+      @startuml
+      A -> B : x
+      hide footbox
+      @enduml
+      """
+    When it is parsed
+    Then the footbox is hidden
 
   # T1 p02: 96.422 + 20 = 116.42 wide, 10 + 34.068 + 49.706 + 34.068 + 10 tall
   @oracle

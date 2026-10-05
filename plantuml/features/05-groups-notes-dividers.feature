@@ -2544,7 +2544,7 @@ Feature: Groups, notes, dividers, delays, gaps and references
 
   @parser
   Scenario: a block note with a bad colour is refused with its body
-    # T109; D34. The oracle reports the closer's line; burl the opener's.
+    # T109, T113; D34. Both report the closer's line.
     Given the diagram:
       """
       @startuml
@@ -2557,8 +2557,42 @@ Feature: Groups, notes, dividers, delays, gaps and references
       @enduml
       """
     When it is parsed
-    Then line 4 is unsupported as "#yllow"
+    Then line 6 is unsupported as "#yllow"
     And element 4 is a Message
+    And there are 2 messages
+
+  @parser
+  Scenario: a note block with no body lines is not checked for its colour
+    # T113; D34. The oracle never makes such a note, so it never looks the colour up.
+    Given the diagram:
+      """
+      @startuml
+      participant A
+      A -> A : m
+      note left of A #yllow
+      end note
+      A -> A : again
+      @enduml
+      """
+    When it is parsed
+    Then it is renderable
+    And there are 2 messages
+
+  @parser
+  Scenario: a block ref with a bad colour is refused on its closer, an empty body included
+    # T113; D34
+    Given the diagram:
+      """
+      @startuml
+      participant A
+      A -> A : m
+      ref#yllow over A
+      end ref
+      A -> A : again
+      @enduml
+      """
+    When it is parsed
+    Then line 5 is unsupported as "#yllow"
     And there are 2 messages
 
   @parser

@@ -277,7 +277,12 @@ module PlantUML
         return index
       end
       if closer = block_closer(lines, index, REF_END)
-        ref(m, shared_indent_removed(lines[index...closer]), raw, number)
+        # As a block note's: the oracle checks the colour when it executes
+        # the block and reports it on the closer's line, an empty body
+        # included (measured 2026-10-05: `ref#nosuchcolour over A` closed
+        # by `end ref` or a bare `end` on line N gives `ERROR` / `N - 1`).
+        ref(m, shared_indent_removed(lines[index...closer]), raw, number,
+          {number + (closer - index + 1), lines[closer]})
         closer + 1
       else
         unsupported(number, raw, "ref", Unsupported::Reason::OutOfScope,
@@ -289,8 +294,8 @@ module PlantUML
     # One `Ref`: its participants scanned out of `parts` by the same name
     # pattern the grammar matched them with, unquoted, each once in
     # first-written order (S11), and each created if new (S10, T33).
-    private def ref(m, body : String, raw, number) : Nil
-      return if no_such_colour?([m["color"]?], raw, number)
+    private def ref(m, body : String, raw, number, colour_at = {number, raw}) : Nil
+      return if no_such_colour?([m["color"]?], colour_at[1], colour_at[0])
       ids = [] of String
       m["parts"].scan(REF_PART) do |part|
         id = unquote(part[0])
@@ -383,14 +388,22 @@ module PlantUML
         end
         body = shared_indent_removed(lines[index...closer])
         count = closer - index
+        # The oracle checks a block note's colour when it executes the
+        # block, and reports it on the closer's line (T109; measured
+        # 2026-10-05 for note, hnote, rnote and an arrow note: `end note`
+        # on line 6 gives `ERROR` / `5`). A block with no body lines is
+        # never made into a note, so its colour is never checked: it is
+        # accepted, and not drawn (T96).
+        colour_number, colour_raw = number + (closer - index + 1), lines[closer]
         index = closer + 1
       else
         body = m["text"].strip
         count = 1
+        colour_number, colour_raw = number, raw
       end
       # After the block's closer is found, so a refused block note takes
       # its body with it and the refusal stands alone.
-      return index if no_such_colour?([m["color"]?], raw, number)
+      return index if count > 0 && no_such_colour?([m["color"]?], colour_raw, colour_number)
 
       if position.in?(NotePosition::Left, NotePosition::Right, NotePosition::Top, NotePosition::Bottom) &&
          note_anchor_is_else?

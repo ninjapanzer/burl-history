@@ -73,6 +73,7 @@ describe "slice 4's notes, against the oracle's SVG" do
     "A -> B : x\nnote left : n"                      => "a note against a message",
     "A -> B : x\nnote over A #pink : n"              => "a note's colour",
     "A -> B : x\nnote over A <<s>> : n"              => "a note's stereotype",
+    "A -> B : x\nnote over A [[http://x]] : n"       => "a note's link",
     "A -> B : x\nnote over A : **b**"                => "creole or an escape in a note",
     "A -> B : x\nnote over A : a\n/ note over B : b" => "a merged note",
   }.each do |body, construct|

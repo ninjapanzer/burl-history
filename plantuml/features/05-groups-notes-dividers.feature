@@ -2596,6 +2596,33 @@ Feature: Groups, notes, dividers, delays, gaps and references
     And there are 2 messages
 
   @parser
+  Scenario: a link on a note is recorded, on every note form
+    # T114; D35
+    Given the diagram:
+      """
+      @startuml
+      A -> B : m
+      note over A [[http://x.example/p]] : text
+      note over A #pink [[http://x.example/q label]] : text
+      hnote over A, B [[http://x.example/r]]
+      text
+      end note
+      note left [[http://x.example/s]] : text
+      @enduml
+      """
+    When it is parsed
+    Then it is renderable
+    And the note at element 2 has link "[[http://x.example/p]]"
+    And the note at element 3 has link "[[http://x.example/q label]]"
+    And the note at element 3 has colour "#pink"
+    And the note at element 4 has link "[[http://x.example/r]]"
+    And the note at element 4 reads:
+      """
+      text
+      """
+    And the note at element 5 has link "[[http://x.example/s]]"
+
+  @parser
   Scenario: a note colour the oracle knows is kept, in any case or as hex
     # T109; D34 (controls)
     Given the diagram:

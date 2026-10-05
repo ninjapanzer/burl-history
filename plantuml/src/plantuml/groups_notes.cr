@@ -23,10 +23,14 @@ module PlantUML
     # tells them apart. Zero only for a block whose closer follows its
     # opener at once.
     getter body_lines : Int32
+    # The `[[...]]` link written after the position and colour, verbatim,
+    # as a message's and a ref's are recorded. The oracle accepts it on
+    # every note form and wraps the drawn note in an `<a href>` (T114).
+    getter url : String?
 
     def initialize(@line_number, @source, @position, @shape,
                    @participants, @text, @color = nil, @stereotype = nil,
-                   @merged = false, @body_lines = 1)
+                   @merged = false, @body_lines = 1, @url = nil)
     end
 
     # False only for a block note with no body lines, which the oracle
@@ -369,11 +373,6 @@ module PlantUML
           "Use 'across' instead of 'accross' -- the reference implementation's own message")
         return index
       end
-      if m["url"]?
-        unsupported(number, raw, style, Unsupported::Reason::NotImplemented,
-          "a link on a note")
-        return index
-      end
 
       targets = [m["p1"]?, m["p2"]?].compact.map { |t| unquote(t) }
       position = note_position(pos, targets.empty?)
@@ -414,7 +413,7 @@ module PlantUML
 
       targets.each { |t| touch(t, number) }
       @elements << Note.new(number, raw, position, note_shape(style), targets, body,
-        m["color"]?, m["stereo1"]? || m["stereo2"]?, !!(m["amp"]? || m["slash"]?), count)
+        m["color"]?, m["stereo1"]? || m["stereo2"]?, !!(m["amp"]? || m["slash"]?), count, m["url"]?)
       index
     end
 

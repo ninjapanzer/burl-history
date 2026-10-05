@@ -4288,6 +4288,33 @@ directly, which throws: the oracle prints the Java stack trace on
 stderr ("You should send a mail to plantuml@gmail.com with this log")
 and reports the exception on the closer's line, exit 200.
 
+### T114. A link on a note is accepted on every form, and drawn as an `<a>` around the note
+
+Measured 2026-10-05 by lane-puml-parse2 with the 1.2026.3 / 208af3a
+binary run directly, this frame, line 3 varied:
+
+```
+@startuml
+A -> B : m
+<line 3 on>
+@enduml
+```
+
+| line 3 on | `-syntax` | the svg |
+|---|---|---|
+| `note over A [[http://x.example/p]] : text` | `SEQUENCE` / `(2 participants)` | the note inside `<a href="http://x.example/p" ...>` |
+| `note over A [[http://x.example/p label]] : text` | the same | the same `href`, and `title` the URL; the label is not drawn |
+| `note over A [[http://x.example/p]] ⏎ text ⏎ end note` | the same | the same |
+| `note over A #pink [[http://x.example/p]] : text` | the same | the same |
+| `note left [[http://x.example/p]] : text` | the same | the same, the `<a>` written twice |
+| `hnote over A [[http://x.example/p]] : text` | the same | the same |
+| `note across [[http://x.example/p]] : text` | the same | the same |
+| `note over A <<s>> [[http://x.example/p]] : text` | the same | the same |
+| `note over A : see [[http://x.example/p]]` | the same | a link in the text, drawn as its URL |
+
+The `-tutxt` picture of each linked note is byte-identical to the same
+note without its link: text art draws no link.
+
 ## Where burl differs
 
 ### CONFORMANCE.md's rows for this area, re-read against 1.2026.3
@@ -4370,6 +4397,7 @@ as they read after the fix.
 | D32 | An arrow note (`left`, `right`, `top`, `bottom`) whose anchor is an `else` | Accepted, exit 0, the note silently not drawn, both engines (T102) | -- (new row, 2026-10-04: before this the note was kept, and the group fold attached it to the else) | **DELIBERATE.** Paul, 2026-10-04: "Refuse it by name". The shard's rule that no line is ever discarded wins over following the oracle into a silent drop. Refused as `Unsupported "note"`, OutOfScope, "a note after `else` is not drawn by PlantUML". The anchor is the group fold's (S20): the `else` is the last anchor before the note, looking back past notes, dividers, spacers and lifeline events | `burl refuses an arrow note after else, which the oracle drops` |
 | D33 | `noteleft of A : n`, `noteleft : n`, `noteacross : n` and the other glued forms (G25) | Notes, exit 0 (T106, T107) | `Unsupported "noteleft"`, OutOfScope, "not a line of the sequence grammar": dispatch required a word boundary after `note` | **FIXED** (lane-puml-h23, 2026-10-05). Was a defect, found by the support seat. A line beginning `[hr]?note` with no word boundary is read as a note when one of the note forms matches it, and is left to the rest of dispatch otherwise, so `notebook -> A` stays a message (T108) | `a note glued to its position word is read as a note`, `glued note, hnote and rnote forms are notes`, `a glued arrow note is placed against the message`, `glued across and over-two notes are notes`, `a glued block note is a note`, `the position word still needs a space after it`, `a line beginning note that no note form matches is not a note` |
 | D34 | An unknown colour name or malformed hex on a note, a group line or a `ref` (G26) | Exit 200, `No such color` (T109-T111) | Accepted, the colour recorded verbatim | **FIXED** (lane-puml-h23, 2026-10-05). Was a defect. Each slot goes through `Parser#no_such_colour?`, which uses area 02's colour table and refuses the line as `Unsupported "<the colour>"`, OutOfScope, as a participant's colour is refused. A refused group opener still counts as open, so its `end` is read and the one refusal stands alone, as the oracle's one error does. A refused block note takes its body with it, and is refused on its closer's line, as the oracle reports it; a note block with no body lines is not checked, and a block `ref` is refused on its closer too (T109, T113; was refused on its opening line until lane-puml-parse2, 2026-10-05) | `a note with a colour the oracle does not know is refused`, `a note with malformed hex is refused`, `an arrow note and a note over two check their colour`, `a block note with a bad colour is refused with its body`, `a note colour the oracle knows is kept, in any case or as hex`, `a group opener with a colour the oracle does not know is refused alone`, `a colour glued to a group keyword is checked`, `else and end check their colour`, `only the group's two colour slots are checked`, `a ref with a colour the oracle does not know is refused` |
+| D35 | A `[[link]]` on a note, after its position and colour | Accepted on every note form; the svg wraps the note in an `<a href>`, text art draws no link (T114) | `Note#url`, the link verbatim, as a message's and a ref's | **FIXED** (lane-puml-parse2, 2026-10-05). Was refused `NotImplemented` ("a link on a note") until then, a refusal of something the oracle accepts. The svg renderer refuses "a note's link" by name until it draws the `<a>` | `a link on a note is recorded, on every note form` |
 
 ## Open questions
 

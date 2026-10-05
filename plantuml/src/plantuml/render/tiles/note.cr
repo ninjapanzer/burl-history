@@ -207,6 +207,7 @@ module PlantUML::Render
       raise Refused.new("a merged note", ln) if note.merged?
       raise Refused.new("a note's colour", ln) if note.color
       raise Refused.new("a note's stereotype", ln) if note.stereotype
+      raise Refused.new("a note's link", ln) if note.url
       raise Refused.new("creole or an escape in a note", ln) if note.text.gsub("\\n", "\n").matches?(DiagramChecks::CREOLE)
     end
   end

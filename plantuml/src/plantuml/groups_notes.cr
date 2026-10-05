@@ -23,10 +23,14 @@ module PlantUML
     # tells them apart. Zero only for a block whose closer follows its
     # opener at once.
     getter body_lines : Int32
+    # The `[[...]]` link written after the position and colour, verbatim,
+    # as a message's and a ref's are recorded. The oracle accepts it on
+    # every note form and wraps the drawn note in an `<a href>` (T114).
+    getter url : String?
 
     def initialize(@line_number, @source, @position, @shape,
                    @participants, @text, @color = nil, @stereotype = nil,
-                   @merged = false, @body_lines = 1)
+                   @merged = false, @body_lines = 1, @url = nil)
     end
 
     # False only for a block note with no body lines, which the oracle
@@ -149,11 +153,11 @@ module PlantUML
     # [ws comment]`. The keyword must be followed by whitespace, a colour
     # or the end of the line (G1), and `end` takes any comment (G4).
     GROUP_LINE = /
-      \A(?<amp>&\s*)?
+      \A(?<amp>&#{JAVA_WS}*)?
       (?<kw>opt|alt|loop|par2|par|break|critical|else|end|also|group|partition)
       (?<c1>\#\w+)?
-      (?:\s+(?<c2>\#\w+))?
-      (?:\s+(?<comment>.*))?\z
+      (?:#{JAVA_WS}+(?<c2>\#\w+))?
+      (?:#{JAVA_WS}+(?<comment>.*))?\z
     /xi
 
     # The groups open at this point in the source. The oracle rejects an
@@ -161,8 +165,13 @@ module PlantUML
     @group_depth = 0
 
     private def grouping(m, raw, number)
+      if java_line_break?(raw, number, "a group line")
+        # A refused opener still opens, so its `end` reads as it would.
+        @group_depth += 1 unless m["kw"].downcase.in?("else", "also", "end")
+        return
+      end
       kw = m["kw"].downcase
-      comment = m["comment"]?.try(&.strip).presence
+      comment = m["comment"]?.try { |c| text_trim(c) }.presence
       unless kw.in?("else", "also", "end")
         @group_depth += 1
         # Counted as open even when refused, so its `end` closes it and
@@ -190,7 +199,7 @@ module PlantUML
       # Only `group` has a second label (G8, T6), split off by
       # `CommandGrouping.java:82-83`'s pattern.
       if word == "group" && comment && (b = /\A(.*\[\[.*\]\].*?|.*?)\[(.*)\]\z/.match(comment))
-        label = b[1].strip.presence
+        label = text_trim(b[1]).presence
         secondary = b[2]
       end
       @elements << GroupStart.new(number, raw, GROUP_KEYWORDS[word], label, secondary,
@@ -204,7 +213,7 @@ module PlantUML
       case
       when m = GROUP_LINE.match(text)
         grouping(m, raw, number)
-      when /\A(?:&\s*)?(?:\/\s*)?[hr]?note\b/i.match(text), glued_note?(text)
+      when /\A(?:&[ \t\n\x0B\f\r\x{00A0}]*)?(?:\/[ \t\n\x0B\f\r\x{00A0}]*)?[hr]?note\b/i.match(text), glued_note?(text)
         return note(text, raw, number, lines, index)
       when /\Aref\b/i.match(text)
         return reference(text, raw, number, lines, index)
@@ -216,7 +225,7 @@ module PlantUML
 
     # `CommandDivider.java:61-68`: the label is greedy, so extra `=` are
     # part of it (G21, T69).
-    DIVIDER = /\A==\s*(.*)\s*==\z/
+    DIVIDER = /\A==#{JAVA_WS}*(.*)#{JAVA_WS}*==\z/
     # `CommandDelay.java:62-66`: `...` or `…`, optionally a greedy label
     # that itself ends in `...` or `…` (G22).
     DELAY = /\A(?:\.\.\.|…)(?:(.*)(?:\.\.\.|…))?\z/
@@ -229,9 +238,9 @@ module PlantUML
     private def spacing(text, raw, number) : Bool
       case
       when m = DIVIDER.match(text)
-        @elements << Divider.new(number, raw, m[1].strip)
+        @elements << Divider.new(number, raw, text_trim(m[1])) unless java_line_break?(raw, number, "a divider")
       when m = DELAY.match(text)
-        @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1]?.presence)
+        @elements << Spacer.new(number, raw, Spacer::Kind::Delay, text: m[1]?.presence) unless java_line_break?(raw, number, "a delay")
       when (m = GAP.match(text)) && !m[1].empty? && !m[1].to_i?
         # Java's Integer.parseInt: a count past Int32 is an exception
         # there, exit 200 (area 09, T85).
@@ -252,12 +261,12 @@ module PlantUML
     COLOUR    = %q{\#\w+[-\\|/]?\w+}
     NOTE_LINK = %q{\[\[[^\]]*\]\]}
 
-    REF_OVER  = /\Aref(?<color>#{COLOUR})?\s+over\s+(?<parts>#{QNAME}(?:\s*,\s*#{QNAME})*)\s*(?<url>#{NOTE_LINK})?\s*/i
+    REF_OVER  = /\Aref(?<color>#{COLOUR})?[ \t\n\x0B\f\r\x{00A0}]+over[ \t\n\x0B\f\r\x{00A0}]+(?<parts>#{QNAME}(?:[ \t\n\x0B\f\r\x{00A0}]*,[ \t\n\x0B\f\r\x{00A0}]*#{QNAME})*)[ \t\n\x0B\f\r\x{00A0}]*(?<url>#{NOTE_LINK})?[ \t\n\x0B\f\r\x{00A0}]*/i
     REF_LINE  = /#{REF_OVER}:(?<text>.*)\z/i
     REF_BLOCK = /#{REF_OVER}(?:\#\w+)?\z/i
     REF_PART  = Regex.new(QNAME)
     # `"end" [ws] ["ref"]`: a bare `end` closes a ref too (G12, T34).
-    REF_END = /\Aend(?:\s?ref)?\z/i
+    REF_END = /\Aend(?:[ \t\n\x0B\f\r\x{00A0}]?ref)?\z/i
 
     # `ref`, read in both forms the oracle accepts (Paul, 2026-10-04:
     # "Read and draw it"; D11 was a refusal until then). The block form
@@ -268,7 +277,7 @@ module PlantUML
     # (D12, T38).
     private def reference(text, raw, number, lines, index) : Int32
       if m = REF_LINE.match(text)
-        ref(m, m["text"].strip, raw, number)
+        ref(m, text_trim(m["text"]), raw, number) unless java_line_break?(raw, number, "a ref")
         return index
       end
       unless m = REF_BLOCK.match(text)
@@ -277,7 +286,12 @@ module PlantUML
         return index
       end
       if closer = block_closer(lines, index, REF_END)
-        ref(m, shared_indent_removed(lines[index...closer]), raw, number)
+        # As a block note's: the oracle checks the colour when it executes
+        # the block and reports it on the closer's line, an empty body
+        # included (measured 2026-10-05: `ref#nosuchcolour over A` closed
+        # by `end ref` or a bare `end` on line N gives `ERROR` / `N - 1`).
+        ref(m, shared_indent_removed(lines[index...closer]), raw, number,
+          {number + (closer - index + 1), lines[closer]})
         closer + 1
       else
         unsupported(number, raw, "ref", Unsupported::Reason::OutOfScope,
@@ -289,8 +303,8 @@ module PlantUML
     # One `Ref`: its participants scanned out of `parts` by the same name
     # pattern the grammar matched them with, unquoted, each once in
     # first-written order (S11), and each created if new (S10, T33).
-    private def ref(m, body : String, raw, number) : Nil
-      return if no_such_colour?([m["color"]?], raw, number)
+    private def ref(m, body : String, raw, number, colour_at = {number, raw}) : Nil
+      return if no_such_colour?([m["color"]?], colour_at[1], colour_at[0])
       ids = [] of String
       m["parts"].scan(REF_PART) do |part|
         id = unquote(part[0])
@@ -301,26 +315,29 @@ module PlantUML
     end
 
     # The index of the first line from `index` on that `terminator`
-    # matches once stripped, or nil when no line does.
+    # matches once trimmed as a command is, or nil when no line does.
+    # Only characters up to U+0020 go: `end note` followed by U+00A0 or
+    # U+2003 is no closer to the oracle, so the block never closes and is
+    # refused on its opener (03 T164).
     private def block_closer(lines, index, terminator) : Int32?
-      (index...lines.size).find { |i| terminator.match(lines[i].strip) }
+      (index...lines.size).find { |i| terminator.match(lines[i].strip { |c| c.ord <= 0x20 }) }
     end
 
     # The four note commands of `SequenceDiagramFactory.java:116-145`, in
     # the order they are tried there: a participant note, a note over two,
     # a note across, and an arrow note -- each first with its `: text`,
     # and then as a block. `NOTE_TAIL` is `stereo [colour] ws* [url] ws*`.
-    NOTE_PREFIX = %q{\A(?:(?<amp>&)\s*)?(?<slash>/)?\s*}
-    NOTE_STYLE  = %q{(?<style>[hr]?note)\s*(?:<<(?<stereo1>.*?)>>)?\s*}
-    NOTE_TAIL   = %q{\s*(?:<<(?<stereo2>.*?)>>)?\s*(?<color>} + COLOUR + %q{)?\s*(?<url>} + NOTE_LINK + %q{)?\s*}
+    NOTE_PREFIX = %q{\A(?:(?<amp>&)[ \t\n\x0B\f\r\x{00A0}]*)?(?<slash>/)?[ \t\n\x0B\f\r\x{00A0}]*}
+    NOTE_STYLE  = %q{(?<style>[hr]?note)[ \t\n\x0B\f\r\x{00A0}]*(?:<<(?<stereo1>.*?)>>)?[ \t\n\x0B\f\r\x{00A0}]*}
+    NOTE_TAIL   = %q{[ \t\n\x0B\f\r\x{00A0}]*(?:<<(?<stereo2>.*?)>>)?[ \t\n\x0B\f\r\x{00A0}]*(?<color>} + COLOUR + %q{)?[ \t\n\x0B\f\r\x{00A0}]*(?<url>} + NOTE_LINK + %q{)?[ \t\n\x0B\f\r\x{00A0}]*}
 
     # `of` takes any amount of whitespace here, where the oracle's
     # one-line form takes exactly one character of it (D16, T52: two
     # spaces there reclassify the whole diagram as a class diagram).
     # Undecided -- open question 4 of the spec -- so burl stays lenient.
-    NOTE_ON     = /#{NOTE_PREFIX}#{NOTE_STYLE}(?<pos>right|left|over)\s+(?:of\s+)?(?<p1>#{QNAME})#{NOTE_TAIL}/i
-    NOTE_OVER2  = /#{NOTE_PREFIX}#{NOTE_STYLE}(?<pos>over)\s+(?<p1>#{QNAME})\s*,\s*(?<p2>#{QNAME})#{NOTE_TAIL}/i
-    NOTE_ACROSS = /\A(?<slash>\/)?\s*#{NOTE_STYLE}(?<pos>across|accross)#{NOTE_TAIL}/i
+    NOTE_ON     = /#{NOTE_PREFIX}#{NOTE_STYLE}(?<pos>right|left|over)[ \t\n\x0B\f\r\x{00A0}]+(?:of[ \t\n\x0B\f\r\x{00A0}]+)?(?<p1>#{QNAME})#{NOTE_TAIL}/i
+    NOTE_OVER2  = /#{NOTE_PREFIX}#{NOTE_STYLE}(?<pos>over)[ \t\n\x0B\f\r\x{00A0}]+(?<p1>#{QNAME})[ \t\n\x0B\f\r\x{00A0}]*,[ \t\n\x0B\f\r\x{00A0}]*(?<p2>#{QNAME})#{NOTE_TAIL}/i
+    NOTE_ACROSS = /\A(?<slash>\/)?[ \t\n\x0B\f\r\x{00A0}]*#{NOTE_STYLE}(?<pos>across|accross)#{NOTE_TAIL}/i
     NOTE_ARROW  = /\A#{NOTE_STYLE}(?<pos>right|left|bottom|top)#{NOTE_TAIL}/i
 
     NOTE_FORMS  = [NOTE_ON, NOTE_OVER2, NOTE_ACROSS, NOTE_ARROW]
@@ -330,8 +347,8 @@ module PlantUML
     # Any closer closes any participant note, with at most one whitespace
     # character after `end` (G19, T53, T98); an arrow note's block closes
     # only on `end note` (`FactorySequenceNoteOnArrowCommand.java:185`).
-    NOTE_END       = /\Aend\s?[hr]?note\z/i
-    ARROW_NOTE_END = /\Aend\s?note\z/i
+    NOTE_END       = /\Aend[ \t\n\x0B\f\r\x{00A0}]?[hr]?note\z/i
+    ARROW_NOTE_END = /\Aend[ \t\n\x0B\f\r\x{00A0}]?note\z/i
 
     # `noteleft of A : n`: the keyword glued to its position word. The
     # oracle's `style stereo` is `[hr]?note` then `ws*` (the optional
@@ -340,7 +357,7 @@ module PlantUML
     # matches is a note this way; anything else that begins `note...`
     # (`notebook -> A`, T108) is left to the rest of dispatch.
     private def glued_note?(text) : Bool
-      return false unless /\A(?:&\s*)?(?:\/\s*)?[hr]?note/i.match(text)
+      return false unless /\A(?:&[ \t\n\x0B\f\r\x{00A0}]*)?(?:\/[ \t\n\x0B\f\r\x{00A0}]*)?[hr]?note/i.match(text)
       NOTE_LINES.any?(&.matches?(text)) || NOTE_BLOCKS.any?(&.matches?(text))
     end
 
@@ -351,22 +368,18 @@ module PlantUML
         m = NOTE_BLOCKS.each.compact_map(&.match(text)).first?
         block = true
       end
-      style = /\A[&\/\s]*([hr]?note)/i.match(text).try(&.[1].downcase) || "note"
+      style = /\A[&\/ \t\n\x0B\f\r\x{00A0}]*([hr]?note)/i.match(text).try(&.[1].downcase) || "note"
       unless m
         unsupported(number, raw, style, Unsupported::Reason::OutOfScope,
           "not a note the sequence grammar accepts; the reference implementation rejects this line")
         return index
       end
 
+      return index if !block && java_line_break?(raw, number, "a note")
       pos = m["pos"].downcase
       if pos == "accross"
         unsupported(number, raw, style, Unsupported::Reason::OutOfScope,
           "Use 'across' instead of 'accross' -- the reference implementation's own message")
-        return index
-      end
-      if m["url"]?
-        unsupported(number, raw, style, Unsupported::Reason::NotImplemented,
-          "a link on a note")
         return index
       end
 
@@ -383,14 +396,22 @@ module PlantUML
         end
         body = shared_indent_removed(lines[index...closer])
         count = closer - index
+        # The oracle checks a block note's colour when it executes the
+        # block, and reports it on the closer's line (T109; measured
+        # 2026-10-05 for note, hnote, rnote and an arrow note: `end note`
+        # on line 6 gives `ERROR` / `5`). A block with no body lines is
+        # never made into a note, so its colour is never checked: it is
+        # accepted, and not drawn (T96).
+        colour_number, colour_raw = number + (closer - index + 1), lines[closer]
         index = closer + 1
       else
-        body = m["text"].strip
+        body = text_trim(m["text"])
         count = 1
+        colour_number, colour_raw = number, raw
       end
       # After the block's closer is found, so a refused block note takes
       # its body with it and the refusal stands alone.
-      return index if no_such_colour?([m["color"]?], raw, number)
+      return index if count > 0 && no_such_colour?([m["color"]?], colour_raw, colour_number)
 
       if position.in?(NotePosition::Left, NotePosition::Right, NotePosition::Top, NotePosition::Bottom) &&
          note_anchor_is_else?
@@ -401,7 +422,7 @@ module PlantUML
 
       targets.each { |t| touch(t, number) }
       @elements << Note.new(number, raw, position, note_shape(style), targets, body,
-        m["color"]?, m["stereo1"]? || m["stereo2"]?, !!(m["amp"]? || m["slash"]?), count)
+        m["color"]?, m["stereo1"]? || m["stereo2"]?, !!(m["amp"]? || m["slash"]?), count, m["url"]?)
       index
     end
 
@@ -442,8 +463,11 @@ module PlantUML
     # (`removeEmptyColumns`, S28, T99). Blank lines are kept, empty, and
     # do not count towards the shared indentation.
     private def shared_indent_removed(body : Array(String)) : String
-      body = body.map(&.rstrip)
-      indent = body.reject(&.empty?).min_of? { |l| l.size - l.lstrip.size } || 0
+      # Only ASCII spaces count: a U+00A0 or U+2003 at either end of a
+      # body line is drawn (03 T164: `note over A` then a line of U+00A0
+      # and `abc` draws `&#160;abc`).
+      body = body.map(&.rstrip { |c| c.ord <= 0x20 })
+      indent = body.reject(&.empty?).min_of? { |l| l.size - l.lstrip { |c| c.ord <= 0x20 }.size } || 0
       body.map { |l| l.empty? ? l : l[indent..] }.join("\n")
     end
   end

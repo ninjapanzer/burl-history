@@ -31,11 +31,11 @@ module PlantUML
     @legend_horizontal : LegendHorizontal? = nil
 
     # PlantUML's `%s`: `\s` plus the non-breaking space (the grammar's `ws`).
-    private FRAME_WS = %q([\s\x{00A0}])
+    private FRAME_WS = JAVA_WS
 
     # G2. `start` is case-sensitive, the type word is not; `\` may stand
     # for `@` (D3, T15).
-    private START_DIRECTIVE = /\A[@\\]start([A-Za-z0-9_]*)(?:[\s\x{00A0}{](.*))?\z/
+    private START_DIRECTIVE = /\A[@\\]start([A-Za-z0-9_]*)(?:[ \t\n\x0B\f\r\x{00A0}\x{00A0}{](.*))?\z/
 
     # G3. Any `@end...` closes, whatever follows it (T12), `\` or `@`.
     private END_DIRECTIVE = /\A[@\\]end/
@@ -43,7 +43,7 @@ module PlantUML
     # The keywords this file owns when they begin a line: a line that
     # starts with one of them followed by a separator or the end of the
     # line is read here, and refused here if it fits no form.
-    private HEADING_HEAD = /\A(?:(left|right|center)#{FRAME_WS}*)?(title|header|footer|caption|legend)(?=[\s\x{00A0}:]|\z)/i
+    private HEADING_HEAD = /\A(?:(left|right|center)#{FRAME_WS}*)?(title|header|footer|caption|legend)(?=[ \t\n\x0B\f\r\x{00A0}\x{00A0}:]|\z)/i
 
     # G19, G21, G23, G24: the one-line form, `keyword sep text`.
     private HEADING_LINE = /\A(?:(?:left|right|center)#{FRAME_WS}*)?(?:title|header|footer|caption|legend)(?:#{FRAME_WS}*:#{FRAME_WS}*|#{FRAME_WS}+)(.*)\z/i
@@ -91,7 +91,7 @@ module PlantUML
             start_directive(text, raw, number)
             outside = false
           elsif !(text.empty? || text.starts_with?('\'') || END_DIRECTIVE.matches?(text))
-            unsupported(number, raw, text.split(/\s+/).first,
+            unsupported(number, raw, text.split(/[ \t\n\x0B\f\r\x{00A0}]+/).first,
               Unsupported::Reason::OutOfScope,
               "outside the @startuml ... @enduml frame")
           end
@@ -211,7 +211,7 @@ module PlantUML
         after += 1
       end
 
-      text = line.strip
+      text = line.strip { |c| c.ord <= 0x20 }
       if @in_comment
         # G10: only a line whose trimmed text ends with '/ closes (T33).
         @in_comment = false if text.ends_with?("'/")
@@ -238,13 +238,14 @@ module PlantUML
     # The text a command matches: the oracle trims every character up to
     # U+0020 from both ends of a single-line command (`myTrim`, G14), C0
     # controls included, so `A -> B : abc\u0001` is labelled `abc` and
-    # `participant A\u0001` declares `A` (03 T161). Crystal's `strip`
-    # alone keeps the controls; it also takes the Unicode spaces, which
-    # burl did before and still does. A final U+0085 goes too: Java's `$`
-    # matches before it, so no command sees it (T162; one inside the line
-    # is area 03's `java_line_break?`).
+    # `participant A\u0001` declares `A` (03 T161). It takes nothing else:
+    # a U+00A0 or U+2003 at either end is the command's (03 T164; burl
+    # took every Unicode space until lane-puml-parse2). A final U+0085,
+    # U+2028 or U+2029 goes too: Java's `$` matches before it, so no
+    # command sees it (T162; one anywhere else is area 03's
+    # `java_line_break?`, which reads the raw line).
     private def command_trim(text : String) : String
-      text.strip { |c| c.ord <= 0x20 || c.whitespace? || c == '\u{85}' }
+      text.lstrip { |c| c.ord <= 0x20 }.rstrip { |c| c.ord <= 0x20 || c.in?('\u{85}', '\u{2028}', '\u{2029}') }
     end
 
     private def joins?(line : String) : Bool
@@ -282,7 +283,7 @@ module PlantUML
       # A one-line legend takes no position: every word after `legend` is
       # its text, `right` and `top` included (T83).
       if (m = HEADING_LINE.match(text)) && (value = heading_text(m[1]))
-        set_heading(key, value)
+        set_heading(key, value) unless java_line_break?(raw, number, "a #{key}")
       elsif opener
         # D12, D18: a block that never closes is a syntax error on its
         # opening line (T55, T56). The lines after it are read again.
@@ -355,6 +356,7 @@ module PlantUML
         unsupported(number, raw, construct, Unsupported::Reason::NotImplemented)
         return true
       end
+      return true if java_line_break?(raw, number, "a newpage")
       title = NEWPAGE.match!(text)[1]?
       # G16's page title needs a letter, digit, `_` or `.`.
       return false if title && !TEXT_CHAR.matches?(title)

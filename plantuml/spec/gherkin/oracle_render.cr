@@ -23,6 +23,21 @@ module OracleRender
     "participant \"Display\" as P\nP -> Q : alias",
     "A -> B : ünïcödé lâbel",
     "participant A\nparticipant B\nparticipant C\nparticipant D\nA -> D : far\nD -> B : mid\nB <- C : x\nC --> A",
+    # Slice 2. Self, edge and `&` messages are not here: `OracleGeometry`
+    # reads no arrow ref off a loop or an edge, and refuses a `&` pair;
+    # their byte fixtures in `render_spec.cr` stand for them.
+    "A -> B : first\\nsecond\nB -> A : \\nempty first line",
+    "autonumber\nA -> B : x\nB -> A\nA -> B : two\\nlines",
+    "autonumber 9\nA -> B : nine\nA -> B : ten",
+    "skinparam maxMessageSize 60\nA -> B : wrap these words please\nB -> A : averyveryverylongsingleword",
+    "skinparam sequenceMessageAlign right\nA -> B : two\\nlines here\nB -> A : y",
+    "skinparam sequenceMessageAlign reversedirection\nA -> B : rightward\nB -> A : leftward",
+    "skinparam responseMessageBelowArrow true\nA -> B : x\nB --> A : under\nA <- B : also",
+    "participant \"Ünïcødé\" as U\nU -> B : a–b",
+    # Long enough that the label, not the heads, sets the gap, so an en
+    # dash measured as itself (500 units, not 322) moves B: the nix
+    # absence control for W1 passed on the entry above alone.
+    "A -> B : one–two–three–four–five",
   ]
 
   def self.source(body : String) : String

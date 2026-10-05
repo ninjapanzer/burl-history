@@ -133,13 +133,59 @@ class OracleGeometry < GeometrySteps::Geometry
   # first segment's top to the last one's bottom, delay segments
   # included (T1 p02: `line 32.393,44.068 -> 32.393,93.774`; T44: three
   # pieces).
+  #
+  # Which lifeline is whose is decided by POSITION: the Nth distinct x of
+  # the titled lifeline groups, left to right, is the Nth participant.
+  # A title cannot decide it: two participants with one stereotype share
+  # a title (`<<S>>` twice: `..S..` twice), and 1.2026.3 writes no
+  # `data-entity-uid` to key on (measured 2026-10-05). The title stays a
+  # check, and a mismatch is a failure, never a guess: it is the
+  # participant's name, or `<<stereotype>>` when it has one (`actor "Act
+  # Or" as AO <<Human>>` is `..Human..`, burl-ff), with every character
+  # but a letter, a digit, a space, `-`, `_` and `.` as `.` (`Ünïcødé`
+  # is `.n.c.d.`, `a b-c_d.e(f)g:h/i` is `a b-c_d.e.f.g.h.i`). Under
+  # `order` the columns are not in declaration order and this reader
+  # does not model it, so there the title alone decides, and must name
+  # one column.
   def lifeline(id : String) : Box
-    name = (@diagram.participant?(id) || raise Failure.new("no participant #{id.inspect}")).name
-    lines = @prims.select { |p| p.group == name && p.node.name == "line" }.map(&.node)
-    raise Failure.new("no lifeline group titled #{name.inspect}") if lines.empty?
-    xs = lines.map(&.f("x1")).uniq
-    raise Failure.new("the lifeline of #{id.inspect} is drawn at #{xs.size} x positions") unless xs.size == 1
-    Box.new(Span.new(xs[0], xs[0]), Span.new(lines.min_of(&.f("y1")), lines.max_of(&.f("y2"))))
+    p = @diagram.participant?(id) || raise Failure.new("no participant #{id.inspect}")
+    want = OracleGeometry.title(p)
+    cols = lifeline_columns
+    lines =
+      if @diagram.participants.any?(&.order)
+        found = cols.select { |c| c[1] == want }
+        raise Failure.new("no lifeline group titled #{want.inspect}") if found.empty?
+        raise Failure.new("the lifeline of #{id.inspect} is drawn at #{found.size} x positions") unless found.size == 1
+        found[0][2]
+      else
+        n = @diagram.participants.index { |q| q.same?(p) }.not_nil!
+        unless cols.size == @diagram.participants.size
+          raise Failure.new("#{cols.size} lifelines drawn for #{@diagram.participants.size} participants")
+        end
+        x, title, nodes = cols[n]
+        raise Failure.new("the lifeline of #{id.inspect} (column #{n + 1}) is titled #{title.inspect}, not #{want.inspect}") unless title == want
+        nodes
+      end
+    x = lines[0].f("x1")
+    Box.new(Span.new(x, x), Span.new(lines.min_of(&.f("y1")), lines.max_of(&.f("y2"))))
+  end
+
+  # A participant's lifeline title as the oracle writes it.
+  def self.title(p : PlantUML::Participant) : String
+    text = (s = p.stereotype) ? "<<#{s}>>" : p.name
+    text.gsub { |ch| ch.ascii_alphanumeric? || ch.in?(' ', '-', '_', '.') ? ch : '.' }
+  end
+
+  # Every lifeline column, left to right: its x, its title, its dashed
+  # lines (a delay draws several pieces at one x). Two titles at one x
+  # are a failure.
+  private def lifeline_columns : Array({Float64, String, Array(OracleSvg::Node)})
+    by_x = @prims.select { |q| !q.group.empty? && q.node.name == "line" }.group_by(&.node.f("x1"))
+    by_x.keys.sort.map do |x|
+      titles = by_x[x].map(&.group).uniq
+      raise Failure.new("lifelines titled #{titles.inspect} share x #{x}") unless titles.size == 1
+      {x, titles[0], by_x[x].map(&.node)}
+    end
   end
 
   # **A participant's head** is the `<rect>` above the top of its

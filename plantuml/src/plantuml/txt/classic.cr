@@ -201,6 +201,10 @@ module PlantUML
         msgs = {} of Int32 => Msg
         last = nil.as(Msg?)
         pending = nil.as(Int32?)
+        # Any message yet (`lastEventWithDeactivate` set), and how many
+        # `activate` lines each column had before one (`incInitialLife`).
+        seen = false
+        initial_count = Hash(Int32, Int32).new(0)
         @diagram.elements.each_with_index do |el, i|
           case el
           when Lifeline
@@ -208,8 +212,11 @@ module PlantUML
               pending = index[el.target]
               next
             end
-            life_event(index[el.target], LifeEv::Kind.parse(el.action.to_s), last, command: true)
+            kind = LifeEv::Kind.parse(el.action.to_s)
+            initial_life_check(index[el.target], kind, initial_count) unless seen
+            life_event(index[el.target], kind, last, command: true)
           when Message
+            seen = true
             if el.sender.in?("[", "]") || el.receiver.in?("[", "]")
               @events << exo_event(el, index)
               next
@@ -253,6 +260,19 @@ module PlantUML
         s = p.stereotype
         return lines if s.nil? || @diagram.hides.stereotype?
         ["<<#{s}>>"] + lines
+      end
+
+      # `SequenceDiagram.activate` with no event yet to tie to: an activation
+      # is initial life, and a deactivation or destruction of a column with
+      # none is refused ("You cannot deactivate here"). The parse accepts one
+      # after a divider (1.2026.8's anchor rule, 04 B13); text art follows
+      # 1.2026.3 (decision K).
+      private def initial_life_check(col : Int32, kind : LifeEv::Kind, count : Hash(Int32, Int32)) : Nil
+        if kind.activate?
+          count[col] += 1
+        elsif count[col] == 0
+          raise NotDrawn.new("deactivation before any message: 1.2026.3 refuses it, and 1.2026.8 and the parse accept it after a divider (decision K)")
+        end
       end
 
       # `ArrowConfiguration.getArrowDirection` is `BOTH_DIRECTION` when

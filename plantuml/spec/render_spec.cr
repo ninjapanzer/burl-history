@@ -86,6 +86,39 @@ describe "08's @oracle geometry scenarios that the layout draws" do
     scenarios.size.should be >= 13
   end
 
+  # Slice 3 names its own, since a refusal that swallowed one would only
+  # shrink the list: the bars, creates and destroys, and the self-messages
+  # at bars (T17, T20, T64-T67, T70).
+  it "holds every scenario slice 3 draws" do
+    slice3 = [
+      "The oracle's activation bar is 10 pixels wide, centred on the lifeline",
+      "The oracle nests bars 5 pixels apart",
+      "The third level is centred 10 pixels right of the lifeline",
+      "The oracle starts that bar 8 pixels below the head row",
+      "The oracle draws a created head at the top of its row",
+      "The oracle's destroy cross is 18 pixels across",
+      "The oracle draws no cross for a destroy directly after an activation",
+      "The oracle draws a bar opened and closed on one message 13 pixels tall",
+      "The oracle draws a self ++ closed on the same self-message as a 13-pixel bar at the return leg",
+      "The oracle draws a self ++ loop from the old bar's edge to 42 past the new one",
+      "The oracle draws the third level's loop off its bar and grows the canvas from the deepest bar",
+      "The oracle draws a self-message an activate follows off the bar it opens",
+      "The oracle starts a self-message at a bar on the bar's edge and pushes the next column from it",
+      "The oracle opens a bar attached to a self-message at the loop's return leg",
+      "The oracle opens the bar of a ++ on the creating message on the created lifeline",
+      "The oracle ends a destroyed participant's bar at the destroy's message",
+      "The oracle draws no bar for an activation a destroy follows directly",
+      "The oracle draws activate and deactivate on one message as the same 13-pixel bar",
+      "The oracle ends arrows on bar edges and widens a leftward gap for both active ends",
+      "The oracle's bar 50 pixels from another lifeline still belongs to its own",
+      "The oracle centres a destroy at depth 2 on the inner bar and leaves the outer bar open",
+      "The oracle runs a bar still open at a destroy to the bottom of the body",
+      "The oracle counts a bar dropped with its destroy toward the reach of a self-message",
+      "The oracle draws one cross for two destroys of one participant",
+    ]
+    (slice3 - scenarios.map(&.title)).should eq([] of String)
+  end
+
   scenarios.each do |sc|
     d = PlantUML.parse(RenderSpec.source(sc))
     layout = PlantUML::Render::Layout.compute(d)
@@ -162,37 +195,50 @@ describe PlantUML::Render::Layout do
   # The second fixture holds what T1 does not: an arrow pointing left
   # (tip, shaft and label offsets) and a dotted line.
   {
-    "t1-p02.svg"                 => "Alice -> Bob : hello",
-    "dotted-leftward.svg"        => "A <-- B : dotted back",
-    "self-loop.svg"              => "A -> A : x\nA -> B",
-    "self-leftward-first.svg"    => "A <- A : leftmost loop",
-    "edges.svg"                  => "participant A\nparticipant B\nB ->] : far\n[--> A : dotted",
-    "autonumber-lines.svg"       => "autonumber\nA -> A : x\\ny\nA -> B : first\\nsecond",
-    "wrapped.svg"                => "skinparam maxMessageSize 200\nA -> B : short label fits",
-    "align-center.svg"           => "skinparam sequenceMessageAlign center\nparticipant A\nparticipant B\nparticipant C\nA -> C : x\nC -> A : y\nA -> A : s",
-    "below-arrow.svg"            => "skinparam responseMessageBelowArrow true\nA -> B : x\nA <-- B : y\nB --> A : z\nB <- B : s",
-    "parallel.svg"               => "A -> B : one\n& C -> D : a two\\nline\nA -> D : after",
-    "parallel-touch.svg"         => "A -> B : x\n& B -> C : y",
-    "empty-line.svg"             => "A -> B : x\\n\\ny",
-    "align-center-lines.svg"     => "skinparam sequenceMessageAlign center\nA -> B : two\\nlines\nB -> A : y",
-    "align-right.svg"            => "skinparam sequenceMessageAlign right\nA -> B : x\nB -> A : y",
-    "align-direction.svg"        => "skinparam sequenceMessageAlign direction\nA -> B : x\nB -> A : y",
-    "align-reverse.svg"          => "skinparam sequenceMessageAlign reversedirection\nA -> B : x\nB -> A : y",
-    "self-last.svg"              => "A -> B\nB -> B : loop on the last",
-    "en-dash.svg"                => "A -> B : one–two–three–four–five",
-    "hide-footbox.svg"           => "A -> B : x\nhide footbox",
-    "hide-unlinked.svg"          => "hide unlinked\nparticipant Idle\nA -> B : hi",
-    "hide-stereotype.svg"        => "hide stereotype\nparticipant A <<S>>\nA -> B : hi",
-    "hide-unlinked-group.svg"    => "hide unlinked\nparticipant A\nparticipant C\nparticipant B\ngroup g\nA -> B : hi\nend",
-    "hide-unlinked-divider.svg"  => "hide unlinked\nparticipant A\nparticipant C\nparticipant B\nA -> B : hi\n== divider ==\nA -> B : again",
-    "hide-unlinked-actor.svg"    => "hide unlinked\nactor Idle\nA -> B : hi",
-    "skinparam-footbox-hide.svg" => "skinparam footbox hide\nA -> B : x",
-    "found-short.svg"            => "participant A\nparticipant B\n[-> B : f",
-    "found-autonumber.svg"       => "autonumber\nparticipant A\nparticipant B\n[-> B : f",
-    "lost-center.svg"            => "skinparam sequenceMessageAlign center\nparticipant A\nparticipant B\nparticipant C\nA ->] : x",
-    "lost-right.svg"             => "skinparam sequenceMessageAlign right\nparticipant A\nparticipant B\nparticipant C\nA ->] : x",
-    "direction-lines.svg"        => "skinparam sequenceMessageAlign direction\nparticipant A\nparticipant B\nparticipant C\nC -> A : two\\nlonger line",
-    "self-center-lines.svg"      => "skinparam sequenceMessageAlign center\nA -> A : two\\nlines\nA -> B : x",
+    "t1-p02.svg"                      => "Alice -> Bob : hello",
+    "dotted-leftward.svg"             => "A <-- B : dotted back",
+    "self-loop.svg"                   => "A -> A : x\nA -> B",
+    "self-leftward-first.svg"         => "A <- A : leftmost loop",
+    "edges.svg"                       => "participant A\nparticipant B\nB ->] : far\n[--> A : dotted",
+    "autonumber-lines.svg"            => "autonumber\nA -> A : x\\ny\nA -> B : first\\nsecond",
+    "wrapped.svg"                     => "skinparam maxMessageSize 200\nA -> B : short label fits",
+    "align-center.svg"                => "skinparam sequenceMessageAlign center\nparticipant A\nparticipant B\nparticipant C\nA -> C : x\nC -> A : y\nA -> A : s",
+    "below-arrow.svg"                 => "skinparam responseMessageBelowArrow true\nA -> B : x\nA <-- B : y\nB --> A : z\nB <- B : s",
+    "parallel.svg"                    => "A -> B : one\n& C -> D : a two\\nline\nA -> D : after",
+    "parallel-touch.svg"              => "A -> B : x\n& B -> C : y",
+    "empty-line.svg"                  => "A -> B : x\\n\\ny",
+    "align-center-lines.svg"          => "skinparam sequenceMessageAlign center\nA -> B : two\\nlines\nB -> A : y",
+    "align-right.svg"                 => "skinparam sequenceMessageAlign right\nA -> B : x\nB -> A : y",
+    "align-direction.svg"             => "skinparam sequenceMessageAlign direction\nA -> B : x\nB -> A : y",
+    "align-reverse.svg"               => "skinparam sequenceMessageAlign reversedirection\nA -> B : x\nB -> A : y",
+    "self-last.svg"                   => "A -> B\nB -> B : loop on the last",
+    "en-dash.svg"                     => "A -> B : one–two–three–four–five",
+    "hide-footbox.svg"                => "A -> B : x\nhide footbox",
+    "hide-unlinked.svg"               => "hide unlinked\nparticipant Idle\nA -> B : hi",
+    "hide-stereotype.svg"             => "hide stereotype\nparticipant A <<S>>\nA -> B : hi",
+    "hide-unlinked-group.svg"         => "hide unlinked\nparticipant A\nparticipant C\nparticipant B\ngroup g\nA -> B : hi\nend",
+    "hide-unlinked-divider.svg"       => "hide unlinked\nparticipant A\nparticipant C\nparticipant B\nA -> B : hi\n== divider ==\nA -> B : again",
+    "hide-unlinked-actor.svg"         => "hide unlinked\nactor Idle\nA -> B : hi",
+    "skinparam-footbox-hide.svg"      => "skinparam footbox hide\nA -> B : x",
+    "found-short.svg"                 => "participant A\nparticipant B\n[-> B : f",
+    "found-autonumber.svg"            => "autonumber\nparticipant A\nparticipant B\n[-> B : f",
+    "lost-center.svg"                 => "skinparam sequenceMessageAlign center\nparticipant A\nparticipant B\nparticipant C\nA ->] : x",
+    "lost-right.svg"                  => "skinparam sequenceMessageAlign right\nparticipant A\nparticipant B\nparticipant C\nA ->] : x",
+    "direction-lines.svg"             => "skinparam sequenceMessageAlign direction\nparticipant A\nparticipant B\nparticipant C\nC -> A : two\\nlonger line",
+    "self-center-lines.svg"           => "skinparam sequenceMessageAlign center\nA -> A : two\\nlines\nA -> B : x",
+    "wrap-message-width.svg"          => "skinparam wrapMessageWidth 60\nAlice -> Bob : hello world wraps here\nBob --> Alice : ok",
+    "wrap-width-wins.svg"             => "skinparam wrapWidth 60\nskinparam wrapMessageWidth 200\nAlice -> Bob : hello world wraps here\nBob --> Alice : ok",
+    "wrap-message-width-wins.svg"     => "skinparam maxMessageSize 200\nskinparam wrapMessageWidth 60\nAlice -> Bob : hello world wraps here\nBob --> Alice : ok",
+    "min-class-width-participant.svg" => "skinparam MinClassWidth 100\nparticipant X\nparticipant B\nX -> B : hi",
+    "min-class-width-collections.svg" => "skinparam MinClassWidth 100\ncollections X\nparticipant B\nX -> B : hi",
+    # Boxes (§8.12) where 1.2026.3 and 1.2026.8 agree: no box is last.
+    "box-first.svg"        => "box \"one\"\nparticipant A\nparticipant B\nend box\nparticipant C\nA -> C : x",
+    "box-nested-first.svg" => "box \"outer\"\nbox \"inner\"\nparticipant A\nend box\nparticipant B\nend box\nparticipant C\nA -> C : x",
+    "box-nested-last.svg"  => "box \"outer\"\nparticipant A\nbox \"inner\"\nparticipant B\nend box\nend box\nparticipant C\nA -> C : x",
+    "box-found-lost.svg"   => "box \"f\"\nparticipant A\nend box\nparticipant B\n[-> A : found\nA ->] : lost",
+    "box-hide-footbox.svg" => "hide footbox\nbox \"h\"\nparticipant A\nend box\nA -> B : x",
+    # A legend, byte for byte (most legends land a 4th decimal off).
+    "legend-right-hide-footbox.svg" => "hide footbox\nA -> B : hi\nlegend right\nhello\nendlegend",
   }.each do |file, body|
     it "draws #{body.inspect} byte for byte as the oracle did (#{file})" do
       recorded = File.read(Path[__DIR__, "fixtures", "render", file])
@@ -201,22 +247,66 @@ describe PlantUML::Render::Layout do
     end
   end
 
+  # A hidden participant has no events, so no bar or cross can need its
+  # column: slice 3 walks the drawn columns only (burl-fb, slice 5).
+  # T75, T77: a cross per message destroys attach to, one for two on the
+  # same message (the cross ref refuses two crosses, so this reads them).
+  it "draws a cross per message destroys attach to" do
+    two = PlantUML::Render::Layout.compute(PlantUML.parse("@startuml\nA -> B : x\ndestroy B\nA -> B : y\ndestroy B\n@enduml"))
+    PlantUML::Render::ActivationGeometry.crosses(two).map(&.y).should eq(two.messages.map(&.y))
+    one = PlantUML::Render::Layout.compute(PlantUML.parse("@startuml\nA -> B : y\ndestroy B\ndestroy B\n@enduml"))
+    PlantUML::Render::ActivationGeometry.crosses(one).size.should eq(1)
+  end
+
+  # The control for the newpage refusal: pages with no activation still
+  # draw, two of them.
+  it "still draws a newpage diagram with no activation, create or destroy" do
+    PlantUML::Render::Svg.render_pages(PlantUML.parse("@startuml\nA -> B : x\nnewpage\nA -> B : y\n@enduml")).size.should eq(2)
+  end
+
+  it "draws bars on the drawn columns only under hide unlinked" do
+    layout = PlantUML::Render::Layout.compute(PlantUML.parse("@startuml\nhide unlinked\nparticipant Idle\nA -> B ++ : x\n@enduml"))
+    layout.columns.map(&.participant.id).should eq(["A", "B"])
+    PlantUML::Render::ActivationGeometry.bars(layout).map(&.participant).should eq(["B"])
+  end
+
   {
     "@startuml\nparticipant A\nparticipant B\nparticipant C\nA -> C : w\n& B -> C : o\n@enduml" => "parallel messages whose spans overlap",
     "@startuml\nA -> B : x\n& B -> B : s\n@enduml"                                              => "a parallel self or edge message",
     "@startuml\nskinparam ParticipantPadding 40\nA -> B\n@enduml"                               => "skinparam ParticipantPadding",
     "@startuml\nskinparam maxMessageSize 60\nA -> B : two  spaces\n@enduml"                     => "a wrapped label with a run of spaces",
-    "@startuml\nA -> B : x\nnote left : n\n@enduml"                                             => "a note against a message",
-    "@startuml\nactor A\nA -> B\n@enduml"                                                       => "an actor head",
+    "@startuml\nA -> B : x\nnote top : n\n@enduml"                                              => "a note above or below a message",
     "@startuml\nA ->> B\n@enduml"                                                               => "an arrow head other than ->",
-    "@startuml\nA -> B ++ : x\n@enduml"                                                         => "an activation on a message",
+    "@startuml\nA -> B ++ : x\nB <- B : s\n@enduml"                                             => "a leftward self-message at an activation bar",
+    "@startuml\nA -> B ++ : x\nB -> A : y\nC <- C : s\n@enduml"                                 => "a leftward self-message at an activation bar",
+    "@startuml\nA -> B ++ : x\nB -> B : s\ndeactivate B\n@enduml"                               => "a self-message at an activation bar",
+    "@startuml\nA -> B ++ : x\n[-> B : in\n@enduml"                                             => "a found or lost message at an activation bar",
+    "@startuml\nA -> B : x\nA -> A : y\ndestroy B\n@enduml"                                     => "a destroy with no message to attach to",
+    "@startuml\ncreate C\nA -> C ++ : new\n@enduml"                                             => "a leftward create activated on its own message",
+    "@startuml\nA -> B ++ #red : x\n@enduml"                                                    => "a coloured activation",
+    "@startuml\nA -> B : x\nactivate B #red\n@enduml"                                           => "a coloured activation",
+    "@startuml\nA -> A : s\ndeactivate C\nactivate C\nA -> A : t\n@enduml"                      => "an activation after a deactivate with nothing active",
+    "@startuml\nAb --> Ffff --\nAb --> Ab ++\n@enduml"                                          => "an activation after a deactivate with nothing active",
+    "@startuml\nA -> D : y\ndestroy D\nD --> D ++\n@enduml"                                     => "an activation after a destroy",
+    "@startuml\nD -> C !! : m76\nD -> C ++ : m17\nC --> C ++\n@enduml"                          => "an activation after a destroy",
+    "@startuml\nD -> Ee ++ : m47\ndeactivate Ee\ndestroy Ee\n@enduml"                           => "a deactivate on the message a destroy attaches to",
+    "@startuml\nactivate Dave\ndeactivate Dave\nactivate Dave\nDave -> Bob : y\n@enduml"        => "a deactivate before any message",
+    "@startuml\nA -> B ++ : x\nnewpage\nA -> B : y\n@enduml"                                    => "an activation, create or destroy in a diagram with newpage",
+    "@startuml\nA -> B : x\nnewpage\ncreate C\nA -> C : y\n@enduml"                             => "an activation, create or destroy in a diagram with newpage",
     "@startuml\n!pragma teoz false\nA -> B\n@enduml"                                            => "!pragma teoz false",
     "@startuml\nA -> B : **bold**\n@enduml"                                                     => "creole or an escape in a label",
     "@startuml\nA -> B : 中文\n@enduml"                                                           => "text the measure cannot size",
     "@startuml\nautonumber 1 1 \"[000]\"\nA -> B : x\n@enduml"                                  => "an autonumber format other than bold digits",
-    "@startuml\nA -> B : hi\nlegend\nhello\nendlegend\n@enduml"                                 => "legend",
-    "@startuml\nA -> B : hi\nlegend hello\n@enduml"                                             => "legend",
+    "@startuml\nA -> B : hi\nlegend\n**bold**\nendlegend\n@enduml"                              => "creole or an escape in a legend",
+    "@startuml\nA -> B : hi\nlegend\nfirst\n\nthird\nendlegend\n@enduml"                        => "an empty line in a legend",
     "@startuml\nparticipant A <<S>>\nA -> B : hi\n@enduml"                                      => "a participant's stereotype",
+    "@startuml\nbox \"b\" #LightBlue\nparticipant A\nend box\nA -> B\n@enduml"                  => "a box's colour",
+    "@startuml\nbox \"b\" <<S>>\nparticipant A\nend box\nA -> B\n@enduml"                       => "a box's stereotype",
+    "@startuml\nskinparam BoxPadding wide\nbox\nparticipant A\nend box\nA -> B\n@enduml"        => "skinparam BoxPadding wide",
+    "@startuml\nskinparam wrapWidth 0\nA -> B : x\n@enduml"                                     => "skinparam wrapWidth 0",
+    "@startuml\nskinparam MinClassWidth wide\nA -> B\n@enduml"                                  => "skinparam MinClassWidth wide",
+    "@startuml\nA -> B : x\nnewpage Second Page\nA -> B : y\n@enduml"                           => "a newpage title",
+    "@startuml\ngroup g\nA -> B : x\nnewpage\nA -> B : y\nend\n@enduml"                         => "a newpage inside a group",
   }.each do |src, construct|
     it "refuses what slice 1 does not draw: #{construct}" do
       expect_raises(PlantUML::Render::Refused, construct) { PlantUML::Render::Layout.compute(PlantUML.parse(src)) }
@@ -254,6 +344,137 @@ describe PlantUML::Render::Svg do
     p = PlantUML.parse("@startuml\nparticipant \"a b-c_d.e(f)g:h/i\" as X\nparticipant \"p<q>r&s#u\" as Y\n@enduml\n").participants
     p.map { |q| PlantUML::Render::Svg.title(q) }.should eq(["a b-c_d.e.f.g.h.i", "p.q.r.s.u"])
     p.map { |q| OracleGeometry.title(q) }.should eq(["a b-c_d.e.f.g.h.i", "p.q.r.s.u"])
+  end
+end
+
+# The legend where 01's words put it, to three decimals against the
+# oracle (1.2026.3, which 1.2026.8 agrees with here; 2026-10-05): the
+# canvas, the legend's rect, and A's head, which a top legend moves down
+# and a wide one centres.
+describe "the legend" do
+  {
+    {"legend\nhello\nendlegend", {79, 192}, {17.585, 144.842, 42.242, 29.068}, {10.0, 10.0}},
+    {"legend right\nhello\nendlegend", {79, 192}, {18.169, 144.842, 42.242, 29.068}, {10.0, 10.0}},
+    {"legend top left\nhello\nendlegend", {79, 192}, {17.0, 17.0, 42.242, 29.068}, {10.0, 64.068}},
+    {"legend hello one line", {134, 192}, {17.0, 144.842, 98.312, 29.068}, {37.45, 10.0}},
+    {"legend\nfirst line\nsecond longer line\nendlegend", {167, 211}, {17.0, 144.842, 131.127, 48.136}, {53.858, 10.0}},
+    {"legend bottom left\nhello\nendlegend", {79, 192}, {17.0, 144.842, 42.242, 29.068}, {10.0, 10.0}},
+    {"legend top right\nhello\nendlegend", {79, 192}, {18.169, 17.0, 42.242, 29.068}, {10.0, 64.068}},
+    {"legend center\nhello\nendlegend", {79, 192}, {17.585, 144.842, 42.242, 29.068}, {10.0, 10.0}},
+    {"legend\na legend line much wider than the whole diagram is\nendlegend", {386, 192}, {17.0, 144.842, 350.857, 29.068}, {163.723, 10.0}},
+  }.each do |words, size, rect, head|
+    it "draws #{words.inspect} where the oracle does" do
+      l = PlantUML::Render::Layout.compute(PlantUML.parse("@startuml\n!pragma teoz true\nA -> B : hi\n#{words}\n@enduml\n"))
+      {l.width_px, l.height_px}.should eq(size)
+      r = l.legend.not_nil!.rect
+      {r.x, r.y, r.w, r.h}.map(&.round(3)).should eq(rect)
+      {l.columns[0].head.x, l.columns[0].head.y}.map(&.round(3)).should eq(head)
+    end
+  end
+
+  # A divider and a found message run to the diagram's borders, not the
+  # canvas's, under a legend wider than the diagram (155.223..230.633 of
+  # a 386-wide canvas).
+  it "keeps the diagram's borders where the diagram is under a wide legend" do
+    src = "@startuml\n!pragma teoz true\nA -> B : hi\n== d ==\nA -> B\n[-> A : f\nlegend\na legend line much wider than the whole diagram is\nendlegend\n@enduml\n"
+    l = PlantUML::Render::Layout.compute(PlantUML.parse(src))
+    {l.left_border, l.right_border}.map(&.round(3)).should eq({155.223, 230.633})
+  end
+
+  # A top legend moves a box's frame down with everything else
+  # (2026-10-05: `box "bx"` under `legend top`, the frame at y 65.068).
+  it "moves a box's frame down under a top legend" do
+    src = "@startuml\n!pragma teoz true\nbox \"bx\"\nparticipant A\nend box\nparticipant B\nA -> B : hi\nlegend top\nhello\nendlegend\n@enduml\n"
+    l = PlantUML::Render::Layout.compute(PlantUML.parse(src))
+    {l.width_px, l.height_px}.should eq({105, 225})
+    f = l.boxes.first.frame
+    # Within 0.0005, as G reads: the width is 39.6845 on both sides.
+    {f.x, f.y, f.w, f.h}.to_a.zip([16.0, 65.0679, 39.6845, 145.5479]).each { |got, want| got.should be_close(want, 0.0005) }
+  end
+
+  it "writes the legend's source line, from 0, as the oracle does" do
+    svg = PlantUML::Render::Svg.render(PlantUML::Render::Layout.compute(PlantUML.parse("@startuml\n!pragma teoz true\nA -> B : hi\nlegend top\nhello\nendlegend\n@enduml\n")))
+    svg.should contain(%(<defs/><g><g class="legend" data-source-line="3">))
+  end
+end
+
+# `newpage` as 1.2026.8 pages it (T46, ruling I), read off the 1.2026.8
+# jar (149874a) in file mode on 2026-10-05: each page's canvas, A's
+# lifeline (clipped 1 past a page that a newpage ends), A's footbox, and
+# the dashed separator's y on the page.
+describe "pages, as 1.2026.8 draws them (ruling I)" do
+  {
+    {"A -> B : x\nnewpage\nA -> B : y", [
+      {77, 149, {44.068, 105.774}, 104.774, [93.774]},
+      {77, 151, {44.068, 106.774}, 106.774, [54.068]},
+    ]},
+    {"A -> B : x\nnewpage\nA -> B : y\nnewpage\nB -> A : z", [
+      {77, 149, {44.068, 105.774}, 104.774, [93.774]},
+      {77, 162, {44.068, 118.774}, 117.774, [54.068, 106.774]},
+      {77, 151, {44.068, 106.774}, 106.774, [54.068]},
+    ]},
+  }.each do |body, pages|
+    d = PlantUML.parse("@startuml\n!pragma teoz true\n#{body}\n@enduml\n")
+    pages.each_with_index do |(w, h, life, foot, dashes), i|
+      it "draws page #{i + 1} of #{body.inspect} as 1.2026.8 does" do
+        l = PlantUML::Render::Layout.compute(d, page: i)
+        {l.page_count, l.width_px, l.height_px}.should eq({pages.size, w, h})
+        a = l.columns[0]
+        {a.top, a.bottom}.map(&.round(3)).should eq(life)
+        a.foot.not_nil!.y.round(3).should eq(foot)
+        svg = PlantUML::Render::Svg.render(l)
+        svg.scan(/dasharray:2,2;" x1="[^"]*" x2="[^"]*" y1="([^"]*)"/).map(&.[1].to_f.round(3)).should eq(dashes)
+      end
+    end
+  end
+
+  it "draws a message only on its own page" do
+    pages = PlantUML::Render::Svg.render_pages(PlantUML.parse("@startuml\n!pragma teoz true\nA -> B : x\nnewpage\nA -> B : y\n@enduml\n"))
+    pages.map { |s| {s.includes?(">x</text>"), s.includes?(">y</text>")} }.should eq([{true, false}, {false, true}])
+  end
+
+  it "repeats every column on every page, one named only later too" do
+    d = PlantUML.parse("@startuml\n!pragma teoz true\nA -> B : x\nnewpage\nB -> C : y\n@enduml\n")
+    PlantUML::Render::Layout.compute(d, page: 0).columns.map(&.head.x.round(3)).should eq([10.0, 42.946, 76.046])
+  end
+
+  it "draws one page for a diagram with no newpage" do
+    PlantUML::Render::Svg.render_pages(PlantUML.parse("@startuml\nA -> B\n@enduml\n")).size.should eq(1)
+  end
+end
+
+# Boxes where 1.2026.3 and 1.2026.8 differ, which ruling I gives to
+# 1.2026.8 (T56): a box that is last reaches 10 past its `posE` for the
+# canvas. Read off the 1.2026.8 jar (149874a) on 2026-10-05, to three
+# decimals, the precision it prints: frames, heads and canvas.
+describe "boxes as 1.2026.8 draws them (ruling I)" do
+  {
+    {"box \"one\"\nparticipant A\nend box\nbox \"two\"\nparticipant B\nend box\nA -> B : x",
+     {141, 171}, [{16.0, 48.45}, {76.45, 47.995}]},
+    {"participant A\nbox \"last\"\nparticipant B\nend box\nA -> B : x",
+     {103, 171}, [{38.946, 47.192}]},
+    {"skinparam BoxPadding 30\nbox \"one\"\nparticipant A\nend box\nbox \"two\"\nparticipant B\nend box\nA -> B : x",
+     {231, 171}, [{46.0, 48.45}, {166.45, 47.995}]},
+  }.each do |body, size, frames|
+    it "draws #{body.inspect} #{size[0]} by #{size[1]}, its frames where 1.2026.8 does" do
+      l = PlantUML::Render::Layout.compute(PlantUML.parse("@startuml\n!pragma teoz true\n#{body}\n@enduml\n"))
+      {l.width_px, l.height_px}.should eq(size)
+      l.boxes.map { |b| {b.frame.x.round(3), b.frame.w.round(3)} }.should eq(frames)
+      l.boxes.each { |b| {b.frame.y, b.frame.h.round(3)}.should eq({11.0, 145.548}) }
+    end
+  end
+
+  # Both versions agree here (2026-10-05, to three decimals): the outer
+  # title is the wider, so A keeps the outer box's margin, not the inner
+  # one's. A column's margin is the largest any box asks of it.
+  it "keeps the largest margin a column's boxes ask for" do
+    body = "box \"a much longer outer title\"\nbox \"in\"\nparticipant A\nend box\nparticipant B\nend box\nparticipant C\nA -> C : x"
+    l = PlantUML::Render::Layout.compute(PlantUML.parse("@startuml\n!pragma teoz true\n#{body}\n@enduml\n"))
+    {l.width_px, l.height_px}.should eq({272, 194})
+    l.boxes.map { |b| {b.frame.x.round(3), b.frame.y.round(3), b.frame.w.round(3), b.frame.h.round(3)} }.should eq([
+      {16.0, 11.0, 207.103, 168.254}, {16.0, 33.706, 98.788, 145.548},
+    ])
+    l.columns.map { |c| c.head.x.round(3) }.should eq([85.215, 130.788, 239.103])
   end
 end
 
@@ -348,6 +569,14 @@ describe "OracleGeometry's messages" do
     {g.arrow(1).x!.lo, g.arrow(1).x!.hi}.should eq({21.473, 52.4959})
     {g.arrow(2).x!.lo, g.arrow(2).x!.hi}.should eq({87.4699, 119.0039})
     g.arrow(3).y!.lo.should eq(89.7739)
+  end
+
+  # An unlabelled `&` pair whose heads are lines (`->>`): the reader
+  # cannot split it, and says so without claiming the SVG draws one arrow
+  # (the oracle's own SVG, 1.2026.3, 2026-10-05).
+  it "fails on an unlabelled open-headed `&` pair, counting what it grouped" do
+    g = fixture.call("oracle-amp-open-heads.svg", "A ->> B\n& C ->> D")
+    expect_raises(GeometrySteps::Failure, /groups the SVG's arrow shapes into 1 and the parser has 2.*head drawn as lines/) { g.arrow(2) }
   end
 end
 

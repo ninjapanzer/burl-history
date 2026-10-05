@@ -85,9 +85,13 @@ module PlantUML
 
         # `AbstractMessage.isActivateAndDeactive`: its first life event
         # activates, and one deactivates or destroys. Such a message is
-        # given 30 more (`marginActivateAndDeactive`) -- 30 rows of text.
+        # given 30 more (`marginActivateAndDeactive`) -- 30 rows of text. A
+        # message that creates never is: its first life event is the CREATE
+        # queued before it (`SequenceDiagram.addMessage` adds `pendingCreate`
+        # first, and `**` queues one the same way), so `firstIsActivate`
+        # stays false whatever is tied to it after.
         def activate_and_deactivate? : Bool
-          @life_kinds.first? == LifeEv::Kind::Activate &&
+          !@creates && @life_kinds.first? == LifeEv::Kind::Activate &&
             (deactivates? || @life_kinds.includes?(LifeEv::Kind::Destroy))
         end
 

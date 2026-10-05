@@ -119,10 +119,10 @@ module PlantUML
       # An `else` is not counted. With no members, 15 past the first
       # column's box.
       private def list_min(l : InGroupList) : Float64
-        members = l.members.reject(&.is_a?(ElseEv))
+        members = l.members.reject(ElseEv)
         return InGroupList::MARGIN10 + InGroupList::MARGIN5 + @boxes.first.x if members.empty?
         low = members.min_of { |m| member_min(m) }
-        edges = members.select { |m| member_min(m) == low }.map { |m| min_edge(m, low) }.uniq
+        edges = members.select { |m| member_min(m) == low }.map { |m| min_edge(m, low) }.uniq!
         untied!(edges)
         edges.first
       end
@@ -153,7 +153,7 @@ module PlantUML
                 InGroupList::MARGIN10 + InGroupList::MARGIN5 + l.min_width
               else
                 high = l.members.max_of { |m| member_max(m) }
-                edges = l.members.select { |m| member_max(m) == high }.map { |m| max_edge(m, high) }.uniq
+                edges = l.members.select { |m| member_max(m) == high }.map { |m| max_edge(m, high) }.uniq!
                 untied!(edges)
                 edges.first
               end

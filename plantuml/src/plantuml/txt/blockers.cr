@@ -24,19 +24,32 @@ module PlantUML
           text_blockers(p.name, found)
         end
         anchors = GroupFold.group_fold(d.elements).note_anchor
+        last_edge = false
         d.elements.each_with_index do |el, i|
           case el
           when ParticipantDecl
-          when Message then message_blockers(el, found)
-          when Note    then note_blockers(d, el, anchors[i]?.try { |a| d.elements[a] }, found)
-          else              found << el.class.name.sub("PlantUML::", "")
+          when Lifeline
+            found << "creation" if el.action.create?
+            found << "activation on a hidden participant" unless UnlinkedFold.columns(d).any?(&.id.==(el.target))
+            # `activate` after a message to or from the edge is tied to it.
+            found << "activation tied to a message to or from the edge" if last_edge
+          when Message
+            last_edge = edge?(el)
+            message_blockers(el, found)
+          when Note then note_blockers(d, el, anchors[i]?.try { |a| d.elements[a] }, found)
+          else           found << el.class.name.sub("PlantUML::", "")
           end
         end
         found.uniq
       end
 
+      private def self.edge?(m : Message) : Bool
+        m.sender.in?("[", "]") || m.receiver.in?("[", "]")
+      end
+
       private def self.message_blockers(m : Message, found : Array(String)) : Nil
-        found << "activation, creation or destruction on a message" if m.activates? || m.deactivates? || m.creates? || m.destroys?
+        found << "creation on a message" if m.creates?
+        found << "activation on a message to or from the edge" if edge?(m) && m.activation
         found << "& parallel message" if m.parallel?
         found << "multicast message" unless m.multicast.empty?
         m.label.try { |l| text_blockers(l, found) }

@@ -14,7 +14,7 @@ describe "PlantUML::Txt against recorded oracle output" do
   cases = Dir.glob((dir / "*.puml").to_s).sort
 
   it "finds the recorded cases" do
-    cases.size.should eq(74)
+    cases.size.should eq(75)
   end
 
   cases.each do |puml|

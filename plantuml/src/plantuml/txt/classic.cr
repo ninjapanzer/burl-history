@@ -160,7 +160,7 @@ module PlantUML
       end
 
       @boxes = [] of Box
-      alias Event = Msg | NoteEv | ExoEv | LifeEv
+      alias Event = Msg | NoteEv | ExoEv | LifeEv | RefEv | GapEv | DelayEv | DividerEv | NewpageEv
 
       @events = [] of Event
       # `ConstraintSet`'s list: the LEFT border, the boxes, the RIGHT
@@ -181,54 +181,6 @@ module PlantUML
         area = CharArea.new
         draw(area)
         area.lines
-      end
-
-      # Text as a `Display`. A real newline -- the multi-line participant
-      # form joins its lines with one -- separates lines; each line is
-      # then read as `Display.getWithNewlines` reads it. A message with no
-      # label still has one, empty, line: the oracle gives it the same
-      # three rows as a one-line label (measured, an unlabelled `A -> B`).
-      def self.display(text : String?) : Array(String)
-        return [""] if text.nil? || text.empty?
-        text.split('\n').flat_map { |piece| escaped_lines(piece) }
-      end
-
-      # `Display.getWithNewlines` (`klimt/creole/Display.java:259-340`):
-      # `\n`, `\r` and `\l` end a line, `\t` is a tab, `\\` is one
-      # backslash, and any other `\x` stays as written. Inside `[[...]]`,
-      # `<math>...</math>` and `<latex>...</latex>` nothing is read.
-      def self.escaped_lines(s : String) : Array(String)
-        result = [] of String
-        current = String::Builder.new
-        raw = false
-        chars = s.chars
-        i = 0
-        while i < chars.size
-          c = chars[i]
-          rest = s[i..]
-          if rest.starts_with?("<math>") || rest.starts_with?("<latex>") || rest.starts_with?("[[")
-            raw = true
-          elsif rest.starts_with?("</math>") || rest.starts_with?("</latex>") || rest.starts_with?("]]")
-            raw = false
-          end
-          if !raw && c == '\\' && i < chars.size - 1
-            c2 = chars[i + 1]
-            i += 1
-            case c2
-            when 'n', 'r', 'l'
-              result << current.to_s
-              current = String::Builder.new
-            when 't'  then current << '\t'
-            when '\\' then current << '\\'
-            else           current << c << c2
-            end
-          else
-            current << c
-          end
-          i += 1
-        end
-        result << current.to_s
-        result
       end
 
       private def build : Nil
@@ -267,6 +219,14 @@ module PlantUML
             @events << m
             last = m
             message_life(el, m)
+          when Ref
+            @events << ref_event(el, index)
+          when Spacer
+            @events << spacer_event(el)
+          when Divider
+            @events << divider_event(el)
+          when Newpage
+            @events << NewpageEv.new
           when Note
             # A block note with no body lines is not drawn at all; an empty
             # one-line note, or a block with one blank line, is an empty box
@@ -279,41 +239,6 @@ module PlantUML
               @events << note_event(el, index)
             end
           end
-        end
-      end
-
-      # `Step1Abstract.createNoteBox`: a note on a message stands against
-      # the message's leftmost column (`note left`) or its rightmost
-      # (`note right`), as `MessageArrow.getParticipantAt` picks them. On
-      # a self-message, `note right` is pushed past the loop, and on a
-      # reversed one `note left` is pushed back by the loop's width.
-      private def message_note(n : Note, m : Msg) : NoteEv
-        lines = Classic.display(n.text)
-        left = n.position.left?
-        col = if m.self?
-                m.from
-              else
-                a, b = m.from, m.to
-                (@boxes[a].center < @boxes[b].center) == left ? a : b
-              end
-        NoteEv.new(left ? NoteEv::Place::Left : NoteEv::Place::Right, col, col, lines, n.shape)
-      end
-
-      # `DrawableSetInitializer.createNoteBox`: over two columns, the two
-      # are taken in left-to-right order; `across` names none, and is over
-      # the first column and the last.
-      private def note_event(n : Note, index : Hash(String, Int32)) : NoteEv
-        lines = Classic.display(n.text)
-        cols = n.participants.map { |p| index[p] }
-        case n.position
-        when .left_of?  then NoteEv.new(NoteEv::Place::Left, cols[0], cols[0], lines, n.shape)
-        when .right_of? then NoteEv.new(NoteEv::Place::Right, cols[0], cols[0], lines, n.shape)
-        when .across?   then NoteEv.new(NoteEv::Place::Several, 0, @boxes.size - 1, lines, n.shape)
-        else
-          return NoteEv.new(NoteEv::Place::Over, cols[0], cols[0], lines, n.shape) if cols.size == 1
-          a, b = cols[0], cols[1]
-          a, b = b, a if @boxes[a].center > @boxes[b].center
-          NoteEv.new(NoteEv::Place::Several, a, b, lines, n.shape)
         end
       end
 
@@ -360,6 +285,13 @@ module PlantUML
             next
           when LifeEv
             prepare_life(m)
+            next
+          when RefEv
+            @free_y += m.height
+            constrain_ref(m)
+            next
+          when GapEv, DelayEv, DividerEv, NewpageEv
+            @free_y += m.height
             next
           end
           row = m.row_height
@@ -508,6 +440,14 @@ module PlantUML
         missing1 = 0.0
         missing2 = 0.0
         @events.each do |ev|
+          if ev.is_a?(DelayEv)
+            # `prepareMissingSpace`'s own rule for delay text: half of what
+            # it overhangs the canvas, on each side.
+            over = ev.comp_width - free_x
+            missing1 = {missing1, over / 2}.max
+            missing2 = {missing2, over / 2}.max
+            next
+          end
           start, width = reach(ev)
           missing1 = -start if -start > missing1
           missing2 = start + width - free_x if start + width - free_x > missing2
@@ -525,9 +465,14 @@ module PlantUML
       # for each note on the right (`NoteBox.getRightShift`, level 0).
       private def reach(ev : Event) : {Float64, Float64}
         case ev
-        in NoteEv then {start_x(ev), note_width(ev)}
-        in ExoEv  then {start_x(ev), ev.width}
-        in LifeEv then ev.kind.destroy? ? {@boxes[ev.col].center - 1.5, 3.0} : {0.0, 0.0}
+        in NoteEv    then {start_x(ev), note_width(ev)}
+        in ExoEv     then {start_x(ev), ev.width}
+        in LifeEv    then ev.kind.destroy? ? {@boxes[ev.col].center - 1.5, 3.0} : {0.0, 0.0}
+        in RefEv     then {ref_span(ev)[0], ev.comp_width.to_f}
+        in GapEv     then {0.0, 0.0}
+        in DelayEv   then {0.0, 0.0}
+        in DividerEv then {0.0, ev.comp_width.to_f}
+        in NewpageEv then {0.0, 2.0}
         in Msg
           w = ev.self? ? self_width(ev) : {ev.width.to_f, actual_width(ev)}.max
           w += create_pad(ev) if ev.creates?
@@ -550,32 +495,6 @@ module PlantUML
           return m.reverse_define? ? pos2 - self_width(m) : pos2 + (m.activates? ? 5 : 0)
         end
         seg(ends(m)[0], m.arrow_y)[1]
-      end
-
-      # `NoteBox.getStartingX`, with every lifeline at level 0, so its
-      # live segment is the column's centre alone. Truncated as the
-      # reference truncates it, to an `int`, before `pushToRight` is added.
-      private def start_x(n : NoteEv) : Float64
-        w = note_width(n)
-        c = @boxes[n.p1].center
-        a1, b1 = seg(n.p1, n.y)
-        a2, b2 = seg(n.p1, n.y + n.height)
-        x = case n.place
-            in .left?    then {a1, a2}.min - w
-            in .right?   then {b1, b2}.max
-            in .over?    then c - w / 2
-            in .several? then (c + @boxes[n.p2].center) / 2.0 - w / 2.0
-            end
-        x.to_i + n.dx
-      end
-
-      # `NoteBox.getPreferredWidth`: over two columns, at least from the
-      # first head's left edge to the second's right margin.
-      private def note_width(n : NoteEv) : Float64
-        w = n.comp_width.to_f
-        return w unless n.place.several?
-        span = @boxes[n.p2].max_x - (@boxes[n.p1].x + OUT_MARGIN)
-        span > w ? span : w
       end
 
       # `MessageArrow.getActualWidth`: centre to centre.
@@ -611,36 +530,15 @@ module PlantUML
           draw_msg(area, ev)
           draw_created_head(area, ev) if foreground && ev.creates?
           ev.notes.each { |n| draw_note(area, n) }
-        in NoteEv then draw_note(area, ev)
-        in ExoEv  then draw_exo(area, ev)
-        in LifeEv then (draw_cross(area, ev) if ev.kind.destroy?)
+        in NoteEv    then draw_note(area, ev)
+        in ExoEv     then draw_exo(area, ev)
+        in LifeEv    then (draw_cross(area, ev) if ev.kind.destroy?)
+        in RefEv     then draw_ref(area, ev)
+        in GapEv     then nil
+        in DelayEv   then draw_delay(area, ev)
+        in DividerEv then draw_divider(area, ev)
+        in NewpageEv then draw_newpage(area, ev)
         end
-      end
-
-      # `ComponentTextNote.drawU`, in the area `NoteBox` gives it: the
-      # preferred width, truncated, less one.
-      private def draw_note(area : CharArea, n : NoteEv) : Nil
-        g = Translated.new(area, start_x(n).to_i, n.y.to_i)
-        width = note_width(n).to_i - 1
-        height = n.height
-        g.fill_rect(' ', 2, 1, width - 3, height - 2)
-        if n.shape.folded?
-          g.note_unicode(2, 0, width - 2, height)
-        else
-          g.box_unicode(2, 0, width - 2, height)
-        end
-        g.strings(n.lines, 3, 1)
-      end
-
-      # `ParticipantBox.drawLineU22` with `ComponentTextLine`: the column
-      # `(width - 1) / 2` of the box's full width, from three lines above
-      # the body's top to one row past its bottom -- a row a footbox covers,
-      # and `hide footbox` shows.
-      private def draw_lifeline(area : CharArea, b : Box) : Nil
-        width = b.width + 2 * OUT_MARGIN
-        top = shown(b).created? ? b.create.not_nil!.to_i : @head_height
-        g = Translated.new(area, b.x.to_i, top)
-        g.v_line('│', (width - 1).tdiv(2), -3, @free_y + 1 - top)
       end
 
       # `ComponentTextParticipant.drawU`, as a head or a footbox.

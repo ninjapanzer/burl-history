@@ -181,7 +181,7 @@ module PlantUML
       # column's centre less half a bar.
       private def draw_bars(area : CharArea, b : Box) : Nil
         b.life.finish(@total_height.to_f)
-        b.life.segments.each do |(y1, y2, level)|
+        b.life.segments.flat_map { |(a, z, l)| cut_by_delays(a, z).map { |(p, q)| {p, q, l} } }.each do |(y1, y2, level)|
           x = b.center - Life::BAR / 2 + (level - 1) * Life::BAR / 2
           g = Translated.new(area, x.to_i, y1.to_i)
           w = Life::BAR.to_i

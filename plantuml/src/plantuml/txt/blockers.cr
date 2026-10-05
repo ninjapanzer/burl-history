@@ -36,7 +36,6 @@ module PlantUML
       end
 
       private def self.message_blockers(m : Message, found : Array(String)) : Nil
-        found << "message to or from the diagram's edge" if m.from.in?("[", "]") || m.to.in?("[", "]")
         found << "activation, creation or destruction on a message" if m.activates? || m.deactivates? || m.creates? || m.destroys?
         found << "& parallel message" if m.parallel?
         found << "multicast message" unless m.multicast.empty?
@@ -57,6 +56,7 @@ module PlantUML
         case n.position
         when .left?, .right?
           found << "note on a return, ref or group" if anchor && !anchor.is_a?(Message)
+          found << "note on a message to or from the edge" if anchor.is_a?(Message) && (anchor.sender.in?("[", "]") || anchor.receiver.in?("[", "]"))
         when .top?, .bottom? then found << "note top or bottom"
         end
         found << "note drawn beside the note before it" if n.merged?

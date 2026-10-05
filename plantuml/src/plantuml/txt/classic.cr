@@ -115,7 +115,9 @@ module PlantUML
       end
 
       @boxes = [] of Box
-      @events = [] of Msg | NoteEv
+      alias Event = Msg | NoteEv | ExoEv
+
+      @events = [] of Event
       # `ConstraintSet`'s list: the LEFT border, the boxes, the RIGHT
       # border. The borders are positions whose centre is themselves.
       @left = 0.0
@@ -199,6 +201,10 @@ module PlantUML
         @diagram.elements.each_with_index do |el, i|
           case el
           when Message
+            if el.sender.in?("[", "]") || el.receiver.in?("[", "]")
+              @events << exo_event(el, index)
+              next
+            end
             a = el.arrow
             m = Msg.new(index[el.sender], index[el.receiver], Classic.display(el.label),
               a.style.dotted?, Classic.both_ways?(a), a.direction.right_to_left?, a.hidden?)
@@ -207,7 +213,7 @@ module PlantUML
           when Note
             if el.position.left? || el.position.right?
               # Anchored to nothing, it is not drawn (05 D21).
-              anchors[i]?.try { |at| msgs[at]?.try { |m| m.notes << message_note(el, m) } }
+              anchors[i]?.try { |at| msgs[at]?.try { |anchor| anchor.notes << message_note(el, anchor) } }
             else
               @events << note_event(el, index)
             end
@@ -278,8 +284,13 @@ module PlantUML
         @free_y = @head_height
         @events.each do |m|
           m.y = @free_y.to_f
-          if m.is_a?(NoteEv)
+          case m
+          when NoteEv
             @free_y += m.height
+            next
+          when ExoEv
+            @free_y += m.height
+            constrain_exo(m)
             next
           end
           row = m.row_height
@@ -350,24 +361,51 @@ module PlantUML
         push(p2, space - existing) if existing < space
       end
 
-      # `DrawableSetInitializer.prepareMissingSpace`, the half text art can
-      # see: anything that starts left of 0 pushes every column right by
-      # the overhang. A note left of the first column is what does it.
+      # `DrawableSetInitializer.prepareMissingSpace`. Anything that starts
+      # left of 0 pushes every column right by the overhang -- a note left
+      # of the first column does. Whatever ends right of the last column
+      # widens the canvas (`missingSpace2`). Text art is only as wide as
+      # the cells drawn, so that width is seen through one thing alone: an
+      # arrow to the right edge is drawn out to it (`@max_x`).
       #
-      # The other half -- `missingSpace2`, room for whatever ends right of
-      # the last column -- only widens the reference's canvas, and text
-      # art is as wide as the cells drawn, so it is not ported. (Measured:
-      # a `+ 5` per right note there, mutated away, changes no output.)
+      # An edge arrow to the right reaches its own width past its column:
+      # the reference also lets it reach the RIGHT border as it stood
+      # before the push (`setMaxX(freeX)`), but that can never exceed the
+      # border, so it adds no overhang and is left out. The canvas is the
+      # pushed border plus the overhang.
       private def missing_space : Nil
-        missing1 = @events.max_of? { |ev| -leftmost(ev) } || 0.0
+        free_x = @right
+        missing1 = 0.0
+        missing2 = 0.0
+        @events.each do |ev|
+          start, width = reach(ev)
+          missing1 = -start if -start > missing1
+          missing2 = start + width - free_x if start + width - free_x > missing2
+        end
         push(0, missing1) if missing1 > 0
+        @max_x = @right + missing2
       end
 
-      # Where an event starts. An arrow with notes (`ArrowAndNoteBox`)
-      # starts at the leftmost of its arrow and its notes.
-      private def leftmost(ev : Msg | NoteEv) : Float64
-        return start_x(ev) if ev.is_a?(NoteEv)
-        ev.notes.reduce(start_x(ev)) { |s, n| {s, start_x(n)}.min }
+      @max_x = 0.0
+
+      # Where an event starts and how far `prepareMissingSpace` takes it to
+      # reach. An arrow: its preferred width or its span, whichever is more.
+      # A note: its preferred width. An arrow with notes (`ArrowAndNoteBox`):
+      # from its leftmost part, the arrow's width plus each note's, plus 5
+      # for each note on the right (`NoteBox.getRightShift`, level 0).
+      private def reach(ev : Event) : {Float64, Float64}
+        case ev
+        in NoteEv then {start_x(ev), note_width(ev)}
+        in ExoEv  then {start_x(ev), ev.width}
+        in Msg
+          w = ev.self? ? ev.width.to_f : {ev.width.to_f, actual_width(ev)}.max
+          start = start_x(ev)
+          ev.notes.each do |n|
+            w += note_width(n) + (n.place.right? ? 5 : 0)
+            start = {start, start_x(n)}.min
+          end
+          {start, w}
+        end
       end
 
       # `MessageArrow.getStartingX` (the left column's centre) and
@@ -420,12 +458,13 @@ module PlantUML
         @events.each { |ev| draw_event(area, ev) }
       end
 
-      private def draw_event(area : CharArea, ev : Msg | NoteEv) : Nil
+      private def draw_event(area : CharArea, ev : Event) : Nil
         case ev
         in Msg
           draw_msg(area, ev)
           ev.notes.each { |n| draw_note(area, n) }
         in NoteEv then draw_note(area, ev)
+        in ExoEv  then draw_exo(area, ev)
         end
       end
 
@@ -475,14 +514,21 @@ module PlantUML
 
       # `ComponentTextArrow.drawU`.
       private def draw_arrow(g : Translated, m : Msg) : Nil
-        width = actual_width(m).to_i
-        y = m.height - 2
-        g.h_line('─', y, 1, width)
-        (1...width).step(2) { |i| g.draw(' ', i, y) } if m.dotted?
         rightward = @boxes[m.to].center > @boxes[m.from].center
-        g.draw('>', width - 1, y) if rightward || m.both?
-        g.draw('<', 1, y) if !rightward || m.both?
-        g.strings(m.lines, (width - Width.display(m.lines)).tdiv(2), 0)
+        draw_arrow_body(g, actual_width(m).to_i, m.height, m.lines, m.dotted?, rightward, m.both?)
+      end
+
+      # `ComponentTextArrow.drawU` itself, for a message between columns or
+      # to an edge: the shaft on the second row from the bottom, dotted on
+      # its odd cells, its heads, and the label centred above.
+      private def draw_arrow_body(g : Translated, width : Int32, height : Int32, lines : Array(String),
+                                  dotted : Bool, rightward : Bool, both : Bool) : Nil
+        y = height - 2
+        g.h_line('─', y, 1, width)
+        (1...width).step(2) { |i| g.draw(' ', i, y) } if dotted
+        g.draw('>', width - 1, y) if rightward || both
+        g.draw('<', 1, y) if !rightward || both
+        g.strings(lines, (width - Width.display(lines)).tdiv(2), 0)
       end
 
       # `ComponentTextSelfArrow.drawU` -- the dotted form draws an ASCII

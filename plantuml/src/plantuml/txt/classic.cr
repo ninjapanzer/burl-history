@@ -211,6 +211,10 @@ module PlantUML
             msgs[i] = m
             @events << m
           when Note
+            # A block note with no body lines is not drawn at all; an empty
+            # one-line note, or a block with one blank line, is an empty box
+            # (05 T58, T96, D21: `Note#drawn?`).
+            next unless el.drawn?
             if el.position.left? || el.position.right?
               # Anchored to nothing, it is not drawn (05 D21).
               anchors[i]?.try { |at| msgs[at]?.try { |anchor| anchor.notes << message_note(el, anchor) } }

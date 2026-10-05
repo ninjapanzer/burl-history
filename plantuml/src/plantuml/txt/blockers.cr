@@ -63,11 +63,6 @@ module PlantUML
         found << "note over more than two participants" if n.participants.size > 2
         columns = UnlinkedFold.columns(d).map(&.id)
         found << "note on a hidden participant" unless n.participants.all? { |p| columns.includes?(p) }
-        # 1.2026.3 draws an empty one-line note, and a block note with one
-        # blank line, as a box, and a block note with no body lines as
-        # nothing at all (05 T96, D21). The parse gives all three the text
-        # `""`, so which one this is cannot be read off the note.
-        found << "a note with empty text (05 D21: the parse does not say whether it had body lines)" if n.text.empty?
         text_blockers(n.text, found)
       end
 

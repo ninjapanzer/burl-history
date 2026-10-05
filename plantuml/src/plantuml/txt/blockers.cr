@@ -23,11 +23,12 @@ module PlantUML
           found << "stereotype" if p.stereotype
           text_blockers(p.name, found)
         end
-        d.elements.each do |el|
+        anchors = GroupFold.group_fold(d.elements).note_anchor
+        d.elements.each_with_index do |el, i|
           case el
           when ParticipantDecl
           when Message then message_blockers(el, found)
-          when Note    then note_blockers(d, el, found)
+          when Note    then note_blockers(d, el, anchors[i]?.try { |a| d.elements[a] }, found)
           else              found << el.class.name.sub("PlantUML::", "")
           end
         end
@@ -46,13 +47,16 @@ module PlantUML
         # head, a circle, a colour or a slant all draw as `>` and `<`.
       end
 
-      # 11c draws a note on its own row: `note left of`, `right of`,
-      # `over` one or two participants, and `across`, in all three
-      # outlines. A note attached to the message before it is drawn by
-      # `ArrowAndNoteBox` instead, a different layout, and is not yet.
-      private def self.note_blockers(d : Diagram, n : Note, found : Array(String)) : Nil
+      # A note on its own row (`note left of`, `right of`, `over` one or
+      # two participants, `across`) is a `NoteBox`. A `note left` or
+      # `note right` is drawn with the message it is anchored to
+      # (`ArrowAndNoteBox`), on that message's row; one anchored to
+      # nothing is not drawn (05 D21). Anchored to a `return`, a `ref`
+      # or a group's `else` or `end`, it is not drawn yet.
+      private def self.note_blockers(d : Diagram, n : Note, anchor : Element?, found : Array(String)) : Nil
         case n.position
-        when .left?, .right? then found << "note on a message"
+        when .left?, .right?
+          found << "note on a return, ref or group" if anchor && !anchor.is_a?(Message)
         when .top?, .bottom? then found << "note top or bottom"
         end
         found << "note drawn beside the note before it" if n.merged?

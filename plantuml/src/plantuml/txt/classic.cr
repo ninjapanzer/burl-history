@@ -49,6 +49,13 @@ module PlantUML
         # so the message keeps its rows and its width and shows nothing.
         getter? hidden : Bool
 
+        # Notes anchored to this message (`note left` / `note right` after
+        # it), drawn with it on its row: `ArrowAndNoteBox`.
+        getter notes = [] of NoteEv
+        # How far the arrow sits below the row's top when a note is taller
+        # (`ArrowAndNoteBox`'s `pushToDown`: half the difference, once per note).
+        property dy = 0.0
+
         def initialize(@from, @to, @lines, @dotted, @both, @reverse_define, @hidden)
         end
 
@@ -64,6 +71,12 @@ module PlantUML
 
         def height : Int32
           self? ? @lines.size + 3 : @lines.size + 2
+        end
+
+        # `ArrowAndNoteBox.getPreferredHeight`: the tallest of the arrow
+        # and its notes.
+        def row_height : Int32
+          @notes.reduce(height) { |h, n| {h, n.height}.max }
         end
       end
 
@@ -84,6 +97,9 @@ module PlantUML
         getter lines : Array(String)
         getter shape : NoteShape
         property y = 0.0
+        # `NoteBox.pushToRight`, added after the starting x is truncated: a
+        # note right of a self-message clears its loop.
+        property dx = 0.0
 
         def initialize(@place, @p1, @p2, @lines, @shape)
         end
@@ -178,16 +194,47 @@ module PlantUML
           free_x = box.max_x # `DrawableSetInitializer.prepareParticipant`
         end
         @right = free_x
-        @diagram.elements.each do |el|
+        anchors = GroupFold.group_fold(@diagram.elements).note_anchor
+        msgs = {} of Int32 => Msg
+        @diagram.elements.each_with_index do |el, i|
           case el
           when Message
             a = el.arrow
-            @events << Msg.new(index[el.sender], index[el.receiver], Classic.display(el.label),
+            m = Msg.new(index[el.sender], index[el.receiver], Classic.display(el.label),
               a.style.dotted?, Classic.both_ways?(a), a.direction.right_to_left?, a.hidden?)
+            msgs[i] = m
+            @events << m
           when Note
-            @events << note_event(el, index)
+            if el.position.left? || el.position.right?
+              # Anchored to nothing, it is not drawn (05 D21).
+              anchors[i]?.try { |at| msgs[at]?.try { |m| m.notes << message_note(el, m) } }
+            else
+              @events << note_event(el, index)
+            end
           end
         end
+      end
+
+      # `Step1Abstract.createNoteBox`: a note on a message stands against
+      # the message's leftmost column (`note left`) or its rightmost
+      # (`note right`), as `MessageArrow.getParticipantAt` picks them. On
+      # a self-message, `note right` is pushed past the loop, and on a
+      # reversed one `note left` is pushed back by the loop's width.
+      private def message_note(n : Note, m : Msg) : NoteEv
+        lines = Classic.display(n.text)
+        left = n.position.left?
+        col = if m.self?
+                m.from
+              else
+                a, b = m.from, m.to
+                (@boxes[a].center < @boxes[b].center) == left ? a : b
+              end
+        ev = NoteEv.new(left ? NoteEv::Place::Left : NoteEv::Place::Right, col, col, lines, n.shape)
+        if m.self?
+          ev.dx = m.width.to_f if !left && !m.reverse_define?
+          ev.dx = -m.width.to_f if left && m.reverse_define?
+        end
+        ev
       end
 
       # `DrawableSetInitializer.createNoteBox`: over two columns, the two
@@ -222,14 +269,25 @@ module PlantUML
 
       # `DrawableSetInitializer.createDrawableSet`. A note takes its row
       # and sets no constraint (`prepareNote`); only the missing-space
-      # pass makes room for it.
+      # pass makes room for it. A message with notes takes the tallest of
+      # them and its arrow as its row, and centres the shorter ones in it
+      # (`ArrowAndNoteBox`), but constrains its columns by the arrow alone
+      # (`Step1Message.prepareMessage` uses `getArrowOnlyWidth`).
       private def layout : Nil
         @head_height = @boxes.max_of(&.height)
         @free_y = @head_height
         @events.each do |m|
           m.y = @free_y.to_f
-          @free_y += m.height
-          next if m.is_a?(NoteEv)
+          if m.is_a?(NoteEv)
+            @free_y += m.height
+            next
+          end
+          row = m.row_height
+          # The reference pushes the arrow once per note, inside its loop
+          # over them: two notes move it the whole difference.
+          m.dy = (row - m.height) / 2.0 * m.notes.size
+          m.notes.each { |n| n.y = m.y + (row - n.height) / 2.0 }
+          @free_y += row
           if m.self?
             i = slot(m.from)
             constrain(i, m.reverse_define? ? i - 1 : i + 1, m.width.to_f)
@@ -292,32 +350,24 @@ module PlantUML
         push(p2, space - existing) if existing < space
       end
 
-      # `DrawableSetInitializer.prepareMissingSpace`: room for anything
-      # that starts left of 0 or ends right of the last column. A note
-      # left of the first column is what pushes everything right.
+      # `DrawableSetInitializer.prepareMissingSpace`, the half text art can
+      # see: anything that starts left of 0 pushes every column right by
+      # the overhang. A note left of the first column is what does it.
+      #
+      # The other half -- `missingSpace2`, room for whatever ends right of
+      # the last column -- only widens the reference's canvas, and text
+      # art is as wide as the cells drawn, so it is not ported. (Measured:
+      # a `+ 5` per right note there, mutated away, changes no output.)
       private def missing_space : Nil
-        free_x = @right
-        missing1 = 0.0
-        missing2 = 0.0
-        @events.each do |ev|
-          start = start_x(ev)
-          missing1 = -start if -start > missing1
-          delta2 = start + extent(ev) - free_x
-          missing2 = delta2 if delta2 > missing2
-        end
+        missing1 = @events.max_of? { |ev| -leftmost(ev) } || 0.0
         push(0, missing1) if missing1 > 0
-        @free_x = @right + missing2
       end
 
-      @free_x = 0.0
-
-      # The width `prepareMissingSpace` reaches with: an arrow's preferred
-      # width or its span, whichever is more; a note's preferred width.
-      private def extent(ev : Msg | NoteEv) : Float64
-        case ev
-        in NoteEv then note_width(ev)
-        in Msg    then ev.self? ? ev.width.to_f : {ev.width.to_f, actual_width(ev)}.max
-        end
+      # Where an event starts. An arrow with notes (`ArrowAndNoteBox`)
+      # starts at the leftmost of its arrow and its notes.
+      private def leftmost(ev : Msg | NoteEv) : Float64
+        return start_x(ev) if ev.is_a?(NoteEv)
+        ev.notes.reduce(start_x(ev)) { |s, n| {s, start_x(n)}.min }
       end
 
       # `MessageArrow.getStartingX` (the left column's centre) and
@@ -330,7 +380,7 @@ module PlantUML
 
       # `NoteBox.getStartingX`, with every lifeline at level 0, so its
       # live segment is the column's centre alone. Truncated as the
-      # reference truncates it, to an `int`.
+      # reference truncates it, to an `int`, before `pushToRight` is added.
       private def start_x(n : NoteEv) : Float64
         w = note_width(n)
         c = @boxes[n.p1].center
@@ -340,7 +390,7 @@ module PlantUML
             in .over?    then c - w / 2
             in .several? then (c + @boxes[n.p2].center) / 2.0 - w / 2.0
             end
-        x.to_i.to_f
+        x.to_i + n.dx
       end
 
       # `NoteBox.getPreferredWidth`: over two columns, at least from the
@@ -372,7 +422,9 @@ module PlantUML
 
       private def draw_event(area : CharArea, ev : Msg | NoteEv) : Nil
         case ev
-        in Msg    then draw_msg(area, ev)
+        in Msg
+          draw_msg(area, ev)
+          ev.notes.each { |n| draw_note(area, n) }
         in NoteEv then draw_note(area, ev)
         end
       end
@@ -416,7 +468,7 @@ module PlantUML
       end
 
       private def draw_msg(area : CharArea, m : Msg) : Nil
-        g = Translated.new(area, start_x(m).to_i, m.y.to_i)
+        g = Translated.new(area, start_x(m).to_i, (m.y + m.dy).to_i)
         return if m.hidden?
         m.self? ? draw_self(g, m) : draw_arrow(g, m)
       end

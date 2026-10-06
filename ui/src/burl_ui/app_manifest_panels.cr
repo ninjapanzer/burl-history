@@ -268,6 +268,19 @@ module Burl
             j.field "hover_row", body_line_hover || -1
             j.field "plus", drawn_remark_plus?
             j.field "count", drawn_remark_count || 0
+            # S2c: each card as drawn -- its line's row, how many remarks
+            # it lists, and how many rows it takes.
+            j.field "cards" do
+              j.array do
+                drawn_remark_cards.each do |card|
+                  j.object do
+                    j.field "row", card.row
+                    j.field "remarks", card.remarks
+                    j.field "rows", card.h // ROW_HEIGHT
+                  end
+                end
+              end
+            end
           end
         end
       end

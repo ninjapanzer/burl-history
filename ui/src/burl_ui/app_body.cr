@@ -1991,6 +1991,10 @@ module Burl
         # every note with nothing queued, so this is one array lookup on
         # a press.
         gutter_block = left_pressed ? body_mark_at(mx, my) : nil
+        # Plan 185 S2c: a remark mark owns the gutter's RIGHT half (frame
+        # A3), so it is asked first; the conflict mark's target is the whole
+        # gutter and keeps the left half.
+        remark_block = left_pressed ? remark_mark_at(mx, my) : nil
         case PressRoute.body_gesture(mx, my,
           left_pressed: left_pressed, right_pressed: right_pressed,
           panes: @panes,
@@ -2002,7 +2006,7 @@ module Burl
           in_body_pane: in_body_pane?(mx, my) && !guidance_at?(mx, my),
           on_toolbar: !toolbar_button.nil?,
           in_context_controls: in_context_controls,
-          on_gutter: !gutter_block.nil?,
+          on_gutter: !gutter_block.nil? || !remark_block.nil?,
           # #510: the strip can be up while the caret is in the body, and
           # it is in neither pane, so the table needs to be told about it
           # the same way it is told about the toolbar and the gutter.
@@ -2016,7 +2020,13 @@ module Burl
           # conflict is not a place to be typing, and coming back from
           # the panel should come back to the word somebody was in the
           # middle of.
-          gutter_block.try { |block| open_line_conflict!(block) }
+          # ...or, on a remark mark, opens or closes its card (plan 185 S2c),
+          # on the same terms: the caret does not move.
+          if remark = remark_block
+            toggle_remark_card!(remark)
+          else
+            gutter_block.try { |block| open_line_conflict!(block) }
+          end
           return
         in PressRoute::Gesture::Ignore
           # Nothing for this block: the press, if there is one, belongs
@@ -3186,6 +3196,9 @@ module Burl
         # this session -- harmless with the demo seed's short bodies, a
         # real bug the moment a body actually grew past the window. Now
         # virtualised the same way the tree pane always was.
+        # The open remark cards first (plan 185 S2c): they decide the slots
+        # `BodyRows` steps over, and the click reads the same layout.
+        refresh_remark_cards!
         rows = body_rows(wrapped)
         scroll_body_to_caret!(rows, caret_rows[0])
         wrapped.each_with_index do |wl, i|
@@ -3490,6 +3503,9 @@ module Burl
             end
           end
         end
+        # Plan 185 S2c: the open remark cards, on the slot rows `rows`
+        # reserved for them under their lines.
+        draw_remark_cards(rows, wrapped)
 
         draw_rich_toolbar if rich_toolbar_visible?
       end

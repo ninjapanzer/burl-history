@@ -237,17 +237,20 @@ module Burl
     # **`notes.body` is materialised from this table, not written.** Every
     # method below that used to `UPDATE notes SET body` now writes blocks
     # and lets schema.sql's triggers rewrite the column, and there are
-    # exactly two exceptions, both `INSERT INTO notes` (`#create` and
-    # `#restore`), where the row has to exist before a block can reference
-    # it and the value is immediately re-materialised from the blocks that
-    # follow.
+    # exactly three exceptions, all `INSERT INTO notes` (`#create`,
+    # `#restore` and `#archive_section!`), where the row has to exist
+    # before a block can reference it and the value is immediately
+    # re-materialised from the blocks that follow. (This said "two" until
+    # #576's review found `#archive_section!`'s; its body is `''` and
+    # `replace_all` re-materialises it at once, so it was harmless, but
+    # the inventory below is only worth anything if it is complete.)
     #
     # That inventory is the point. #43 and #45 landed in the same batch
     # each correct alone, and the bug lived only where they met -- a body
     # rewritten through a write path neither of their specs knew existed.
     # This changes where body text *comes from*, so the write paths were
-    # counted rather than assumed: `#create`, `#restore`, `#set_body` and
-    # `#bind_link_ids!` are all of them, and `backend/spec/blocks_spec.cr`
+    # counted rather than assumed: `#create`, `#restore`, `#archive_section!`,
+    # `#set_body` and `#bind_link_ids!` are all of them, and `backend/spec/blocks_spec.cr`
     # asserts `body == blocks` after every one.
     getter blocks : Blocks
 
@@ -657,11 +660,18 @@ module Burl
             # Undoing a delete has to give back the *edges* too, and both
             # directions of them were cascaded away with the row: the links
             # this note made (rebuilt from its own body) and the links other
-            # notes made to it (rebuilt from theirs). Rebuilding rather than
+            # notes made to it (rebuilt from theirs, found by title AND by
+            # id -- by title alone missed every id-bound link whose text
+            # differs, #576). Rebuilding rather than
             # remembering is what makes this correct without `delete` having
             # had to capture anything -- ticket #10.
             sync_links!(restored.id, restored.body)
             resync_referrers!(restored.title)
+            # #576: the title scan above cannot find a link bound by id
+            # whose text half no longer matches -- `[[Old::<id>]]` after a
+            # rename, or any embed of one of this note's lines -- and the
+            # delete's cascade took that link's edge.
+            resync_id_referrers!(restored.id, restored.stable_id, blocks)
             # ...and the *marks*, on the same reasoning one table over
             # (#473). `#delete` now sweeps this note's unresolved write
             # conflicts to `'stranded'`, because the cascade takes their
@@ -951,13 +961,15 @@ module Burl
       # from `#sync_links!` outside the window would skip the `touch!`
       # below and leave the note's rows ahead of its hash.
       ids = publishing(id) do
-        written = @blocks.reconcile(id, lines)
+        resupplied = [] of String
+        written = @blocks.reconcile(id, lines, resupplied)
         # From the same array the blocks were written from, not from a
         # re-read of `notes.body`: they are equal by the materialisation's
         # definition, and deriving it here keeps this method's cost
         # independent of the note's size in the way the whole ticket is
         # about.
         sync_links!(id, Blocks.join(lines.map(&.[1])))
+        resync_id_referrers!(id, resupplied.to_set) unless resupplied.empty?
         written
       end
       ids
@@ -997,8 +1009,10 @@ module Burl
                          base : Array(Blocks::Block),
                          side : Blocks::Side) : Blocks::BufferMerge
       merged = publishing(id) do
-        result = @blocks.merge_buffer(id, lines, base, side)
+        resupplied = [] of String
+        result = @blocks.merge_buffer(id, lines, base, side, resupplied)
         sync_links!(id, result.body)
+        resync_id_referrers!(id, resupplied.to_set) unless resupplied.empty?
         result
       end
       merged
@@ -1961,12 +1975,12 @@ module Burl
     # of a note nobody embeds pays one empty query.
     #
     # **What this does not cover:** the opposite direction. A line id that
-    # *reappears* in `id` -- an undo that restores a deleted line with its
-    # old id -- gives a host that has no edge to `id` yet, so it is not in
-    # this query, and its embed stays edgeless until the host's own next
-    # write or a drain's full re-sync (`Import`, `Checkout`). Finding it
-    # here would mean scanning every body for every new line id on every
-    # autosave.
+    # *reappears* in `id` gives a host that has no edge to `id` yet, so it
+    # is not in this query. That case is `#resync_id_referrers!`'s (#576),
+    # reached only for ids that actually came back -- a restored note's,
+    # or ones `Blocks#reconcile` reports as re-supplied -- because finding
+    # it here would mean scanning every body for every new line id on
+    # every autosave.
     private def resync_embedders!(id : Int64) : Nil
       embedders = [] of {Int64, String}
       @db.query(<<-SQL, id) do |rs|
@@ -1978,6 +1992,76 @@ module Burl
         rs.each { embedders << {rs.read(Int64), rs.read(String)} }
       end
       embedders.each { |(src, body)| reconcile_links!(src, body) }
+    end
+
+    # Re-reconciles every note whose body binds `stable_id` -- the note's
+    # own id, or one of `blocks`' line ids -- after the note has come back
+    # (#576, plan 188 R2).
+    #
+    # `#resync_referrers!` finds referrers by TITLE, which is right for a
+    # link that resolves by title and blind to one bound by id whose text
+    # half differs: `[[Second root note::<id>]]` after a rename, and every
+    # embed, `![[Title::<line id>]]`, whose title half is never refreshed.
+    # The delete's `ON DELETE CASCADE` removed that link's edge, so after
+    # the undo the host drew a live link with no row behind it -- empty
+    # LINKS OUT, missing BACKLINKS -- until its own next write or a drain
+    # (measured on 58776670, plan 188's backlog).
+    #
+    # The line ids come from `blocks`, the rows the restore just wrote, and
+    # not from a read: those are exactly the ids that came back, and a
+    # restore with no blocks minted fresh ids that nothing can already
+    # embed. A scan of every body holding a bound link (`::`), parsed and
+    # matched against a set: a restore is an undo, not an autosave, and at
+    # desktop scale this is the same order of work as the title scan above.
+    private def resync_id_referrers!(id : Int64, stable_id : String,
+                                     blocks : Array(Blocks::Block)?) : Nil
+      ids = Set{stable_id}
+      blocks.try &.each { |block| ids << block.stable_id }
+      resync_id_referrers!(id, ids)
+    end
+
+    # The scan itself: every other note whose body binds one of `ids`.
+    #
+    # Also #576's second trigger: a line that comes back with its OLD id
+    # into a note that was never deleted. **The editor's own Ctrl+Z does
+    # this**: `TextEditor`'s undo snapshot carries line ids, so deleting a
+    # line, letting it autosave and pressing Ctrl+Z hands
+    # `#set_body_lines` the deleted line's id again (measured with real
+    # keys on lane-576's binary: the block gone after the first autosave,
+    # back under the same id after the second). The line returns wearing
+    # that id while a host embedding it stayed edgeless --
+    # `#resync_embedders!` only reaches hosts that already have an edge.
+    # (The MCP's `lines` write refuses a stable id the note does not have,
+    # so it is not a way in.) Those two writers scan only the ids
+    # `Blocks#reconcile` reports as re-supplied (named by the caller,
+    # absent from the note), so an ordinary autosave never reaches this.
+    #
+    # **Narrowed in SQL for a few ids**, because an undo is ordinary
+    # editing and the scan's cost is every body holding any bound link:
+    # 550-650 ms on a 3,000-note file when it parsed them all, against
+    # one `instr` per id for SQLite to answer. A restore of a long note
+    # brings back many ids at once, and one `instr` term per id over every
+    # body would cost more than the broad filter, so past
+    # `ID_SCAN_TERMS` it falls back to `'::'` and parses.
+    ID_SCAN_TERMS = 16
+
+    private def resync_id_referrers!(id : Int64, ids : Set(String)) : Nil
+      hosts = [] of {Int64, String}
+      if ids.size <= ID_SCAN_TERMS
+        terms = Array.new(ids.size, "instr(body, ?) > 0").join(" OR ")
+        args = [id.as(DB::Any)] + ids.map(&.as(DB::Any))
+        @db.query("SELECT id, body FROM notes WHERE id != ? AND (#{terms})", args: args) do |rs|
+          rs.each { hosts << {rs.read(Int64), rs.read(String)} }
+        end
+      else
+        @db.query("SELECT id, body FROM notes WHERE id != :id AND instr(body, '::') > 0", id) do |rs|
+          rs.each { hosts << {rs.read(Int64), rs.read(String)} }
+        end
+      end
+      hosts.each do |(host, body)|
+        next unless WikiLinks.extract(body).any? { |ref| (bound = ref.id) && ids.includes?(bound) }
+        reconcile_links!(host, body)
+      end
     end
 
     # Re-extracts the links of every note whose body mentions `[[title`,
@@ -2153,15 +2237,123 @@ module Burl
       # to count rather than trust a list: a read of a *referring* note
       # landed in the same window as a read of an edited one, and nothing
       # about "four body mutators" would have found it.
+      shifted = RichSpans.shift(spans, insertions)
+      before_blocks = @bindings_sink ? @blocks.of(id) : nil
       publishing(id) do
-        @blocks.rewrite_texts(id, Blocks.split(bound))
+        # A referrer with a body and NO blocks rows (plan 280, H2) gets the
+        # blocks that spell its bound body, with fresh ids, instead of the
+        # in-place rewrite -- which refuses any rewrite whose line count
+        # differs from the rows it finds, so a rename crashed on such a
+        # note with `has 0 blocks, not M`. No write path here makes that
+        # state (measured: 0 of 304 notes in a real notebook, with a
+        # positive control), but a hand-restored file can be in it, and
+        # `BodyBlocks.load` already tolerates it on the same terms: the
+        # note repairs itself on its first write. This is that write.
+        #
+        # Asked inside the window, so the answer and the write see the
+        # same rows. A note WITH blocks keeps `#rewrite_texts`, and its
+        # refusal of a real line-count change is untouched.
+        #
+        # The undo record below (lane-renameundo's `Binding`) needs nothing
+        # for this case: `before_blocks` is empty, so it records `lines =
+        # []`, and `#unbind!` skips it -- there was no "before" line to put
+        # back, only a note that had no blocks and now has its first ones.
+        # Those fresh ids are not "resupplied" ones either (lane-576): the
+        # note had no ids for anything to bind to.
+        if @blocks.of(id).empty?
+          @blocks.replace_all(id, bound)
+        else
+          @blocks.rewrite_texts(id, Blocks.split(bound))
+        end
         WriteTransaction.open(@db) do |conn|
-          conn.exec "UPDATE notes SET rich_spans = :spans WHERE id = :id",
-            RichSpans.shift(spans, insertions), id
+          conn.exec "UPDATE notes SET rich_spans = :spans WHERE id = :id", shifted, id
           conn.exec "UPDATE notes SET updated_at = :updated_at WHERE id = :id", updated_at, id
         end
       end
+      if (sink = @bindings_sink) && before_blocks
+        after = Blocks.split(bound)
+        lines = before_blocks.each_with_index.compact_map do |(block, i)|
+          {block.stable_id, block.text, after[i]} unless block.text == after[i]
+        end.to_a
+        sink << Binding.new(id, spans, shifted, lines)
+      end
       bound
+    end
+
+    # --- plan 188 R1: an undo reverses the bindings a title wrote ---------
+    #
+    # `#bind_link_ids!` is the one write into a note other than the one
+    # being changed, and an operation that makes a title start existing
+    # (`#create`, `#rename`, `#restore`, through `#resync_referrers!`)
+    # binds every waiting `[[Title]]` to it. The editor's undo of that
+    # operation used to put the note back and leave those bindings: a
+    # rename undone left `[[Ghost::<X>]]` live and opening X, and a create
+    # undone left `[[Ghost::<dead id>]]` that no later Ghost could ever
+    # answer (measured on 58776670, plan 188's backlog). So an operation
+    # that can be undone records what it bound, and its undo hands the
+    # record to `#unbind!`.
+
+    # One note a binding pass rewrote: its rich spans before and after the
+    # shift, and each line it changed, as {block stable_id, before, after}.
+    record Binding, note_id : Int64, spans_before : String?, spans_after : String?,
+      lines : Array({String, String, String})
+
+    # Where `#bind_link_ids!` reports while a `#recording_bindings` block
+    # runs; nil otherwise, which is every caller but the editor's undo.
+    @bindings_sink : Array(Binding)? = nil
+
+    # Runs the block and returns its value with every binding
+    # `#bind_link_ids!` wrote during it, in order. Nests: an inner
+    # recording sees only its own.
+    def recording_bindings(& : -> T) : {T, Array(Binding)} forall T
+      outer = @bindings_sink
+      sink = [] of Binding
+      @bindings_sink = sink
+      begin
+        result = yield
+      ensure
+        @bindings_sink = outer
+      end
+      {result, sink}
+    end
+
+    # Puts back what `bindings` wrote, newest first, **only where nothing
+    # has moved since**: a note is reverted only if every line the binding
+    # changed still reads what it wrote, and its rich spans are still the
+    # shifted ones. Otherwise that note is left exactly as it is -- a line
+    # somebody edited after the rename is theirs, and half a revert would
+    # leave the spans' offsets describing text that is not there. The
+    # edges follow the text, through `#sync_links!`.
+    #
+    # The same in-place `#rewrite_texts` and the same `updated_at` rule as
+    # the binding it reverses, for the reasons argued there: the line ids
+    # survive, and nothing a reader can see changed.
+    def unbind!(bindings : Array(Binding)) : Nil
+      bindings.reverse_each do |binding|
+        current = @blocks.of(binding.note_id)
+        texts = current.map(&.text)
+        reverted = binding.lines.all? do |(stable_id, before, after)|
+          next false unless i = current.index { |block| block.stable_id == stable_id }
+          next false unless texts[i] == after
+          texts[i] = before
+          true
+        end
+        next if binding.lines.empty?
+        next unless reverted
+        row = @db.query_one?("SELECT rich_spans, updated_at FROM notes WHERE id = :id", binding.note_id) do |rs|
+          {rs.read(String?), rs.read(String)}
+        end
+        next unless row && row[0] == binding.spans_after
+        updated_at = row[1]
+        publishing(binding.note_id) do
+          @blocks.rewrite_texts(binding.note_id, texts)
+          WriteTransaction.open(@db) do |conn|
+            conn.exec "UPDATE notes SET rich_spans = :spans WHERE id = :id", binding.spans_before, binding.note_id
+            conn.exec "UPDATE notes SET updated_at = :updated_at WHERE id = :id", updated_at, binding.note_id
+          end
+        end
+        sync_links!(binding.note_id, texts.join('\n'))
+      end
     end
 
     # The note a `[[link]]` points at, or nil.

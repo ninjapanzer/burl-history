@@ -6243,6 +6243,21 @@ held-edit-ignored	down,edit-body	4	1280x800
 held-rename-ignored	down,rename	4	1280x800
 held-drag-ignored	expand-all,drag:60:186:20:320
 held-writable-now	down	24	1280x800
+
+# **Plan 285, burl-ff's R1: a read-only note takes no attachment.** An
+# archived note (`Retired handoff`, row 7 of `archive-edit-refused`'s
+# world) and a note in a file another program holds both refuse an attach
+# and a drop -- `#editor_refused?`, the editor's own question -- with the
+# footer saying so and nothing stored. Measured on master bb356cac: the
+# archived attach stored the file silently; the archived drop stored it AND
+# wrote its image tag into the archived body; the held attach stored
+# nothing and said nothing; the held drop was refused by the lock with a
+# raw message. A live note's attach and drop are
+# `body-image-inline` and `drop-image-inline`, unchanged.
+roattach-archived-attach	expand-all,down,down,down,down,down,down,down,attach:%WIDE%
+roattach-archived-drop	expand-all,down,down,down,down,down,down,down,drop:%WIDE%
+roattach-held-attach	down,attach:%WIDE%	4	1280x800
+roattach-held-drop	down,drop:%WIDE%	4	1280x800
 archive-readonly-chip	expand-all,down,down,down,down,down,down,down	4	1280x800
 
 # --- Plan note 284, slice 4: a held notebook opened from inside burl ---
@@ -6340,6 +6355,25 @@ inapp-note-link-held-behind	make-other:a-other.burl,file-menu,open-database,brow
 #   -richtext          a richtext line keeps its spans (Q8's callout): line 1's
 #                      bold, italic and colour, and line 3's blue, re-based
 transclusion-embed-nav	expand-all,down,down,down,down,down	4	1280x800
+
+# **Plan 188, images in cards (Paul, 2026-10-06: IMG-2 to IMG-5 approved,
+# a click opens).** A card draws its SOURCE note's picture, resolved
+# against the SOURCE's attachments -- the script attaches both fixtures to
+# `A nested note` and none to the host. Short (400x100) is drawn at its
+# natural size, Tall (200x400) is scaled to the 8-row budget (88x176), and
+# Both puts the two pictures on one card row. Before this, every card drew
+# the alt text, and `body_images` was empty.
+card-image-markdown	expand-all,down,down,down,attach:%WIDE%,attach:%IMAGE%,down,down	4	1280x800
+# The same world in a LIGHT copy (frame IMG-3): exported without its
+# attachment bytes and reopened, so each picture is absent. The card says
+# what the source says, the existing `[image absent: ...]` label, and
+# stays one text row.
+card-image-absent	expand-all,down,down,down,attach:%WIDE%,attach:%IMAGE%,export-stripped,browse-confirm,open-database,browse-down,browse-open,expand-all,down,down,down,down,down	4	1280x800
+# A RICHTEXT card's image span (frame IMG-5): an image span put at the
+# start of `Another one`'s pinned first line, the host the one
+# `transclusion-embed-richtext` builds. Before this the span was left
+# out of the card and its anchor was not drawn.
+card-image-richtext	expand-all,down,down,down,down,attach:%WIDE%,edit-body,rich-image:wide-card.png,escape,up,up,up	4	1280x800
 transclusion-embed-dangling	expand-all,down,down,down,down,down	4	1280x800
 transclusion-embed-note-id-beside-link	expand-all,down,down,down,down,down	4	1280x800
 casefold-accented-link	expand-all,down,down,down,down,down	4	1280x800
@@ -6361,6 +6395,15 @@ p1-escaped-beside-live-embed-edit	expand-all,down,down,down,down,down,edit-body	
 # P1's reading-view half, still open (lane-p1 fixed the source view only):
 # bound-dead-id-spelling-shared-by-embed's note, drawn in the reading view.
 p1-live-embed-beside-dead-plain-read	expand-all,down,down,down,down,down	4	1280x800
+# P2 in the reading view (lane-p1read): an escaped `\![[X::<note id>]]`, a live
+# plain link, beside a malformed card `![[X::<note id>]]` of the same pair.
+p2-escaped-note-id-beside-malformed-card-read	expand-all,down,down,down,down,down	4	1280x800
+# O3 (lane-o3): an unbound missing `[[Bar]]` and a dead bound `[[Bar::D]]`
+# are two missing things, and LINKS OUT has to say which is which.
+links-out-bound-dead-beside-missing	expand-all,down,down,down,down,down	4	1280x800
+# Obs 2 (lane-loutrunc): in burl's own 800x450 window a long missing title
+# gives way and its `(new)` / `(note missing)` is kept whole.
+links-out-long-titles-keep-suffix	expand-all,down,down,down,down,down	4
 transclusion-embed-edit-raw	expand-all,down,down,down,down,down,edit-body	4	1280x800
 transclusion-embed-follows-external	expand-all,down,down,down,down,down	6	1280x800
 transclusion-embed-follows-edit	expand-all,down,down,down,edit-body,click:416:62,type:Edited here: ,escape,click:100:128	4	1280x800
@@ -6529,3 +6572,16 @@ remark-hover-plus	expand-all,edit-body,select-all,clipboard:mine at the desk\na 
 # its digit keep the left half, the remark bar the right, and the footer
 # names both counts.
 remark-and-conflict	expand-all,edit-body,select-all,clipboard:base line,paste,escape,edit-body,select-all,clipboard:mine at the desk,paste,remote-write:0:theirs on the train,annotate:0:is this still true
+# Plan 188 R1: an undo reverses the bindings a title wrote (rename and
+# create). 'Getting started' (GS) links [[Ghost]]; no note is called Ghost.
+# Notes are reselected by burl:// id so selection shifts cannot move the
+# measurement; the click at (466,21) is the link's own box in GS's frame.
+renameundo-rename	expand-all,follow-link:burl://note/0de00000000000000000000000000006,clipboard:Ghost,rename,select-all,paste,rename-commit,follow-link:burl://note/0de00000000000000000000000000002	4	1280x800
+renameundo-rename-undo	expand-all,follow-link:burl://note/0de00000000000000000000000000006,clipboard:Ghost,rename,select-all,paste,rename-commit,undo,follow-link:burl://note/0de00000000000000000000000000002	4	1280x800
+renameundo-rename-undo-redo	expand-all,follow-link:burl://note/0de00000000000000000000000000006,clipboard:Ghost,rename,select-all,paste,rename-commit,undo,redo,follow-link:burl://note/0de00000000000000000000000000002	4	1280x800
+renameundo-rename-undo-real-ghost	expand-all,follow-link:burl://note/0de00000000000000000000000000006,clipboard:Ghost,rename,select-all,paste,rename-commit,undo,follow-link:burl://note/0de00000000000000000000000000006,create-sibling,select-all,clipboard:Ghost,paste,rename-commit,follow-link:burl://note/0de00000000000000000000000000002	4	1280x800
+renameundo-rename-undo-real-ghost-click	expand-all,follow-link:burl://note/0de00000000000000000000000000006,clipboard:Ghost,rename,select-all,paste,rename-commit,undo,follow-link:burl://note/0de00000000000000000000000000006,create-sibling,select-all,clipboard:Ghost,paste,rename-commit,follow-link:burl://note/0de00000000000000000000000000002,click:466:21	4	1280x800
+renameundo-edited-referrer	expand-all,follow-link:burl://note/0de00000000000000000000000000006,clipboard:Ghost,rename,select-all,paste,rename-commit,follow-link:burl://note/0de00000000000000000000000000002,edit-body,type:X,escape,undo,follow-link:burl://note/0de00000000000000000000000000002	4	1280x800
+renameundo-create-undo	expand-all,follow-link:burl://note/0de00000000000000000000000000006,create-sibling,select-all,clipboard:Ghost,paste,rename-commit,undo,undo,follow-link:burl://note/0de00000000000000000000000000002	4	1280x800
+renameundo-create-undo-real-ghost	expand-all,follow-link:burl://note/0de00000000000000000000000000006,create-sibling,select-all,clipboard:Ghost,paste,rename-commit,undo,undo,follow-link:burl://note/0de00000000000000000000000000006,create-sibling,select-all,clipboard:Ghost,paste,rename-commit,follow-link:burl://note/0de00000000000000000000000000002	4	1280x800
+renameundo-create-undo-real-ghost-click	expand-all,follow-link:burl://note/0de00000000000000000000000000006,create-sibling,select-all,clipboard:Ghost,paste,rename-commit,undo,undo,follow-link:burl://note/0de00000000000000000000000000006,create-sibling,select-all,clipboard:Ghost,paste,rename-commit,follow-link:burl://note/0de00000000000000000000000000002,click:466:21	4	1280x800

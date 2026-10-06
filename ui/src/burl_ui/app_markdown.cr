@@ -1284,9 +1284,11 @@ module Burl
             # CONTEXT column's ATTACHMENTS row does. See ADR-0019, which
             # was rejected in favour of precisely that.
             #
-            # Inside an embed card the image would resolve against THIS
-            # note's attachments, not the source's, so it is its alt text.
-            if @md_embedding
+            # Inside an embed card it resolves against the SOURCE note's
+            # attachments (`@card_attachments`, plan 188, frames IMG-2 to
+            # IMG-4). A card with no source to read them from keeps the
+            # alt text, which is what every card drew before.
+            if @md_embedding && @card_attachments.nil?
               append_inline(spans, child, color, size, face, strike)
             else
               append_image(spans, child, size, face, strike)
@@ -1490,8 +1492,15 @@ module Burl
             at = ref.end_index
             next
           end
-          link_color = dangling_link?(ref) ? Palette.link_dangling : Palette.link
-          spans << StyledSpan.new(ref.literal(text), link_color, size, ref,
+          # Asked of the link's raw source partner where it has one, so an
+          # escaped `\![[...]]` is coloured as the plain link it is
+          # (`#reading_dangling?`, app_citations.cr). And the span CARRIES
+          # that partner, so the manifest's recorder, the hover hand and a
+          # click all ask of the same ref the colour did (#97's "one rule
+          # asked twice"): with the literal ref, P2's escaped link drew
+          # live and recorded dangling. Its text is still the literal's.
+          link_color = reading_dangling?(ref) ? Palette.link_dangling : Palette.link
+          spans << StyledSpan.new(ref.literal(text), link_color, size, reading_link(ref),
             face: face, strike: strike)
           at = ref.end_index
         end

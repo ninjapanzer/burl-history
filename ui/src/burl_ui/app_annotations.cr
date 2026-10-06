@@ -309,14 +309,6 @@ module Burl
         @drawn_remark_hits.find(&.covers?(px, py)).try(&.line_id)
       end
 
-      # The line whose card's "+ add remark" row is under the pointer, or
-      # nil: lane-ann2d's click target for starting a remark.
-      def remark_add_line_at(px : Int32, py : Int32) : String?
-        @drawn_remark_cards.find { |c|
-          (a = c.add) && px >= a[0] && px < a[0] + a[2] && py >= a[1] && py < a[1] + a[3]
-        }.try(&.line_id)
-      end
-
       # Rebuilds the open cards' rows and the slots they take, before the
       # body is laid out. Only while editing a markdown note: the reading
       # views cannot place a card until slice 4, and with no slots

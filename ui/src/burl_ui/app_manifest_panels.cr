@@ -254,6 +254,13 @@ module Burl
             end
           end
         end
+        manifest_remarks(j)
+      end
+
+      # Plan 185's remark marks, cards and hover, written beside
+      # `write_conflicts` by `#manifest_conflicts`. Its own method so that
+      # one stays under `burl-shape`'s 60-line limit for a branching def.
+      private def manifest_remarks(j : JSON::Builder) : Nil
         # Plan 185 S2a. `marked` is how many remark marks this frame drew
         # and `lines` the file-wide count behind the footer, two numbers
         # on `write_conflicts`' reasoning: asserting only the second

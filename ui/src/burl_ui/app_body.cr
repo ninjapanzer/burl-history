@@ -2807,10 +2807,9 @@ module Burl
       end
 
       # Rows the source editor draws that are not in the buffer (plan
-      # 185 S2b). Empty until a card has a tenant -- the annotation card
-      # is S2c -- so today every visual row is a wrapped segment and
-      # `BodyRows` changes nothing on screen.
-      @body_card_slots = [] of BodyRows::Slot
+      # 185 S2b): `@body_card_slots`, declared and written only in
+      # app_annotations.cr, whose remark cards are their tenant (one
+      # writer, `burl-seams`' "app state is written in one file").
 
       # Every visual row of the source editor, slots included, over
       # `wrapped`. The draw pass, the click, the spell menu, the link

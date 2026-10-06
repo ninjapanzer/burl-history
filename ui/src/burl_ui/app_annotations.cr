@@ -277,6 +277,11 @@ module Burl
       @remark_card_lines = {} of String => Array(StyledLine)
       @drawn_remark_hits = [] of RemarkHit
       @drawn_remark_cards = [] of DrawnRemarkCard
+      # The rows the source editor draws that are not in the buffer (S2b's
+      # `BodyRows` slots): this frame's open cards. Declared here, beside
+      # its only writers, `#refresh_remark_cards!` and
+      # `#reset_drawn_remarks!`.
+      @body_card_slots = [] of BodyRows::Slot
       # How many remarks a script has seeded, for the pinned `at`.
       @scripted_remarks = 0
 

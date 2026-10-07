@@ -2446,7 +2446,11 @@ module Burl
         # next key then replaced. burl-ff measured it deleting five lines
         # of a note with one click and one key (F1).
         @body_press_consumed = false if clicking || !held
-        consume_body_press! if clicking && remark_card_at?(mx, my)
+        # Only in EditBody: this path is shared by every editor the input
+        # router serves, and a remark editor's own box sits inside a card,
+        # so asking in any mode would swallow the presses that place its
+        # caret.
+        consume_body_press! if clicking && @mode == Mode::EditBody && remark_card_at?(mx, my)
         # #476: a calendar press's latched hold lets go once it moves.
         @body_word_selected = false if body && calendar_hold_released?(mx, my, clicking, held)
         case PressRoute.body_caret(left_pressed: clicking, left_down: held,

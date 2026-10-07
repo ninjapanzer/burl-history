@@ -854,6 +854,18 @@ module Burl
       # to the top of the pane. Two bugs from one line, and both of them
       # invisible to a scripted scenario, which dispatches
       # `open-line-conflict` without a mode change ever mattering.
+      # "This press has been answered": set by an arm that handles a press
+      # in the body pane without placing the caret (plan 185's remark
+      # mark, card and editor), and read by `#update_editor_pointer` as
+      # `@body_toolbar_press` is, so the frames the button stays down for
+      # are swallowed instead of extending a selection. Cleared on the next
+      # press and on release. Every write is in this file (`burl-seams`).
+      @body_press_consumed = false
+
+      def consume_body_press! : Nil
+        @body_press_consumed = true
+      end
+
       private def editing_body? : Bool
         @mode == Mode::EditBody || @mode == Mode::SpellMenu ||
           @mode == Mode::LineConflict
@@ -2029,6 +2041,8 @@ module Burl
           # on the same terms: the caret does not move.
           if remark = remark_block
             toggle_remark_card!(remark)
+            # The hold that follows is this press's, not a drag (F1).
+            consume_body_press!
           else
             gutter_block.try { |block| open_line_conflict!(block) }
           end
@@ -2422,13 +2436,24 @@ module Burl
         # ones to swallow -- and the release frame is where the gesture
         # ends, whether or not another press ever follows it.
         @body_toolbar_press = false if clicking || !held
+        # Plan 185 S2c: the same latch for every press the remark surfaces
+        # answer -- a remark mark's toggle, a press anywhere in a card --
+        # and on the same terms. Such a press is answered on its own frame
+        # without moving the caret, but the mode stays EditBody, so the
+        # frames that follow while the button is held arrive here as a
+        # plain hold and `PressRoute.body_caret` answered DragExtend: a
+        # selection from the caret to wherever the pointer was, which the
+        # next key then replaced. burl-ff measured it deleting five lines
+        # of a note with one click and one key (F1).
+        @body_press_consumed = false if clicking || !held
+        consume_body_press! if clicking && remark_card_at?(mx, my)
         # #476: a calendar press's latched hold lets go once it moves.
         @body_word_selected = false if body && calendar_hold_released?(mx, my, clicking, held)
         case PressRoute.body_caret(left_pressed: clicking, left_down: held,
           shift: extending, accel: @accel_down.call,
           in_body_pane: input_pane_at?(mx, my),
           word_selected: @body_word_selected,
-          toolbar_press: @body_toolbar_press)
+          toolbar_press: @body_toolbar_press || @body_press_consumed)
         in PressRoute::Caret::Ignore
           # Either the mouse is doing nothing in here, or the button is
           # still down after a gesture that has already had its answer --

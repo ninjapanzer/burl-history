@@ -303,6 +303,12 @@ module Burl
         remark_card_open?(line_id) ? close_remark_card!(line_id) : open_remark_card!(line_id)
       end
 
+      # Whether the pointer is over a remark card as drawn last frame: a
+      # press there is the card's, never the caret's (F1).
+      def remark_card_at?(px : Int32, py : Int32) : Bool
+        @drawn_remark_cards.any? { |c| px >= c.x && px < c.x + c.w && py >= c.y && py < c.y + c.h }
+      end
+
       # The line whose remark mark is under the pointer, by the marks as
       # drawn last frame, or nil.
       def remark_mark_at(px : Int32, py : Int32) : String?

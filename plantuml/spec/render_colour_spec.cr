@@ -599,3 +599,21 @@ describe "OracleGeometry on 1.2026.8's short hex" do
     expect_raises(GeometrySteps::Failure, /0 note outlines/) { ColourSpec.step(g, "the note at element 8 is filled \"#FF0000\"") }
   end
 end
+
+# At `ArrowThickness 0.5` an arrow's line is the width of the delay's
+# dotted lifeline piece, which teoz draws outside the lifeline groups in
+# `#181818`: the rule grouped it as an arrow ("8 shapes, parser has 5";
+# burl-ff's p205, p243, p352 of seed 8008, on both versions). A `1,4`
+# line is never a message's. The fixture is p352 on 1.2026.3
+# (o3/reader-delay-thin-arrow.svg).
+describe "OracleGeometry at ArrowThickness 0.5 with a delay" do
+  src = "skinparam ArrowThickness 0.5\nparticipant A\nparticipant B\nparticipant C\nC -> C : self0\nB -> C : m1\n...\n" \
+        "B -> A ++ : act3\nA --> B -- : ret3\nnote right of B : side4\nB -> C : m5"
+
+  it "reads every message, the delay's dotted pieces left out" do
+    g = OracleGeometry.new(OracleSvg.parse(File.read(Path[__DIR__, "fixtures", "render", "o3", "reader-delay-thin-arrow.svg"])),
+      PlantUML.parse(ColourSpec.source(src)))
+    ["message 2's arrow is stroked 0.5 wide", "message 3's arrow is stroked 0.5 wide",
+     "message 4's arrow is stroked dashed 2,2", "message 5's arrow is stroked 0.5 wide"].each { |s| ColourSpec.step(g, s) }
+  end
+end

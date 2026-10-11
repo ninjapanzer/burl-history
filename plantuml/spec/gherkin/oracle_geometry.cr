@@ -280,7 +280,11 @@ class OracleGeometry < GeometrySteps::Geometry
   # a polygon filled in the arrow colour: `#181818` and 1 by default, and
   # the diagram's `ArrowColor` and `ArrowThickness` when set (`skin`;
   # 07 T29, T77). The head polygon keeps stroke width 1 whatever the
-  # thickness (measured 2026-10-11). A shape continues the current message if its y is one of
+  # thickness (measured 2026-10-11). A delay's dotted lifeline piece (`1,4`) is
+  # never one, though teoz draws it outside the lifeline groups, `#181818`
+  # and 0.5 wide, so at `ArrowThickness 0.5` it is every other way an
+  # arrow's line (burl-ff's p205, p243, p352; no arrow is drawn `1,4`: a
+  # reply is 2,2, `ArrowStyle dashed` 7,7 and `dotted` 1,1). A shape continues the current message if its y is one of
   # that message's legs, or if it is the vertical leg joining a new y.
   # Any other shape starts a new message. Size-13 texts drawn straight
   # after a message's shapes are its label, one per line, and a bold one
@@ -368,7 +372,8 @@ class OracleGeometry < GeometrySteps::Geometry
   private def message_shape?(n : OracleSvg::Node) : Bool
     case n.name
     when "line"
-      stroke(n) == arrow_colour && n.style("stroke-width").try(&.to_f?) == @skin.number("arrow", PlantUML::Render::Skin::THICKNESS)
+      stroke(n) == arrow_colour && n.style("stroke-width").try(&.to_f?) == @skin.number("arrow", PlantUML::Render::Skin::THICKNESS) &&
+        n.style("stroke-dasharray") != "1,4"
     when "polygon"
       fill(n) == arrow_colour
     else

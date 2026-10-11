@@ -449,27 +449,35 @@ sits (`defaultFontColor` after `participantFontColor` colours the names
 too); a `<<stereotype>>`-qualified key wins outright. Measured both
 orders for five pairs and one order for two (`render_colour_spec.cr`, `skin.cr`).
 
-**Cosmetic, but only on what the shard refuses: 2.** `participantClickableBackgroundColor`
-and `…BorderColor` paint a participant with a URL. Each stays refused by
-name until its element is drawn. (The nine stereotype font keys were
-here until stereotyped heads were drawn, 2026-10-11.)
+**Cosmetic, but only on what the shard refuses: 3.** `participantClickableBackgroundColor`
+and `…BorderColor` paint a participant with a URL, and `hyperlinkColor`
+a link's text (`#0000FF` by default) in a label, on both versions. Each
+stays refused by name until its element is drawn. (The nine stereotype
+font keys were here until stereotyped heads were drawn, 2026-10-11;
+`hyperlinkColor` was counted under "no change" until a diagram with a
+link was measured, 2026-10-11.)
 
-**No change, with the element drawn: 25.** `<kind>RoundCorner` for
-actor, boundary, control, database, entity, queue and hnote (7);
-`<kind>DiagonalCorner` for those and rnote and note (9);
-`hnoteStereotypeFontColor`, `rnoteStereotypeFontColor`;
-`noteBorderStyle`, `noteRoundCorner`, `noteShadowing false`;
-`arrowHeadColor`, `sequenceLifeLineBorderThickness`,
-`sequenceNewpageSeparatorColor` (teoz draws newpage as pages, and both
-pages are identical) and `hyperlinkColor`. Seven of them are **accepted and
-ignored** under "Match PlantUML" (`Skin::IGNORED`): `actorRoundCorner`,
-`noteBorderStyle`, `noteRoundCorner`, `hnoteStereotypeFontColor`,
-`arrowHeadColor`, `sequenceLifeLineBorderThickness` and
-`queueDiagonalCorner`, each measured again on a diagram drawing every
-element it could reach, byte for byte the plain SVG on 1.2026.3 and
-1.2026.8 (2026-10-11, burl-ff and plan 318 lane-puml-stereo). The other
-18 are refused by name, as an unknown key is: none was measured outside
-these corpora.
+**No change, with the element drawn: 24, all accepted and ignored**
+under "Match PlantUML" (`Skin::IGNORED`; `noteShadowing` with
+`Shadowing`, off only). `<kind>RoundCorner` for actor, boundary,
+control, database, entity, queue and hnote (7); `<kind>DiagonalCorner`
+for those and rnote and note (9); `hnoteStereotypeFontColor`,
+`rnoteStereotypeFontColor`; `noteBorderStyle`, `noteRoundCorner`,
+`noteShadowing false`; `arrowHeadColor`,
+`sequenceLifeLineBorderThickness` and `sequenceNewpageSeparatorColor`.
+Each was measured again on a diagram drawing every element it could
+reach, byte for byte the plain SVG on 1.2026.3 and 1.2026.8: seven by
+burl-ff and plan 318 lane-puml-stereo, the other 17 by lane-puml-geom6
+(2026-10-11, every glyph kind, a note of each shape, a stereotyped
+rnote and a `newpage`, both pages; `noteShadowing true`, the control,
+draws `Shadowing true`'s 3 units of room). Two of them have nothing to
+reach: **neither version draws a note's stereotype**, in any of six note
+forms, and the note is placed exactly as without it (so
+`rnoteStereotypeFontColor` colours nothing; a `<<S>>`-qualified note key,
+`noteBackgroundColor<<S>>`, does colour such a note, fill, border and
+text, on both); and 1.2026.8's page separator stays `#181818` under
+`sequenceNewpageSeparatorColor` and every other colour key measured, and
+turns `#E7E7E7` only under `monochrome reverse`.
 
 **Geometric: 4.** `actorBorderThickness` grows the actor glyph (+7 down
 at 4); `noteTextAlignment right` moves note text; `noteFontStyle bold`

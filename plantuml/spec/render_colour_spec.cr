@@ -62,6 +62,10 @@ module ColourSpec
   MONO_KINDS  = "skinparam monochrome true\nskinparam participantBackgroundColor red\nskinparam ArrowColor blue\nactor Ac\nparticipant P\ncollections Cl\nAc -> P : x\nP -> Cl : y\nnote over Cl : n\ngroup g\nP -> Ac : z\nend"
   GROUP_ELSE  = "skinparam SequenceGroupBorderColor red\nskinparam SequenceGroupBackgroundColor yellow\nskinparam SequenceGroupBodyBackgroundColor #EEFFEE\nskinparam SequenceGroupFontColor blue\nskinparam SequenceGroupHeaderFontColor green\ngroup g [lbl]\nAlice -> Bob : in\nelse e2\nBob -> Alice : back\nend"
   UNDERLINE   = "skinparam sequenceParticipant underline\nparticipant \"A rather long participant name\" as A\nparticipant \"Another long underlined name\" as B\nA -> B : hi"
+  # A visible stereotype's colours (plan 318, lane-puml-stereo): its own
+  # font keys, a kind's and the participant one, the underline the name
+  # alone, and a qualified fill matched part by part, first part first.
+  STEREOTYPE = "skinparam participantStereotypeFontColor blue\nskinparam sequenceParticipant underline\nskinparam participantBackgroundColor<<B>> #AABBCC\nskinparam participantBackgroundColor<<A>> red\nskinparam collectionsStereotypeFontColor green\nparticipant P <<A>> <<B>>\nparticipant Q <<C>> <<B>>\ncollections R <<X>>\nparticipant S <<Y>>\nP -> Q : hi\nQ -> R\nR -> S"
 end
 
 describe PlantUML::Render::Colour do
@@ -296,14 +300,14 @@ describe "the paint steps on the layout (F2), from the resolver" do
   end
 end
 
-# Which keys the shard will draw (07's tally: 93 keys, 91 once
+# Which keys the shard will draw (07's tally: 102 keys, 100 once
 # normalised -- `sequenceArrowColor` is `arrowColor`, and `monochrome`
 # counts its two values once), and the values and contexts it refuses.
 describe "the keys Skin draws" do
   check = ->(body : String) { PlantUML::Render::Skin.check(PlantUML.parse(ColourSpec.source(body))) }
 
   it "is the tally's drawn class, and every one reaches a role" do
-    PlantUML::Render::Skin::DRAWN.size.should eq(91)
+    PlantUML::Render::Skin::DRAWN.size.should eq(100)
     special = %w(monochrome participant)
     (PlantUML::Render::Skin::DRAWN.to_a - PlantUML::Render::Skin::KEYS.keys - PlantUML::Render::Skin::ROOT.keys - special).should eq([] of String)
   end
@@ -311,7 +315,7 @@ describe "the keys Skin draws" do
   it "draws a kind's keys, a stereotype-qualified kind key, and neither what the tally left out nor a qualified non-kind key" do
     {"sequenceArrowColor" => true, "ArrowColor" => true, "participantBackgroundColor<<X>>" => true,
      "sequenceParticipant" => true, "actorBorderThickness" => false, "actorRoundCorner" => false,
-     "participantStereotypeFontColor" => false, "participantDiagonalCorner" => false, "arrowHeadColor" => false,
+     "participantStereotypeFontColor" => true, "participantDiagonalCorner" => false, "arrowHeadColor" => false,
      "noteBorderStyle" => false, "hnoteRoundCorner" => false, "ArrowColor<<X>>" => false}.each do |key, drawn|
       PlantUML::Render::Skin.drawn?(key).should eq(drawn)
     end
@@ -412,6 +416,17 @@ describe "the shard's SVG under 07's cosmetic skinparams" do
     svg, recorded = ColourSpec.shard(ColourSpec::UNDERLINE), File.read(ColourSpec.fixture("colour-underline"))
     SvgGeometry.difference(recorded, svg).should be_nil
     SvgGeometry.paint_difference(recorded, svg).should be_nil
+  end
+
+  # Its widths round in the 4th decimal, as colour-underline's do.
+  it "draws colour-stereotype as the oracle did, to three decimals, and painted alike" do
+    svg, recorded = ColourSpec.shard(ColourSpec::STEREOTYPE), File.read(ColourSpec.fixture("colour-stereotype"))
+    SvgGeometry.difference(recorded, svg).should be_nil
+    SvgGeometry.paint_difference(recorded, svg).should be_nil
+    g = ColourSpec.oracle("colour-stereotype", ColourSpec::STEREOTYPE)
+    ["the head of \"P\" is filled \"#FF0000\"", "the head of \"Q\" is filled \"#AABBCC\"",
+     "the stereotype of the head of \"P\" is filled \"#0000FF\"", "the text of the head of \"P\" is filled \"#000000\"",
+     "the text of the head of \"S\" is underlined"].each { |s| ColourSpec.step(g, s) }
   end
 
   {

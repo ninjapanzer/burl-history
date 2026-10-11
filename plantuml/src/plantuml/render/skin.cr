@@ -33,6 +33,9 @@ module PlantUML::Render
     FONT      = :font
     ROUND     = :round
     STYLE     = :style
+    # A stereotype line's colour: its own keys, and every key that colours
+    # the name too (`stereotype_writes`).
+    STEREO_FONT = :stereofont
 
     alias Role = {String, Symbol}
 
@@ -62,11 +65,18 @@ module PlantUML::Render
       key("#{k}fontcolor", {k, FONT})
       key("#{k}roundcorner", {k, ROUND})
       key("#{k}borderstyle", {k, STYLE})
+      key("#{k}stereotypefontcolor", {k, STEREO_FONT})
       DEFAULTS[{k, FILL}] = "#E2E2F0"
       DEFAULTS[{k, LINE}] = "#181818"
       DEFAULTS[{k, THICKNESS}] = "0.5"
     end
     DEFAULTS[{"participant", ROUND}] = "5"
+    # Measured 2026-10-11 on 1.2026.3 and 1.2026.8 (plan 318,
+    # lane-puml-stereo): `sequenceStereotypeFontColor` colours a
+    # participant's and an actor's stereotype line, and is taken to reach
+    # every kind as the kind keys do (the other six unmeasured); with
+    # `participantStereotypeFontColor` the last written wins.
+    KINDS.each { |k| key("sequencestereotypefontcolor", {k, STEREO_FONT}) }
 
     {"backgroundcolor" => FILL, "bordercolor" => LINE, "borderthickness" => THICKNESS, "fontcolor" => FONT}.each do |suffix, prop|
       NOTES.each { |n| key("note#{suffix}", {n, prop}) }
@@ -158,12 +168,11 @@ module PlantUML::Render
     DEFAULT_FONT = "#000000"
 
     # The keys the emitter draws, normalised (`Skinparam.normalize`): the
-    # 93 "cosmetic, drawn" keys of 07's *Under teoz: the cosmetic rows, key
+    # 102 "cosmetic, drawn" keys of 07's *Under teoz: the cosmetic rows, key
     # by key* (`sequenceArrowColor` and `arrowColor` are one key here).
     # `KEYS` says what a key reaches; this says which the shard honours.
     # The rest of `KEYS` is refused by name as any undrawn key is: a key
-    # that only colours a refused element (`…StereotypeFontColor`), one
-    # that changes nothing (`actorRoundCorner`), one that moves something
+    # that only colours a refused element, one that changes nothing (`actorRoundCorner`), one that moves something
     # (`actorBorderThickness`).
     DRAWN = Set(String).new
 
@@ -172,6 +181,10 @@ module PlantUML::Render
       DRAWN << "#{k}borderthickness" unless k == "actor"
     end
     DRAWN.concat(%w(participantroundcorner collectionsroundcorner hnoteborderstyle rnoteborderstyle rnoteroundcorner))
+    # A stereotype line's colour, drawn since stereotyped heads are
+    # (plan 318, lane-puml-stereo).
+    KINDS.each { |k| DRAWN << "#{k}stereotypefontcolor" }
+    DRAWN << "sequencestereotypefontcolor"
     NOTES.each { |n| %w(backgroundcolor bordercolor fontcolor borderthickness).each { |p| DRAWN << "#{n}#{p}" } }
     DRAWN.concat(%w(arrowcolor arrowfontcolor arrowthickness arrowstyle
       sequencelifelinebordercolor sequencelifelinebackgroundcolor sequencedelaybordercolor sequencedelayfontcolor
@@ -237,9 +250,9 @@ module PlantUML::Render
       new(d)
     end
 
-    # Every skinparam element of the diagram that sets `role`, in source
-    # order, with the stereotype it is qualified by.
-    private def writes(role : Role) : Array({Skinparam, String?})
+    # Every skinparam element of the diagram that sets one of `roles`, in
+    # source order, with the stereotype it is qualified by.
+    private def writes(*roles : Role) : Array({Skinparam, String?})
       found = [] of {Skinparam, String?}
       @diagram.elements.each do |el|
         next unless el.is_a?(Skinparam)
@@ -248,7 +261,7 @@ module PlantUML::Render
         if m = /\A(.*)<<(.*)>>\z/.match(k)
           k, stereo = m[1], m[2].strip
         end
-        hit = KEYS[k]?.try(&.includes?(role)) || ROOT[k]? == role[1]
+        hit = roles.any? { |role| KEYS[k]?.try(&.includes?(role)) || ROOT[k]? == role[1] }
         found << {el, stereo} if hit
       end
       found
@@ -256,21 +269,36 @@ module PlantUML::Render
 
     # The raw value last written for `role`: a stereotype-qualified one
     # matching `stereotype` first, else the last unqualified one, else nil.
+    # A stereotype of several parts is matched part by part, the first part
+    # with a qualified key winning whichever key was written last
+    # (`participantBackgroundColor<<A>>` and `<<B>>` on `<<A>> <<B>>` fill
+    # it as `<<A>>`, on `<<B>> <<A>>` as `<<B>>`; measured 2026-10-11 on
+    # 1.2026.3 and 1.2026.8, with the stereotype hidden or not). A
+    # stereotype line's colour (`STEREO_FONT`) is the last of its own keys
+    # and the name's (`defaultFontColor` or `participantFontColor` written
+    # after `participantStereotypeFontColor` wins, measured the same day).
     def raw(element : String, prop : Symbol, stereotype : String? = nil) : Skinparam?
-      w = writes({element, prop})
+      w = prop == STEREO_FONT ? writes({element, FONT}, {element, STEREO_FONT}) : writes({element, prop})
       if stereotype
-        s = stereotype.downcase
-        w.reverse_each { |el, st| return el if st && st == s }
+        Skin.labels(stereotype).each do |s|
+          w.reverse_each { |el, st| return el if st && st == s }
+        end
       end
       w.reverse_each { |el, st| return el unless st }
       nil
+    end
+
+    # A stereotype's labels as a qualified key names them, in order:
+    # `<<A>> <<B>>` (kept by the parser as `A>> <<B`) is `a` and `b`.
+    def self.labels(stereotype : String) : Array(String)
+      "<<#{stereotype}>>".scan(/<<(.*?)>>/).map(&.[1].strip.downcase)
     end
 
     # A colour role, through `monochrome`: the hex (or `none`) to draw.
     def colour(element : String, prop : Symbol, stereotype : String? = nil) : String?
       v = if el = raw(element, prop, stereotype)
             Colour.parse(el.value, "skinparam #{el.key}", el.line_number)
-          elsif prop == FONT
+          elsif prop == FONT || prop == STEREO_FONT
             DEFAULT_FONT
           else
             DEFAULTS[{element, prop}]?

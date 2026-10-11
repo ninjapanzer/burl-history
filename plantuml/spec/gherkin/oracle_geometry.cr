@@ -191,10 +191,14 @@ class OracleGeometry < GeometrySteps::Geometry
   # its stereotype's `<<...>>` parts with nothing between them
   # (`<<A>> <<B>>` is titled `..A....B..`, 1.2026.3 and 1.2026.8,
   # 2026-10-11). Under `sequenceParticipant underline` the name carries
-  # `<u>` in front (`.u.Alice`, measured 2026-10-11).
+  # `<u>` in front (`.u.Alice`, measured 2026-10-11) and a stereotype does
+  # not (`..X..`, the same day).
   def self.title(p : PlantUML::Participant, hide_stereotype : Bool = false, underline : Bool = false) : String
-    text = (s = p.stereotype) && !hide_stereotype ? "<<#{s}>>".scan(/<<.*?>>/).join(&.[0]) : p.name
-    text = "<u>#{text}" if underline
+    text = if (s = p.stereotype) && !hide_stereotype
+             "<<#{s}>>".scan(/<<.*?>>/).join(&.[0])
+           else
+             underline ? "<u>#{p.name}" : p.name
+           end
     text.gsub { |ch| ch.ascii_alphanumeric? || ch.in?(' ', '-', '_', '.') ? ch : '.' }
   end
 
@@ -622,7 +626,12 @@ class OracleGeometry < GeometrySteps::Geometry
     case ref.kind
     when "head", "footbox"
       n = head_node(ref.name.not_nil!, ref.kind == "footbox") || raise Failure.new("#{ref.text} is not drawn")
-      painted(ref, [n], texts_in(OracleGeometry.bbox([n])))
+      # A head's italic texts are its stereotype lines, the rest its name
+      # (plan 318, lane-puml-stereo).
+      stereo, name = texts_in(OracleGeometry.bbox([n])).partition { |t| t["font-style"]? == "italic" }
+      fills = stereo.map(&.["fill"]?).uniq
+      raise Failure.new("#{ref.text}'s stereotype lines disagree on fill: #{fills.inspect}") if fills.size > 1
+      painted(ref, [n], name).copy_with(stereotype_fill: fills.first?)
     when "lifeline"
       painted(ref, lifeline_lines(ref.name.not_nil!), [] of OracleSvg::Node)
     when "arrow"

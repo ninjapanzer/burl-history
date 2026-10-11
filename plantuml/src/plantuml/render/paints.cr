@@ -84,6 +84,12 @@ module PlantUML::Render
       font(kind.to_s.downcase, stereotype)
     end
 
+    # A head's stereotype line: its own keys or the name's, last written
+    # (`Skin#raw`).
+    def stereotype_font(kind : ParticipantKind, stereotype : String?) : DL::Colour
+      DL::Colour.new(@skin.colour!(kind.to_s.downcase, S::STEREO_FONT, stereotype))
+    end
+
     def underline : String?
       @skin.underline? ? "underline" : nil
     end

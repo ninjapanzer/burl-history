@@ -185,11 +185,22 @@ module PlantUML::Render
     end
 
     # A head or footbox in its kind's paints (`Paints`: the kind's, or a
-    # `<<stereotype>>`-qualified key's for a participant with one).
+    # `<<stereotype>>`-qualified key's for a participant with one). A
+    # stereotype line takes its own colour and is never underlined:
+    # `sequenceParticipant underline` underlines the name alone (measured
+    # 2026-10-11, 1.2026.3 and 1.2026.8).
     def self.draw(l : Draw::Prims, participant : Participant, box : Rect, texts : Array(TextRun), foot : Bool, p : Paints) : Nil
       kind, st = participant.kind, participant.stereotype
       head = p.head(kind, st)
-      text = -> { texts.each { |run| Draw.text(l, run, fill: p.head_font(kind, st), decoration: p.underline) } }
+      text = -> do
+        texts.each do |run|
+          if run.italic
+            Draw.text(l, run, fill: p.stereotype_font(kind, st))
+          else
+            Draw.text(l, run, fill: p.head_font(kind, st), decoration: p.underline)
+          end
+        end
+      end
       case
       when g = GLYPHS[kind]?
         text.call

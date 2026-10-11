@@ -44,11 +44,16 @@ module PlantUML::Render
     # `<<A>><<B>>`, written `..A....B..`, on 1.2026.3 and 1.2026.8,
     # 2026-10-11). Under `hide stereotype` it is the name (`"Long name" as
     # A <<Stereo>>` is titled `Long name`, 2026-10-05). Under
-    # `sequenceParticipant underline` it carries `<u>` in front (`.u.Alice`,
-    # measured 2026-10-11). `Svg.title` writes it as the oracle mangles it.
+    # `sequenceParticipant underline` a name carries `<u>` in front
+    # (`.u.Alice`) and a stereotype does not (`..X..`), as the stereotype
+    # line is not underlined (measured 2026-10-11, 1.2026.3 and 1.2026.8).
+    # `Svg.title` writes it as the oracle mangles it.
     def self.title(p : Participant, hide_stereotype : Bool = false, underline : String? = nil) : String
-      text = (s = p.stereotype) && !hide_stereotype ? Heads.stereotype_parts(s).join : p.name
-      underline ? "<u>#{text}" : text
+      if (s = p.stereotype) && !hide_stereotype
+        Heads.stereotype_parts(s).join
+      else
+        underline ? "<u>#{p.name}" : p.name
+      end
     end
 
     # A column's lifeline: one titled group per unbroken piece, and between

@@ -65,7 +65,7 @@ module ColourSpec
   # A visible stereotype's colours (plan 318, lane-puml-stereo): its own
   # font keys, a kind's and the participant one, the underline the name
   # alone, and a qualified fill matched part by part, first part first.
-  STEREOTYPE = "skinparam participantStereotypeFontColor blue\nskinparam sequenceParticipant underline\nskinparam participantBackgroundColor<<B>> #AABBCC\nskinparam participantBackgroundColor<<A>> red\nskinparam collectionsStereotypeFontColor green\nparticipant P <<A>> <<B>>\nparticipant Q <<C>> <<B>>\ncollections R <<X>>\nparticipant S <<Y>>\nP -> Q : hi\nQ -> R\nR -> S"
+  STEREOTYPE = "skinparam participantStereotypeFontColor blue\nskinparam sequenceParticipant underline\nskinparam participantBackgroundColor<<B>> #AABBCC\nskinparam participantBackgroundColor<<A>> red\nskinparam collectionsStereotypeFontColor green\nparticipant P <<A>> <<B>>\nparticipant Q <<C>> <<B>>\ncollections R <<X>>\nparticipant S <<H>>\nP -> Q : hi\nQ -> R\nR -> S"
 end
 
 describe PlantUML::Render::Colour do

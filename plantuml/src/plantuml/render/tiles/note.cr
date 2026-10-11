@@ -106,8 +106,14 @@ module PlantUML::Render
       true
     end
 
+    # The text block's width: its widest line, and under `skinparam
+    # MinClassWidth N` at least N for a folded note; an hnote and an rnote
+    # keep theirs. Measured 2026-10-11 on 1.2026.3 and 1.2026.8, which
+    # agree (plan 318, lane-puml-geom6): `note over A : n` at 50 is
+    # 50 + 21 wide, and a wider text keeps its width.
     private def text_width(ctx : Context) : Float64
-      lines.max_of? { |l| line_width(ctx, l) } || 0.0
+      w = lines.max_of? { |l| line_width(ctx, l) } || 0.0
+      @note.shape.folded? ? {w, LayoutPass.min_class_width(ctx.diagram)}.max : w
     end
 
     # A11's preferred width, outer padding included: the tile's width.

@@ -649,8 +649,13 @@ module PlantUML::Render
   # space -- `wrapMessageWidth` and `maxMessageSize` do not. No other
   # element moves for either (dividers, groups, legends, box titles,
   # names, delays and refs probed). With a note, each is refused by name.
+  #
+  # MinClassWidth is drawn since 2026-10-11 (plan 318, lane-puml-geom6):
+  # a folded note's text block is at least N (`NoteTile#text_width`), an
+  # hnote's and an rnote's are not, and the columns follow from the
+  # note's width by the rules every note already goes by.
   module NoteSkinparams
-    KEYS = {"minclasswidth" => "MinClassWidth", "wrapwidth" => "wrapWidth"}
+    KEYS = {"wrapwidth" => "wrapWidth"}
 
     def self.check(d : Diagram) : Nil
       note = d.elements.find(&.is_a?(Note)) || return

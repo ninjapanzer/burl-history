@@ -41,7 +41,6 @@ describe "07's geometric skinparams" do
     "skinparam ArrowFontSize 12.5\nA -> B : x"                                                => "skinparam ArrowFontSize 12.5",
     "skinparam actorFontSize 10.0\nactor A\nA -> B : x"                                       => "skinparam actorFontSize 10.0",
     "skinparam defaultFontSize 12.5\nskinparam defaultFontSize 12\nA -> B : x"                => "skinparam defaultFontSize 12.5",
-    "skinparam MinClassWidth 90\nA -> B : m\nnote over A : a note"                            => "skinparam MinClassWidth with a Note",
     "skinparam wrapWidth 120\nA -> B : m\nnote over A : a note"                               => "skinparam wrapWidth with a Note",
     "skinparam SequenceMessagePadding 4\nskinparam SequenceMessageMargin 4\nA -> B : x"       => "skinparam SequenceMessagePadding with SequenceMessageMargin",
     "skinparam SequenceMessageMargin 4\nA -> B"                                               => "an unlabelled message under SequenceMessageMargin",

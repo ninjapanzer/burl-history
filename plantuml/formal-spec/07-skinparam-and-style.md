@@ -378,6 +378,11 @@ follow.
     stroke and dash on both its shapes. `stickman`, or any other value,
     is the stick figure; the value is read in any case, and the last
     one written wins.
+  - `MinClassWidth N` makes a folded note's text block at least N wide
+    (`note over A : n` at 50 draws 50 + 21); an hnote and an rnote keep
+    theirs. Nothing else of a note changes, and the columns follow from
+    the note's width (132 cases: every shape and position, `&`,
+    `across`, groups, N from 30 to 200).
   - `skinparam Padding N` draws its banner, "Please use CSS style
     instead of skinparam padding", on both versions, even at `Padding 0`
     (canvas 205x298 -> 326x319).

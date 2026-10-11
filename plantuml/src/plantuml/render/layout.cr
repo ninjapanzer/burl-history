@@ -535,10 +535,15 @@ module PlantUML::Render
       lines << Heads::Line.new(p.name, @measure.width(p.name, ps))
     end
 
-    # `skinparam MinClassWidth N` (07, T55), 0 when not set.
     private def min_class_width : Float64
+      LayoutPass.min_class_width(@d)
+    end
+
+    # `skinparam MinClassWidth N` (07, T55), 0 when not set. A folded
+    # note's text reads it too (`NoteTile`).
+    def self.min_class_width(d : Diagram) : Float64
       v = nil
-      @d.skinparams.each { |k, value| v = value if Skinparam.normalize(k) == "minclasswidth" }
+      d.skinparams.each { |k, value| v = value if Skinparam.normalize(k) == "minclasswidth" }
       return 0.0 unless v
       n = v.strip.to_i? || raise Refused.new("skinparam MinClassWidth #{v}")
       raise Refused.new("skinparam MinClassWidth #{v}") if n < 0

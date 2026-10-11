@@ -21,37 +21,6 @@ module ScaleSpec
   def self.fixture(dir : String, name : String) : String
     File.read(Path[__DIR__, "fixtures", "render", dir, "#{name}.svg"])
   end
-
-  # What `SvgGeometry` does not compare and a scale changes: the canvas's
-  # `viewBox` and `style` sizes, and each element's font size,
-  # `textLength`, stroke width and dash. nil when they agree to 0.001.
-  def self.scaled_difference(a : String, b : String) : String?
-    ra, rb = OracleSvg.parse(a), OracleSvg.parse(b)
-    {"viewBox"}.each { |k| return "the canvas's #{k}: #{ra[k]} against #{rb[k]}" unless ra[k] == rb[k] }
-    sizes = ->(s : String) { s.scan(/(width|height):(\d+)px/).map(&.[0]) }
-    return "the canvas's style: #{ra["style"]} against #{rb["style"]}" unless sizes.call(ra["style"]) == sizes.call(rb["style"])
-    SvgGeometry.elements(a).zip(SvgGeometry.elements(b)).each_with_index do |(p, q), i|
-      {"font-size", "textLength", "style"}.each do |k|
-        u, v = p[k]?.try { |s| numbers(k, s) }, q[k]?.try { |s| numbers(k, s) }
-        next if u.nil? && v.nil?
-        # 1.2026.8 writes no `textLength` on a one-character text, scaled
-        # or not (`A`, `x`: measured 2026-10-11).
-        next if k == "textLength" && (u.nil? || v.nil?)
-        unless u && v && u.size == v.size && u.zip(v).all? { |x, y| (x - y).abs <= SvgGeometry::TOLERANCE }
-          return "element #{i} <#{p.name}>: #{k} #{p[k]?} against #{q[k]?}"
-        end
-      end
-    end
-    nil
-  end
-
-  # The lengths an attribute holds: of a `style`, its stroke width and
-  # dash only (a colour is not a length, and 1.2026.8's polygons add a
-  # miter limit of 10 that no scale touches).
-  private def self.numbers(k : String, s : String) : Array(Float64)
-    s = s.scan(/stroke-(?:width|dasharray):[^;]*/).join(' ', &.[0]) if k == "style"
-    s.scan(/-?\d+(?:\.\d+)?/).map(&.[0].to_f)
-  end
 end
 
 describe "scale and dpi" do
@@ -71,7 +40,7 @@ describe "scale and dpi" do
       svg = ScaleSpec.pages("#{line}\n#{ScaleSpec::BODY}").first
       recorded = ScaleSpec.fixture("o3", "scale-#{file}")
       SvgGeometry.difference(recorded, svg).should be_nil
-      ScaleSpec.scaled_difference(recorded, svg).should be_nil
+      SvgGeometry.size_difference(recorded, svg).should be_nil
     end
   end
 
@@ -83,7 +52,7 @@ describe "scale and dpi" do
     {"", "-p2"}.each_with_index do |p, i|
       recorded = ScaleSpec.fixture("o8", "scale-200-height-pages#{p}")
       SvgGeometry.difference(recorded, pages[i]).should be_nil
-      ScaleSpec.scaled_difference(recorded, pages[i]).should be_nil
+      SvgGeometry.size_difference(recorded, pages[i]).should be_nil
     end
   end
 

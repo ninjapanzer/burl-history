@@ -55,7 +55,7 @@ module PlantUML::Render
     BLANK = "\u00A0"
 
     private def line_width(ctx : Context, l : String) : Float64
-      NoteTile.written_width(ctx, l == BLANK ? " " : l, NOTE_SIZE)
+      NoteTile.written_width(ctx, l == BLANK ? " " : l, ctx.font_size(nil, NOTE_SIZE))
     end
 
     TAB_STOP = 8 # spaces' widths, from the line's start
@@ -82,8 +82,28 @@ module PlantUML::Render
       start + ctx.measure.width(piece, size)
     end
 
-    private def padding : {Float64, Float64, Float64, Float64}
-      PADDING[@note.shape]
+    # Under `defaultTextAlignment center` a folded note's left padding is
+    # its right one, 15, so it is 9 wider; the other shapes keep theirs.
+    private def padding(ctx : Context) : {Float64, Float64, Float64, Float64}
+      left, right, top, bottom = PADDING[@note.shape]
+      left = right if @note.shape.folded? && centred?(ctx)
+      {left, right, top, bottom}
+    end
+
+    # `skinparam defaultTextAlignment center` (07, T58): each line centred
+    # in a block as wide as the widest, in every shape (measured
+    # 2026-10-11 on 1.2026.3 and 1.2026.8, which agree, plan 318
+    # lane-puml-geom6: `note over A : x\nlonger line` draws `x` at 59.263,
+    # 30 + (65.403 - 6.877) / 2, in a box 9 wider; an hnote and an rnote
+    # centre it the same way in an unchanged box). How a line's spaces or
+    # tabs at either end centre is not measured, so such a line is
+    # refused by name.
+    private def centred?(ctx : Context) : Bool
+      return false unless TextAlignment.default(ctx)
+      if lines.any? { |l| l != BLANK && (l != l.strip || l.includes?('\t')) }
+        raise Refused.new("defaultTextAlignment with spaces or a tab at a note line's end", @note.line_number)
+      end
+      true
     end
 
     private def text_width(ctx : Context) : Float64
@@ -92,13 +112,13 @@ module PlantUML::Render
 
     # A11's preferred width, outer padding included: the tile's width.
     def preferred_width(ctx : Context) : Float64
-      left, right, _, _ = padding
+      left, right, _, _ = padding(ctx)
       text_width(ctx) + left + right + 2 * MARGIN
     end
 
     def height(ctx : Context) : Float64
-      _, _, top, bottom = padding
-      lines.size * ctx.measure.line_height(NOTE_SIZE) + top + bottom + 2 * MARGIN
+      _, _, top, bottom = padding(ctx)
+      lines.size * ctx.measure.line_height(ctx.font_size(nil, NOTE_SIZE)) + top + bottom + 2 * MARGIN
     end
 
     # A `&` row's contact (§8.14): half the tile's height, for every shape
@@ -247,13 +267,14 @@ module PlantUML::Render
       lo, hi, text_left = span(ctx)
       x, y = layout.cx(lo) + MARGIN, layout.cy(@top) + MARGIN
       ink = Rect.new(x, y, (hi - lo - 2 * MARGIN).to_i.to_f, (height(ctx) - 2 * MARGIN).to_i.to_f)
-      pad_left, _, pad_top, _ = padding
+      pad_left, _, pad_top, _ = padding(ctx)
+      block = centred?(ctx) ? text_width(ctx) : nil
       tx = layout.cx(text_left) + MARGIN + pad_left
-      lh = ctx.measure.line_height(NOTE_SIZE)
-      ascent = ctx.measure.ascent(NOTE_SIZE)
+      lh = ctx.measure.line_height(ctx.font_size(nil, NOTE_SIZE))
+      ascent = ctx.measure.ascent(ctx.font_size(nil, NOTE_SIZE))
       runs = lines.each_with_index.flat_map do |l, i|
-        NoteTile.drawn_runs(ctx, l, NOTE_SIZE).map do |text, dx|
-          TextRun.new(text, tx + dx, y + pad_top + ascent + i * lh, line_width(ctx, text), NOTE_SIZE)
+        NoteTile.drawn_runs(ctx, l, ctx.font_size(nil, NOTE_SIZE)).map do |text, dx|
+          TextRun.new(text, tx + dx + (block.try { |b| (b - line_width(ctx, l)) / 2 } || 0.0), y + pad_top + ascent + i * lh, line_width(ctx, text), ctx.font_size(nil, NOTE_SIZE))
         end
       end.to_a
       NoteDraw.new(@note, index, ink, runs)
@@ -526,4 +547,12 @@ module PlantUML::Render
       n.texts.each { |t| text(l, t, fill: p.note_font(shape)) }
     end
   end
+end
+
+module PlantUML::Render
+  # Every text here is drawn at `defaultFontSize` when it is set (07, T46),
+  # and under `defaultTextAlignment center` (T58) as NoteTile says
+  # (measured 2026-10-11 on 1.2026.3 and 1.2026.8, plan 318 lane-puml-geom6).
+  FontSizes.honours(Note)
+  TextAlignment.honours(Note)
 end

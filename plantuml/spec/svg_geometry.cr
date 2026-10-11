@@ -24,6 +24,38 @@ module SvgGeometry
     s.scan(/-?\d+(?:\.\d+)?/).map(&.[0].to_f)
   end
 
+  # What `difference` does not compare and a scale or a font size changes
+  # (plan 318, lane-puml-geom6): the canvas's `viewBox` and `style`
+  # sizes, and each element's font size, `textLength`, stroke width and
+  # dash, in document order. nil when they agree to `TOLERANCE`.
+  def self.size_difference(a : String, b : String) : String?
+    ra, rb = OracleSvg.parse(a), OracleSvg.parse(b)
+    return "the canvas's viewBox: #{ra["viewBox"]} against #{rb["viewBox"]}" unless ra["viewBox"] == rb["viewBox"]
+    sizes = ->(s : String) { s.scan(/(width|height):(\d+)px/).map(&.[0]) }
+    return "the canvas's style: #{ra["style"]} against #{rb["style"]}" unless sizes.call(ra["style"]) == sizes.call(rb["style"])
+    elements(a).zip(elements(b)).each_with_index do |(p, q), i|
+      {"font-size", "textLength", "style"}.each do |k|
+        u, v = p[k]?.try { |s| lengths(k, s) }, q[k]?.try { |s| lengths(k, s) }
+        next if u.nil? && v.nil?
+        # 1.2026.8 writes no `textLength` on a one-character text (`A`,
+        # `x`: measured 2026-10-11).
+        next if k == "textLength" && (u.nil? || v.nil?)
+        unless u && v && u.size == v.size && u.zip(v).all? { |x, y| (x - y).abs <= TOLERANCE }
+          return "element #{i} <#{p.name}>: #{k} #{p[k]?} against #{q[k]?}"
+        end
+      end
+    end
+    nil
+  end
+
+  # The lengths an attribute holds: of a `style`, its stroke width and
+  # dash only (a colour is not a length, and 1.2026.8's polygons add a
+  # miter limit of 10 that nothing scales).
+  private def self.lengths(k : String, s : String) : Array(Float64)
+    s = s.scan(/stroke-(?:width|dasharray):[^;]*/).join(' ', &.[0]) if k == "style"
+    numbers(s)
+  end
+
   # nil when `a` and `b` draw alike, else the first difference, named.
   def self.difference(a : String, b : String) : String?
     sa, sb = OracleSvg.parse(a), OracleSvg.parse(b)

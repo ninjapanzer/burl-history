@@ -29,12 +29,11 @@ describe "07's geometric skinparams" do
   end
 
   {
-    "skinparam defaultFontSize 20\nA -> B : x\nnote left : n"                                 => "skinparam defaultFontSize with a Note",
-    "skinparam defaultFontSize 20\nA -> B : x\n== d ==\nA -> B"                               => "skinparam defaultFontSize with a Divider",
+    "skinparam defaultFontSize 20\nA -> B : x\nactivate B"                                    => "skinparam defaultFontSize with a Lifeline",
     "skinparam participantFontSize 0\nA -> B"                                                 => "skinparam participantFontSize 0",
     "skinparam ArrowFontSize big\nA -> B : x"                                                 => "skinparam ArrowFontSize big",
     "skinparam style rose\nA -> B"                                                            => "skinparam style rose",
-    "skinparam defaultTextAlignment center\nA -> B : x\nnote left : n"                        => "skinparam defaultTextAlignment with a Note",
+    "skinparam defaultTextAlignment center\nA -> B : x\nactivate B"                           => "skinparam defaultTextAlignment with a Lifeline",
     "skinparam defaultTextAlignment center\nskinparam sequenceMessageAlign right\nA -> B : x" => "skinparam defaultTextAlignment with sequenceMessageAlign",
     "skinparam defaultTextAlignment right\nA -> B : x"                                        => "skinparam defaultTextAlignment right",
     "skinparam Shadowing true\nA -> B : x"                                                    => "skinparam Shadowing true",

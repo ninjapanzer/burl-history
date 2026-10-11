@@ -50,15 +50,15 @@ module PlantUML::Render
     # A line's width as written, trailing spaces and tabs included (a
     # note's rule, `NoteTile.written_width`).
     private def line_width(ctx : Context, l : String) : Float64
-      NoteTile.written_width(ctx, l == NoteTile::BLANK ? " " : l, TEXT_SIZE)
+      NoteTile.written_width(ctx, l == NoteTile::BLANK ? " " : l, ctx.font_size(nil, TEXT_SIZE))
     end
 
     private def header_height(ctx : Context) : Float64
-      ctx.measure.line_height(KEYWORD_SIZE) + 2
+      ctx.measure.line_height(ctx.font_size(nil, KEYWORD_SIZE)) + 2
     end
 
     private def frame_height(ctx : Context) : Float64
-      header_height(ctx) + lines.size * ctx.measure.line_height(TEXT_SIZE) + FRAME_EXTRA
+      header_height(ctx) + lines.size * ctx.measure.line_height(ctx.font_size(nil, TEXT_SIZE)) + FRAME_EXTRA
     end
 
     def height(ctx : Context) : Float64
@@ -66,7 +66,7 @@ module PlantUML::Render
     end
 
     private def tab_width(ctx : Context) : Float64
-      ctx.measure.width(KEYWORD, KEYWORD_SIZE, bold: true) + TAB_EXTRA
+      ctx.measure.width(KEYWORD, ctx.font_size(nil, KEYWORD_SIZE), bold: true) + TAB_EXTRA
     end
 
     # The frame's least width: its tab, and its widest line padded.
@@ -105,17 +105,17 @@ module PlantUML::Render
       frame = Rect.new(layout.cx(left), top, right - left, frame_height(ctx))
       tab = Rect.new(frame.x, top, tab_width(ctx).to_i.to_f, header_height(ctx).to_i.to_f)
       m = ctx.measure
-      kw = TextRun.new(KEYWORD, frame.x + KEYWORD_X, top + 2 + m.ascent(KEYWORD_SIZE),
-        m.width(KEYWORD, KEYWORD_SIZE, bold: true), KEYWORD_SIZE)
-      first = top + tab.h + TEXT_TOP + m.ascent(TEXT_SIZE)
+      kw = TextRun.new(KEYWORD, frame.x + KEYWORD_X, top + 2 + m.ascent(ctx.font_size(nil, KEYWORD_SIZE)),
+        m.width(KEYWORD, ctx.font_size(nil, KEYWORD_SIZE), bold: true), ctx.font_size(nil, KEYWORD_SIZE))
+      first = top + tab.h + TEXT_TOP + m.ascent(ctx.font_size(nil, TEXT_SIZE))
       runs = lines.each_with_index.flat_map do |l, i|
         # Centred as written, drawn trimmed from where it would have
         # started, a run per tab-cut piece (a note's rule,
         # `NoteTile.drawn_runs`; burl-ff, 2026-10-11: `ab     ` drew
         # untrimmed, `  cd` drew its spaces as text).
         x = frame.x + (frame.w - line_width(ctx, l)) / 2
-        NoteTile.drawn_runs(ctx, l, TEXT_SIZE).map do |text, dx|
-          TextRun.new(text, x + dx, first + i * m.line_height(TEXT_SIZE), line_width(ctx, text), TEXT_SIZE)
+        NoteTile.drawn_runs(ctx, l, ctx.font_size(nil, TEXT_SIZE)).map do |text, dx|
+          TextRun.new(text, x + dx, first + i * m.line_height(ctx.font_size(nil, TEXT_SIZE)), line_width(ctx, text), ctx.font_size(nil, TEXT_SIZE))
         end
       end.to_a
       RefDraw.new(frame, tab, kw, runs)
@@ -150,4 +150,13 @@ module PlantUML::Render
       r.texts.each { |t| text(l, t, fill: p.ref_font) }
     end
   end
+end
+
+module PlantUML::Render
+  # Every text here is drawn at `defaultFontSize` when it is set (07, T46),
+  # and exactly as before under `defaultTextAlignment center` (T58): it
+  # moves no text of these (measured 2026-10-11 on 1.2026.3 and 1.2026.8,
+  # plan 318 lane-puml-geom6).
+  FontSizes.honours(Ref)
+  TextAlignment.honours(Ref)
 end

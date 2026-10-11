@@ -662,3 +662,15 @@ module PlantUML::Render
     end
   end
 end
+
+module PlantUML::Render
+  # `skinparam maxAsciiMessageLength` (07, T74) is the text art's: it
+  # stops the classic engine's columns making room for labels, and moved
+  # 1.2026.3's classic SVG 4 left. Under teoz it changes nothing: the SVG
+  # with it is byte for byte the SVG without, on 1.2026.3 and 1.2026.8,
+  # for 3, 0, -1, 1000 and `abc`, on two diagrams drawing every element
+  # the shard draws and an actor diagram (measured 2026-10-11, plan 318
+  # lane-puml-geom6). So the layout accepts and ignores it; `Txt`, which
+  # is the classic engine's text art, still refuses it.
+  DiagramChecks.accept_skinparam("maxasciimessagelength")
+end

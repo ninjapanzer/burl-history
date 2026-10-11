@@ -364,6 +364,23 @@ follow.
   measured diagram from 296x170 to 245x170. The Bob->Carol line
   shortens from x2 255.50 to 133.25 (T120 against T119).
 - `ParticipantPadding` draws the same banner under teoz (T123).
+- Measured 2026-10-11 on 1.2026.3 and 1.2026.8, which agree (plan 318,
+  lane-puml-geom6):
+  - `maxAsciiMessageLength` changes nothing under teoz: the SVG is byte
+    for byte the same for 3, 0, -1, 1000 and `abc`, on
+    `tools/cosmetic-diff`'s two corpora and on an actor diagram. T74's
+    shift of 4 is the classic engine's.
+  - `actorStyle awesome` draws a 16-radius head over a filled shoulder
+    path and measures 55 by 61 (the stick figure 27 by 60); `hollow` a
+    4.5-radius head over a filled figure outline whose diagonals are
+    3√2, 26 by 33. Each is drawn 1 smaller than it measures, centred on
+    the lifeline, with the name under it, and takes the actor's fill,
+    stroke and dash on both its shapes. `stickman`, or any other value,
+    is the stick figure; the value is read in any case, and the last
+    one written wins.
+  - `skinparam Padding N` draws its banner, "Please use CSS style
+    instead of skinparam padding", on both versions, even at `Padding 0`
+    (canvas 205x298 -> 326x319).
 
 ### `hide` / `show`
 

@@ -79,12 +79,9 @@ end
 # The rest are refused here.
 describe "07's geometric rows this slice does not draw" do
   {
-    "skinparam Padding 10\nA -> B : x"                  => "skinparam Padding",
-    "skinparam defaultFontName Courier\nA -> B : x"     => "skinparam defaultFontName",
-    "skinparam titleFontSize 20\nA -> B : x"            => "skinparam titleFontSize",
-    "skinparam actorStyle awesome\nactor A\nA -> B : x" => "skinparam actorStyle",
-    "skinparam actorStyle hollow\nactor A\nA -> B : x"  => "skinparam actorStyle",
-    "skinparam maxAsciiMessageLength 3\nA -> B : x"     => "skinparam maxAsciiMessageLength",
+    "skinparam Padding 10\nA -> B : x"              => "skinparam Padding",
+    "skinparam defaultFontName Courier\nA -> B : x" => "skinparam defaultFontName",
+    "skinparam titleFontSize 20\nA -> B : x"        => "skinparam titleFontSize",
   }.each do |body, reason|
     it "refuses #{reason} (#{body.lines.first})" do
       expect_raises(PlantUML::Render::Refused, reason) do
@@ -97,7 +94,10 @@ end
 # The tally CONFORMANCE.md cites: each of 07's 22 geometric rows, as one
 # source, is either drawn -- differently from the same source without
 # it, so it is not ignored -- or refused with its name. The fixtures
-# above and in render_spec.cr hold what "drawn" draws.
+# above and in render_spec.cr hold what "drawn" draws. One row is
+# geometric only in the classic engine: `maxAsciiMessageLength` changes
+# no teoz SVG on either version (measured 2026-10-11, lane-puml-geom6),
+# so it is `:ignored`, drawn exactly as the source without it.
 describe "07's 22 geometric rows" do
   it "draws or refuses by name each of 07's 22 geometric rows" do
     rows = {
@@ -117,17 +117,20 @@ describe "07's 22 geometric rows" do
       "skinparam SequenceMessagePadding 10"      => {"A -> B : x", nil},
       "skinparam SequenceMessageMargin 10"       => {"A -> B : x", nil},
       "skinparam defaultTextAlignment center"    => {"participant A\nparticipant B\nparticipant C\nA -> C : x", nil},
-      "skinparam actorStyle awesome"             => {"actor A\nA -> B : x", "skinparam actorStyle"},
+      "skinparam actorStyle awesome"             => {"actor A\nA -> B : x", nil},
       "skinparam dpi 192"                        => {"A -> B : x", nil},
       "scale 2"                                  => {"A -> B : x", nil},
-      "skinparam maxAsciiMessageLength 3"        => {"A -> B : x", "skinparam maxAsciiMessageLength"},
+      "skinparam maxAsciiMessageLength 3"        => {"A -> B : x", :ignored},
       "skinparam footbox hide"                   => {"A -> B : x", nil},
       "skin rose"                                => {"A -> B : x", "an incomplete or refused diagram"},
     }
     rows.size.should eq(22)
     draw = ->(src : String) { PlantUML::Render::Svg.render(PlantUML::Render::Layout.compute(PlantUML.parse("@startuml\n!pragma teoz true\n#{src}\n@enduml\n"))) }
     rows.each do |param, (body, refusal)|
-      if refusal
+      case refusal
+      when :ignored
+        draw.call("#{param}\n#{body}").should eq(draw.call(body))
+      when String
         expect_raises(PlantUML::Render::Refused, refusal) { draw.call("#{param}\n#{body}") }
       else
         draw.call("#{param}\n#{body}").should_not eq(draw.call(body))

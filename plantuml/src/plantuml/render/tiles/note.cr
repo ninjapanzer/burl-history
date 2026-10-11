@@ -112,8 +112,55 @@ module PlantUML::Render
     # agree (plan 318, lane-puml-geom6): `note over A : n` at 50 is
     # 50 + 21 wide, and a wider text keeps its width.
     private def text_width(ctx : Context) : Float64
-      w = lines.max_of? { |l| line_width(ctx, l) } || 0.0
+      w = if rows = wrapped(ctx)
+            rows.max_of? { |r| r.sum { |t| ctx.measure.width(t, ctx.font_size(nil, NOTE_SIZE)) } } || 0.0
+          else
+            lines.max_of? { |l| line_width(ctx, l) } || 0.0
+          end
       @note.shape.folded? ? {w, LayoutPass.min_class_width(ctx.diagram)}.max : w
+    end
+
+    # `skinparam wrapWidth N` (07, T3): each line cut into words and
+    # wrapped greedily, a word joining its line while the line stays at
+    # most N wide and a wider word standing alone, unbroken; each word
+    # drawn as its own text with a no-break space's text between, as a
+    # wrapped message label is (`MessageLabel`). Every shape, every
+    # position. `wrapMessageWidth` and `maxMessageSize` do not reach a
+    # note. Measured 2026-10-11 on 1.2026.3 and 1.2026.8, which agree
+    # (plan 318, lane-puml-geom6): `a note with many words that would
+    # wrap somewhere` at 60 draws `a note` over seven single words. A line
+    # with a run of spaces, spaces at an end or a tab, and wrapping under
+    # `defaultTextAlignment center`, are unmeasured and refused by name.
+    # nil when no wrap is set: each line as written.
+    def wrapped(ctx : Context) : Array(Array(String))?
+      v = ctx.skinparam("wrapwidth") || return nil
+      n = v.strip.to_i?
+      raise Refused.new("skinparam wrapWidth #{v}", @note.line_number) unless n && n > 0
+      raise Refused.new("wrapWidth with defaultTextAlignment center on a note", @note.line_number) if TextAlignment.default(ctx)
+      size = ctx.font_size(nil, NOTE_SIZE)
+      space = ctx.measure.width(" ", size)
+      lines.flat_map do |l|
+        next [[l]] if l == BLANK
+        if l.includes?("  ") || l != l.strip || l.includes?('\t')
+          raise Refused.new("a wrapped note line with a run of spaces or a tab", @note.line_number)
+        end
+        rows = [[] of String]
+        width = 0.0
+        l.split(' ').each do |word|
+          w = ctx.measure.width(word, size)
+          if rows.last.empty?
+            rows.last << word
+            width = w
+          elsif width + space + w <= n
+            rows.last << MessageLabel::NBSP << word
+            width += space + w
+          else
+            rows << [word]
+            width = w
+          end
+        end
+        rows
+      end
     end
 
     # A11's preferred width, outer padding included: the tile's width.
@@ -124,7 +171,8 @@ module PlantUML::Render
 
     def height(ctx : Context) : Float64
       _, _, top, bottom = padding(ctx)
-      lines.size * ctx.measure.line_height(ctx.font_size(nil, NOTE_SIZE)) + top + bottom + 2 * MARGIN
+      rows = wrapped(ctx).try(&.size) || lines.size
+      rows * ctx.measure.line_height(ctx.font_size(nil, NOTE_SIZE)) + top + bottom + 2 * MARGIN
     end
 
     # A `&` row's contact (§8.14): half the tile's height, for every shape
@@ -278,6 +326,19 @@ module PlantUML::Render
       tx = layout.cx(text_left) + MARGIN + pad_left
       lh = ctx.measure.line_height(ctx.font_size(nil, NOTE_SIZE))
       ascent = ctx.measure.ascent(ctx.font_size(nil, NOTE_SIZE))
+      if rows = wrapped(ctx)
+        size = ctx.font_size(nil, NOTE_SIZE)
+        runs = rows.each_with_index.flat_map do |row, i|
+          dx = 0.0
+          row.map do |t|
+            w = ctx.measure.width(t, size)
+            run = TextRun.new(t, tx + dx, y + pad_top + ascent + i * lh, w, size)
+            dx += w
+            run
+          end
+        end.to_a
+        return NoteDraw.new(@note, index, ink, runs)
+      end
       runs = lines.each_with_index.flat_map do |l, i|
         NoteTile.drawn_runs(ctx, l, ctx.font_size(nil, NOTE_SIZE)).map do |text, dx|
           TextRun.new(text, tx + dx + (block.try { |b| (b - line_width(ctx, l)) / 2 } || 0.0), y + pad_top + ascent + i * lh, line_width(ctx, text), ctx.font_size(nil, NOTE_SIZE))

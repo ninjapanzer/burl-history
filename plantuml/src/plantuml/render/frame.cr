@@ -640,35 +640,6 @@ module PlantUML::Render
 end
 
 module PlantUML::Render
-  # Two of 07's skinparams that reach notes as well as what slice 6 draws,
-  # measured on 1.2026.3 on 2026-10-05 (burl-ff's probe: s447, s272):
-  # `MinClassWidth N` widens a plain note's text block to at least N
-  # (`note over A : a note` at 90: 111 wide, not 59), moving the columns
-  # by an amount not yet measured for every note position, and
-  # `wrapWidth N` wraps a note's text at N, one text run per word and
-  # space -- `wrapMessageWidth` and `maxMessageSize` do not. No other
-  # element moves for either (dividers, groups, legends, box titles,
-  # names, delays and refs probed). With a note, each is refused by name.
-  #
-  # MinClassWidth is drawn since 2026-10-11 (plan 318, lane-puml-geom6):
-  # a folded note's text block is at least N (`NoteTile#text_width`), an
-  # hnote's and an rnote's are not, and the columns follow from the
-  # note's width by the rules every note already goes by.
-  module NoteSkinparams
-    KEYS = {"wrapwidth" => "wrapWidth"}
-
-    def self.check(d : Diagram) : Nil
-      note = d.elements.find(&.is_a?(Note)) || return
-      d.skinparams.each_key do |k|
-        if name = KEYS[Skinparam.normalize(k)]?
-          raise Refused.new("skinparam #{name} with a Note", note.line_number)
-        end
-      end
-    end
-  end
-end
-
-module PlantUML::Render
   # `skinparam maxAsciiMessageLength` (07, T74) is the text art's: it
   # stops the classic engine's columns making room for labels, and moved
   # 1.2026.3's classic SVG 4 left. Under teoz it changes nothing: the SVG

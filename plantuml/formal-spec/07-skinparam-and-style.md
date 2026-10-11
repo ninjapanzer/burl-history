@@ -383,6 +383,11 @@ follow.
     theirs. Nothing else of a note changes, and the columns follow from
     the note's width (132 cases: every shape and position, `&`,
     `across`, groups, N from 30 to 200).
+  - `wrapWidth N` wraps a note's text as a message's label: greedily,
+    a word joining its line while the line stays at most N wide, a wider
+    word alone and unbroken, each `\n` line wrapped on its own, each
+    word its own text with a no-break space's text between. Every shape
+    and position (30 cases at 60, 120 and 200).
   - `skinparam Padding N` draws its banner, "Please use CSS style
     instead of skinparam padding", on both versions, even at `Padding 0`
     (canvas 205x298 -> 326x319).

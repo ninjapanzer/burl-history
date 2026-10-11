@@ -490,7 +490,6 @@ module PlantUML::Render
       MessageTile.strict?(d)
       TextAlignment.check(d)
       Shadowing.check(d)
-      NoteSkinparams.check(d)
       {"title" => d.title, "header" => d.header, "footer" => d.footer, "caption" => d.caption}.each do |what, value|
         raise Refused.new(what) if value
       end

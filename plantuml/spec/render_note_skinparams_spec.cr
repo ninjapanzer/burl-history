@@ -53,3 +53,35 @@ describe "skinparam MinClassWidth with a note" do
     end
   end
 end
+
+# `wrapWidth N` (07, T3) wraps a note's text as it wraps a message's
+# label: greedily, word by word, each word its own text with a no-break
+# space's between. Every shape and position; 30 cases at 60, 120 and 200
+# equal both versions (1.2026.8 writing the no-break space raw).
+describe "skinparam wrapWidth with a note" do
+  {
+    "wrap-note-over-60"         => "skinparam wrapWidth 60\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nnote over A : a note with many words that would wrap somewhere",
+    "wrap-note-left-120"        => "skinparam wrapWidth 120\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nnote left of A : a note with many words that would wrap somewhere",
+    "wrap-note-right-200"       => "skinparam wrapWidth 200\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nnote right of A : a note with many words that would wrap somewhere",
+    "wrap-hnote-60"             => "skinparam wrapWidth 60\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nhnote over A : a note with many words that would wrap somewhere",
+    "wrap-rnote-120"            => "skinparam wrapWidth 120\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nrnote over A : a note with many words that would wrap somewhere",
+    "wrap-note-two-columns-120" => "skinparam wrapWidth 120\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nnote over A, C : a note with many words that would wrap somewhere",
+    "wrap-note-lines-60"        => "skinparam wrapWidth 60\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nnote over A : first line here\\nsecond line is longer than the first",
+    "wrap-note-long-word-60"    => "skinparam wrapWidth 60\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nnote over A : averyveryverylongsingleword and more",
+    "wrap-note-message-60"      => "skinparam wrapWidth 60\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nnote right : on the message with words to wrap",
+    "wrap-note-message-120"     => "skinparam wrapWidth 120\nparticipant A\nparticipant B\nparticipant C\nA -> B : m\nnote right : on the message with words to wrap",
+  }.each do |file, body|
+    it "draws #{body.lines.last} as the oracle does (#{file})" do
+      NoteSkinparamSpec.holds(file, body)
+    end
+  end
+
+  it "refuses what it has not measured, by name" do
+    {"skinparam wrapWidth 60\nskinparam defaultTextAlignment center\nnote over A : some words to wrap" => "wrapWidth with defaultTextAlignment center on a note",
+     "skinparam wrapWidth 60\nnote over A : two  spaces"                                               => "a wrapped note line with a run of spaces or a tab",
+     "skinparam wrapWidth 60\nnote over A : a\tb"                                                      => "a wrapped note line with a run of spaces or a tab",
+     "skinparam wrapWidth 0\nnote over A : n"                                                          => "skinparam wrapWidth 0"}.each do |body, reason|
+      expect_raises(PlantUML::Render::Refused, reason) { NoteSkinparamSpec.shard("participant A\n#{body}") }
+    end
+  end
+end

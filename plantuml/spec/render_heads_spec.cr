@@ -48,6 +48,9 @@ describe "stereotyped heads" do
     {"stereotype.svg", "participant Alice <<X>>\nAlice -> Bob : hello", 2},
     {"stereotype-parts.svg", "participant Foo <<A>> <<B>>\nparticipant Bar << Svc >>\nparticipant Baz <<a wide stereotype>>\nFoo -> Baz : hi", 8},
     {"stereotype-collections-queue.svg", "collections C <<X>>\nqueue Q <<a wide stereotype>>\nparticipant P\nC -> Q : hi\nQ -> P : yo", 4},
+    # Characters a name refuses as creole, drawn as written in a stereotype
+    # (`Heads.creole?`).
+    {"stereotype-characters.svg", "participant A1 <<a_b>>\nparticipant A2 <<a\"b|c#d>>\nparticipant A3 <<a\\nb\\\\c>>\nparticipant A4 <<a>b<c>>\nparticipant A5 <<a&b%c$d>>\nparticipant A6 <<a**b--c>>\nparticipant A7 <<a~~b~c>>\nparticipant A8 <<[x]^y*z>>\nA1 -> A8 : hi", 16},
   ]
   (boxes + glyphs).each do |file, body, italics|
     it "draws #{body.lines.first} and the rest as the oracle did (#{file})" do
@@ -107,6 +110,30 @@ describe "glyph heads under font-size skinparams" do
     it "draws #{body.inspect} as 1.2026.8 does (#{file})" do
       svg = PlantUML::Render::Svg.render(PlantUML::Render::Layout.compute(PlantUML.parse("@startuml\n!pragma teoz true\n#{body}\n@enduml\n")))
       SvgGeometry.difference(File.read(Path[__DIR__, "fixtures", "render", "o8", "#{file}.svg"]), svg).should be_nil
+    end
+  end
+end
+
+# Which stereotype parts are creole, as the 52 probes of 2026-10-11 and
+# the two fixture drafts (`a>b<c`, `a<b>c`) measured it on 1.2026.3 and
+# 1.2026.8, which agree (`Heads.creole?`): a
+# plain one is one italic run as wide as the table says, a creole one is
+# drawn in several runs, styled, transformed or not at all.
+describe "a stereotype part read as creole" do
+  plain = ["a_b", "a*b", "a~b", "a\"b", "a\\b", "a#b", "a|b", "a^b", "a[b]", "a]b", "a[b",
+           "a\\nb", "\\\\", "#red", "a<b", "a>b", "a//b", "a--b", "a__b", "a**b", "a~~b", "a\"\"b",
+           "a[[b", "^^x^^", ",,x,,", "a,,b", "a&b", "a&amp;b", "a\\rb", "a\\lb", "a\\\\nb", "a~b~c",
+           "a\\b\\c", "a b  c", "a%b", "a$b", "a<i", "a>b<c"]
+  creole = ["**b**", "__u__", "~~s~~", "\"\"m\"\"", "--x--", "//i//", "a\\tb", "[[url]]", "&#65;",
+            "~*x*", "a<b>c", "<color:red>x", "<&star>", "<U+0041>", "<$foo>"]
+  plain.each do |s|
+    it "draws <<#{s}>> as written" do
+      PlantUML::Render::Heads.creole?(s).should be_false
+    end
+  end
+  creole.each do |s|
+    it "refuses <<#{s}>> as creole" do
+      PlantUML::Render::Heads.creole?(s).should be_true
     end
   end
 end

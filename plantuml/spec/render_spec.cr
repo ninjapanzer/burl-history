@@ -450,6 +450,9 @@ describe PlantUML::Render::Layout do
     "@startuml\nparticipant A <<$sprite>>\nA -> B : hi\n@enduml"                                => "a stereotype's spot",
     "@startuml\nparticipant A <<a&b <i>>>\nA -> B : hi\n@enduml"                                => "a stereotype part in triple guillemets",
     "@startuml\nparticipant A <<**b**>>\nA -> B : hi\n@enduml"                                  => "creole or an escape in a stereotype",
+    "@startuml\nparticipant A <<a<b>c>>\nA -> B : hi\n@enduml"                                  => "creole or an escape in a stereotype",
+    "@startuml\nparticipant A <<[[url]]>>\nA -> B : hi\n@enduml"                                => "creole or an escape in a stereotype",
+    "@startuml\nparticipant A <<~*x*>>\nA -> B : hi\n@enduml"                                   => "creole or an escape in a stereotype",
     "@startuml\nparticipant A <<O-O>>\nA -> B : hi\n@enduml"                                    => "a stereotype <<O-O>>",
     "@startuml\nparticipant A <<<X>>>\nA -> B : hi\n@enduml"                                    => "a stereotype part in triple guillemets",
     "@startuml\nparticipant A <<A>> x <<B>>\nA -> B : hi\n@enduml"                              => "text between a stereotype's parts",
@@ -473,8 +476,9 @@ describe PlantUML::Render::Svg do
     {10.0, 44.06792, 66.24207, 0.5, 117.0}.map { |v| PlantUML::Render::Svg.num(v) }.should eq({"10", "44.0679", "66.2421", "0.5", "117"})
   end
 
+  # Quotes as written (`«a'b"c»`, 1.2026.3 and 1.2026.8, 2026-10-11).
   it "escapes as the oracle does, non-ASCII as decimal references" do
-    PlantUML::Render::Svg.escape(%(a<b & "ü")).should eq("a&lt;b &amp; &quot;&#252;&quot;")
+    PlantUML::Render::Svg.escape(%(a<b & "ü" 's)).should eq(%(a&lt;b &amp; "&#252;" 's))
   end
 
   # burl-ff's W1 and W3 on slice 1, measured 2026-10-05: an en dash is

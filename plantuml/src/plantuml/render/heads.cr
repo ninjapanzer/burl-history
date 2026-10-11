@@ -78,9 +78,7 @@ module PlantUML::Render
     #   circle as a glyph-outline path; `<<(C) Svc>>` crashes 1.2026.3
     #   and is an error on 1.2026.8; `<<(C,red)>>` draws no line at all.
     #   A `$sprite` spot is the same family, unmeasured;
-    # - creole: the oracle draws `<<a&b <i>>>` as one line in two runs
-    #   (here that one is refused for closing `>>>`; `**b**` and the rest
-    #   of `DiagramChecks::CREOLE` as creole);
+    # - creole (`creole?`);
     # - `<<O-O>>`, which the Java draws no label for (`isWithOOSymbol`),
     #   text between two parts, a part opening `<<<` or closing `>>>`,
     #   and an empty part: unmeasured.
@@ -95,8 +93,32 @@ module PlantUML::Render
         inner = trimmed(g)
         refuse.call("an empty stereotype") if inner.strip.empty?
         refuse.call("a stereotype's spot") if inner.lstrip.starts_with?('(') || inner.lstrip.starts_with?('$')
-        refuse.call("creole or an escape in a stereotype") if inner.matches?(DiagramChecks::CREOLE)
+        refuse.call("creole or an escape in a stereotype") if creole?(inner)
       end
+    end
+
+    # Whether the oracle reads a stereotype part as creole: draws it as
+    # more than one run, styled, transformed or not at all. Measured
+    # 2026-10-11 on 1.2026.3 and 1.2026.8, which agree on all 52 probes:
+    # - creole: a doubled marker twice (`**b**` bold, `//i//`, `""m""`,
+    #   `--x--` struck, `__u__`, `~~s~~`); any `<...>` (`<b>x</b>`,
+    #   `<color:red>x`, `<&star>`, `<U+0041>`, `<$foo>`: no line at all);
+    #   `[[url]]` (a blue link); `&#65;` (drawn `A`); `\t` (two runs);
+    #   `~` before anything but a letter, a digit or another `~` (`~*x*`
+    #   draws `*x*`; `a~~b` is drawn as written);
+    # - drawn as written, one italic run as wide as the table says: every
+    #   one of `_ * ~ " \ # | ^ [ ] < > & % $` alone, a doubled marker
+    #   once (`a**b`, `a--b`), `^^x^^`, `,,x,,`, `&amp;`, `a<i`, `a~b~c`,
+    #   and `\n`, `\r`, `\l`, `\\` as their two characters.
+    # Narrower than a name's refusal (`DiagramChecks::CREOLE`), which no
+    # one has measured this way.
+    MARKERS = {"**", "//", "\"\"", "--", "__", "~~"}
+
+    def self.creole?(inner : String) : Bool
+      return true if inner.includes?("\\t") || inner.includes?('\t')
+      return true if inner.matches?(/<[^<>]*>/) || inner.matches?(/\[\[.*\]\]/) || inner.includes?("&#")
+      return true if inner.matches?(/~([^A-Za-z0-9~]|\z)/)
+      MARKERS.any? { |m| inner.scan(Regex.new(Regex.escape(m))).size >= 2 }
     end
 
     # A head's preferred width and height, from its text's: `tw` is the

@@ -66,6 +66,11 @@ module ColourSpec
   # font keys, a kind's and the participant one, the underline the name
   # alone, and a qualified fill matched part by part, first part first.
   STEREOTYPE = "skinparam participantStereotypeFontColor blue\nskinparam sequenceParticipant underline\nskinparam participantBackgroundColor<<B>> #AABBCC\nskinparam participantBackgroundColor<<A>> red\nskinparam collectionsStereotypeFontColor green\nparticipant P <<A>> <<B>>\nparticipant Q <<C>> <<B>>\ncollections R <<X>>\nparticipant S <<H>>\nP -> Q : hi\nQ -> R\nR -> S"
+  # Inline note colours (plan 318, lane-puml-stereo): each shape, a name,
+  # 3 and 6 digits in either case, `transparent`, a block note, all over a
+  # `noteBackgroundColor` that still fills the plain note.
+  NOTE_INLINE = "skinparam noteBackgroundColor blue\nA -> B : x\nnote over A #red : n\nhnote over B #F80 : h\nrnote right of B #LightBlue : r\n" \
+                "note left of A #transparent : t\nnote over A, B #ff8800\ntwo\nlines\nend note\nnote right of B : plain"
 end
 
 describe PlantUML::Render::Colour do
@@ -402,6 +407,7 @@ describe "the shard's SVG under 07's cosmetic skinparams" do
     "colour-group" => ColourSpec::GROUP, "colour-heads" => ColourSpec::HEADS, "colour-heads-control" => ColourSpec::HEADS_OTHER,
     "colour-background" => ColourSpec::BACKGROUND, "colour-transparent" => ColourSpec::TRANSPARENT,
     "colour-divider-ref" => ColourSpec::DIVIDER_REF, "colour-box-legend" => ColourSpec::BOX_LEGEND, "colour-fonts" => ColourSpec::FONTS,
+    "colour-note-inline" => ColourSpec::NOTE_INLINE,
   }.each do |file, body|
     it "draws #{file} byte for byte as the oracle did" do
       ColourSpec.shard(body).should eq(File.read(ColourSpec.fixture(file)))
@@ -615,5 +621,32 @@ describe "OracleGeometry at ArrowThickness 0.5 with a delay" do
       PlantUML.parse(ColourSpec.source(src)))
     ["message 2's arrow is stroked 0.5 wide", "message 3's arrow is stroked 0.5 wide",
      "message 4's arrow is stroked dashed 2,2", "message 5's arrow is stroked 0.5 wide"].each { |s| ColourSpec.step(g, s) }
+  end
+end
+
+# An inline `#colour` fills its note over the skin's, through both seams:
+# F1 reads it off the oracle's own SVG (colour-note-inline, 1.2026.3),
+# F2 off the layout, and a plain note keeps `noteBackgroundColor`.
+describe "inline note colours" do
+  steps = ["the note at element 4 is filled \"#FF0000\"", "the note at element 5 is filled \"#FF8800\"",
+           "the note at element 6 is filled \"#ADD8E6\"", "the note at element 7 is filled \"none\"",
+           "the note at element 8 is filled \"#FF8800\"", "the note at element 9 is filled \"#0000FF\""]
+
+  it "reads each note's fill off the oracle's SVG (F1)" do
+    g = ColourSpec.oracle("colour-note-inline", ColourSpec::NOTE_INLINE)
+    steps.each { |s| ColourSpec.step(g, s) }
+  end
+
+  it "reads each note's fill off the layout (F2)" do
+    d = PlantUML.parse(ColourSpec.source(ColourSpec::NOTE_INLINE))
+    g = LayoutGeometry.new(PlantUML::Render::Layout.compute(d), d)
+    steps.each { |s| ColourSpec.step(g, s) }
+  end
+
+  # Measured 2026-10-11 on both versions: red greys to #4C4C4C.
+  it "greys an inline colour under monochrome" do
+    svg = ColourSpec.shard("skinparam monochrome true\nA -> B : x\nnote over A #red : n")
+    svg.should contain(%(fill="#4C4C4C"))
+    svg.should_not contain(%(fill="#FF0000"))
   end
 end

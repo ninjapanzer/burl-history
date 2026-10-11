@@ -365,8 +365,15 @@ class OracleGeometry < GeometrySteps::Geometry
     OracleGeometry.hex(@skin.colour!("arrow", PlantUML::Render::Skin::LINE)).not_nil!
   end
 
+  # The fills a note outline may have: each shape's skin fill, and each
+  # note's inline `#colour` (plan 318, lane-puml-stereo), as drawn.
   private def note_fills : Array(String?)
-    PlantUML::Render::Skin::NOTES.map { |k| OracleGeometry.hex(@skin.colour(k, PlantUML::Render::Skin::FILL)) }
+    fills = PlantUML::Render::Skin::NOTES.map { |k| OracleGeometry.hex(@skin.colour(k, PlantUML::Render::Skin::FILL)) }
+    @diagram.elements.each do |el|
+      next unless el.is_a?(PlantUML::Note) && (c = el.color) && (v = PlantUML::Render::Colour.parse?(c))
+      fills << OracleGeometry.hex(@skin.mono(v))
+    end
+    fills
   end
 
   private def message_shape?(n : OracleSvg::Node) : Bool

@@ -58,7 +58,8 @@ class LayoutGeometry
       el = @diagram.elements[ref.n.not_nil! - 1]
       raise GeometrySteps::Failure.new("element #{ref.n} is not a note") unless el.is_a?(PlantUML::Note)
       k = {PlantUML::NoteShape::Folded => "note", PlantUML::NoteShape::Hexagon => "hnote", PlantUML::NoteShape::Rectangle => "rnote"}[el.shape]
-      Paint.new(fill: s.colour!(k, Skin::FILL), stroke: s.colour!(k, Skin::LINE), width: s.number(k, Skin::THICKNESS),
+      inline = PlantUML::Render::NoteTile.colour(el)
+      Paint.new(fill: inline ? s.mono(inline) : s.colour!(k, Skin::FILL), stroke: s.colour!(k, Skin::LINE), width: s.number(k, Skin::THICKNESS),
         dash: dash(s.dash(k)), text_fill: s.colour!(k, Skin::FONT))
     when "frame"
       Paint.new(fill: s.colour("groupbody", Skin::FILL) || "none", stroke: s.colour!("group", Skin::LINE),

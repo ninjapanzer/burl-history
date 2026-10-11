@@ -136,9 +136,10 @@ module PlantUML::Render
 
     # ---- notes
 
-    def note(shape : NoteShape) : DL::Paint
+    # A note shape's paint; an inline colour, parsed, replaces the fill.
+    def note(shape : NoteShape, colour : String? = nil) : DL::Paint
       k = NOTE_KINDS[shape]
-      DL::Paint.new(fill: @skin.colour!(k, S::FILL), stroke: stroke(k, width(k), dash(@skin.dash(k))))
+      DL::Paint.new(fill: colour ? @skin.mono(colour) : @skin.colour!(k, S::FILL), stroke: stroke(k, width(k), dash(@skin.dash(k))))
     end
 
     def note_radius(shape : NoteShape) : Float64?

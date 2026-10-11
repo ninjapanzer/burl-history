@@ -1863,6 +1863,29 @@ Feature: Skinparam and style
     Then the head of "P" is filled "#FF0000"
     And the head of "Q" is filled "#0000FF"
 
+  # An inline `#colour` on a note fills it over `noteBackgroundColor`, the
+  # note's fold too, on every shape. Measured 2026-10-11 on 1.2026.3 and
+  # 1.2026.8 (plan 318, lane-puml-stereo)
+  @oracle
+  Scenario: An inline colour fills its note over the skinparam
+    Given the diagram:
+      """
+      @startuml
+      !pragma teoz true
+      skinparam noteBackgroundColor blue
+      A -> B : x
+      note over A #red : n
+      hnote over B #F80 : h
+      rnote right of B #LightBlue : r
+      note right of B : plain
+      @enduml
+      """
+    When it is run through the oracle as svg
+    Then the note at element 4 is filled "#FF0000"
+    And the note at element 5 is filled "#FF8800"
+    And the note at element 6 is filled "#ADD8E6"
+    And the note at element 7 is filled "#0000FF"
+
   # T65 under teoz: #E2E2F0 becomes #E3E3E3; #181818 stays; 155x170
   @oracle
   Scenario: monochrome true greys every colour and moves nothing

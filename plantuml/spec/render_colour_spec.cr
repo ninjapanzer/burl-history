@@ -563,3 +563,39 @@ describe "skinparams measured to change nothing" do
     expect_raises(PlantUML::Render::Refused, "skinparam hnoteRoundCorner") { ColourSpec.shard("skinparam hnoteRoundCorner 20\n#{base}") }
   end
 end
+
+# 1.2026.8 writes `#FF0000` as `#F00` and `#000000` as `#000`, so a rule
+# keyed on the skin's colour read 0 note outlines (and grouped no arrows)
+# off its SVG (burl-ff, 12 of seed 8008's sources). Both sides are read as
+# six upper-case digits (`OracleGeometry.hex`). Over seed 8008's 200
+# sources on 1.2026.8, 2026-10-11: 43 note reads and 62 arrow groupings
+# failed before, 5 note reads after, each a note whose fill another
+# element shares (a colour collision, loud, and not this). The fixture
+# is seed 8008's p139 (o8/reader-short-hex.svg).
+describe "OracleGeometry on 1.2026.8's short hex" do
+  it "reads a colour as six upper-case digits, and anything else as written" do
+    {"#F00" => "#FF0000", "#f0a" => "#FF00AA", "#abcdef" => "#ABCDEF", "#ABCDEF" => "#ABCDEF",
+     "none" => "none", "red" => "red", "#FF00" => "#FF00"}.each do |c, want|
+      OracleGeometry.hex(c).should eq(want)
+    end
+    OracleGeometry.hex(nil).should be_nil
+  end
+
+  src = "skinparam NoteBackgroundColor #FF0000\nskinparam ArrowFontColor Green\nparticipant A\nparticipant B\nparticipant C\n...\n" \
+        "note over B : n1\nA -> B ++ : act2\nB --> A -- : ret2\nref over C, A : r3\nA -> C : m4\n...\nnote right of B : side6"
+  recorded = File.read(Path[__DIR__, "fixtures", "render", "o8", "reader-short-hex.svg"])
+
+  it "reads both notes and their fill off 1.2026.8's #F00" do
+    g = OracleGeometry.new(OracleSvg.parse(recorded), PlantUML.parse(ColourSpec.source(src)))
+    ["the note at element 8 is filled \"#FF0000\"", "the note at element 14 is filled \"#FF0000\"",
+     "message 1's arrow is stroked \"#181818\""].each { |s| ColourSpec.step(g, s) }
+  end
+
+  # The control: a fill that is really another colour still reads as one.
+  it "still tells a different colour apart" do
+    other = recorded.gsub(%(fill="#F00"), %(fill="#F01"))
+    other.should_not eq(recorded)
+    g = OracleGeometry.new(OracleSvg.parse(other), PlantUML.parse(ColourSpec.source(src)))
+    expect_raises(GeometrySteps::Failure, /0 note outlines/) { ColourSpec.step(g, "the note at element 8 is filled \"#FF0000\"") }
+  end
+end

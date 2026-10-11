@@ -147,8 +147,29 @@ class OracleGeometry < GeometrySteps::Geometry
     Box.new(Span.new(xs.min, xs.max), Span.new(ys.min, ys.max))
   end
 
+  # A node's stroke and fill, as `hex` spells them.
   private def stroke(n : OracleSvg::Node) : String?
-    n.style("stroke")
+    OracleGeometry.hex(n.style("stroke"))
+  end
+
+  private def fill(n : OracleSvg::Node) : String?
+    OracleGeometry.hex(n["fill"]?)
+  end
+
+  # A colour as one spelling: 1.2026.8 shortens `#FF0000` to `#F00` and
+  # `#000000` to `#000` where 1.2026.3 writes all six digits (measured
+  # 2026-10-11), so every colour the reader compares, the skin's and the
+  # SVG's, is read as six upper-case digits. Anything else (`none`, a
+  # name) is left as it is.
+  def self.hex(c : String?) : String?
+    return c unless c
+    if m = /\A#([0-9A-Fa-f])([0-9A-Fa-f])([0-9A-Fa-f])\z/.match(c)
+      "##{m[1] * 2}#{m[2] * 2}#{m[3] * 2}".upcase
+    elsif c.matches?(/\A#[0-9A-Fa-f]{6}\z/)
+      c.upcase
+    else
+      c
+    end
   end
 
   # ------------------------------------------------------------ lifelines
@@ -337,11 +358,11 @@ class OracleGeometry < GeometrySteps::Geometry
   end
 
   private def arrow_colour : String
-    @skin.colour!("arrow", PlantUML::Render::Skin::LINE)
+    OracleGeometry.hex(@skin.colour!("arrow", PlantUML::Render::Skin::LINE)).not_nil!
   end
 
   private def note_fills : Array(String?)
-    PlantUML::Render::Skin::NOTES.map { |k| @skin.colour(k, PlantUML::Render::Skin::FILL).as(String?) }
+    PlantUML::Render::Skin::NOTES.map { |k| OracleGeometry.hex(@skin.colour(k, PlantUML::Render::Skin::FILL)) }
   end
 
   private def message_shape?(n : OracleSvg::Node) : Bool
@@ -349,7 +370,7 @@ class OracleGeometry < GeometrySteps::Geometry
     when "line"
       stroke(n) == arrow_colour && n.style("stroke-width").try(&.to_f?) == @skin.number("arrow", PlantUML::Render::Skin::THICKNESS)
     when "polygon"
-      n["fill"]? == arrow_colour
+      fill(n) == arrow_colour
     else
       false
     end
@@ -492,7 +513,7 @@ class OracleGeometry < GeometrySteps::Geometry
     outlines = [] of Box
     @prims.each do |p|
       s = p.node
-      next unless s.name.in?("path", "polygon", "rect") && note_fills.includes?(s["fill"]?)
+      next unless s.name.in?("path", "polygon", "rect") && note_fills.includes?(fill(s))
       b = OracleGeometry.bbox([s])
       next if (last = outlines.last?) && inside?(b, last)
       outlines << b
@@ -545,7 +566,7 @@ class OracleGeometry < GeometrySteps::Geometry
   def cross(id : String) : Box?
     x = lifeline(id).x!.lo
     others = PlantUML::UnlinkedFold.columns(@diagram).map(&.id).reject(&.==(id)).map { |o| lifeline(o).x!.lo }
-    want = @skin.colour!("cross", PlantUML::Render::Skin::LINE)
+    want = OracleGeometry.hex(@skin.colour!("cross", PlantUML::Render::Skin::LINE))
     diagonals = @prims.select do |p|
       n = p.node
       n.name == "line" && n.style("stroke-width") == "2" &&
@@ -629,7 +650,7 @@ class OracleGeometry < GeometrySteps::Geometry
       # A head's italic texts are its stereotype lines, the rest its name
       # (plan 318, lane-puml-stereo).
       stereo, name = texts_in(OracleGeometry.bbox([n])).partition { |t| t["font-style"]? == "italic" }
-      fills = stereo.map(&.["fill"]?).uniq
+      fills = stereo.map { |t| fill(t) }.uniq
       raise Failure.new("#{ref.text}'s stereotype lines disagree on fill: #{fills.inspect}") if fills.size > 1
       painted(ref, [n], name).copy_with(stereotype_fill: fills.first?)
     when "lifeline"
@@ -656,10 +677,10 @@ class OracleGeometry < GeometrySteps::Geometry
     when "frame"
       b = frame(ref.n.not_nil!)
       both = shapes_with_box(b)
-      frame = both.select { |s| s["fill"]? == "none" }
+      frame = both.select { |s| fill(s) == "none" }
       body = both - frame
       raise Failure.new("#{body.size} body rects under #{ref.text}") if body.size > 1
-      painted(ref, frame, [] of OracleSvg::Node).copy_with(fill: body.first?.try(&.["fill"]?) || "none")
+      painted(ref, frame, [] of OracleSvg::Node).copy_with(fill: body.first?.try { |s| fill(s) } || "none")
     when "row"
       b = delay_row(ref.n.not_nil!)
       lines = @prims.map(&.node).select do |n|
@@ -710,12 +731,12 @@ class OracleGeometry < GeometrySteps::Geometry
       vs.first?
     end
     GeometrySteps::Paint.new(
-      fill: one.call("fill", shapes.map(&.["fill"]?).reject(&.nil?)),
+      fill: one.call("fill", shapes.map { |s| fill(s) }.reject(&.nil?)),
       stroke: one.call("stroke", shapes.map { |s| stroke(s) }),
       width: one.call("stroke width", shapes.map(&.style("stroke-width"))).try(&.to_f),
       dash: one.call("dash", shapes.map(&.style("stroke-dasharray"))),
       radius: one.call("corner radius", shapes.map(&.["rx"]?)).try(&.to_f),
-      text_fill: one.call("text fill", texts.map(&.["fill"]?)),
+      text_fill: one.call("text fill", texts.map { |t| fill(t) }),
       underline: texts.empty? ? nil : one.call("underline", texts.map { |t| t["text-decoration"]? }) == "underline")
   end
 

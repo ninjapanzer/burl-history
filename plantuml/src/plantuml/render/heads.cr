@@ -41,7 +41,73 @@ module PlantUML::Render
       GLYPHS.has_key?(kind)
     end
 
-    # A head's preferred width and height, from its name's.
+    # A stereotype as the oracle cuts it into parts
+    # (`StereotypeDecoration.cutLabels` at 208af3a): each `<<...>>` in
+    # turn, a part opening `<<<` dropped. `s` is the text the parser kept
+    # between the outer guillemets, so `<<A>> <<B>>` comes in as
+    # `A>> <<B`.
+    PART = /<{2,3}.*?>{2,3}/
+
+    def self.stereotype_parts(s : String) : Array(String)
+      "<<#{s}>>".scan(PART).map(&.[0]).reject(&.starts_with?("<<<"))
+    end
+
+    # The lines a stereotype draws over the name, top first: one `«label»`
+    # per part, set in italic, the part's one space each side trimmed
+    # (`Guillemet.manageGuillemetStrict`). Measured on 1.2026.3 and
+    # 1.2026.8, which agree, 2026-10-11 (02 T13, T14): `<<A>> <<B>>` and
+    # `<<A>><<B>>` draw `«A»` over `«B»` over the name; `<< Svc >>`
+    # draws `«Svc»`. Under `hide stereotype` there are none. A form not
+    # measured is refused by name (`check_stereotype`).
+    def self.stereotype_lines(p : Participant, hide : Bool) : Array(String)
+      s = p.stereotype
+      return [] of String if hide || s.nil?
+      stereotype_parts(s).map { |g| "«#{trimmed(g)}»" }
+    end
+
+    private def self.trimmed(part : String) : String
+      inner = part[2..-3]
+      inner = inner[1..] if inner.starts_with?(' ')
+      inner = inner[..-2] if inner.ends_with?(' ')
+      inner
+    end
+
+    # What the stereotype lines above cannot say, refused by name rather
+    # than drawn wrong. Measured 2026-10-11:
+    # - a spot, `<< (C,#ADD1B2) Svc >>`: the oracle draws the letter in a
+    #   circle as a glyph-outline path; `<<(C) Svc>>` crashes 1.2026.3
+    #   and is an error on 1.2026.8; `<<(C,red)>>` draws no line at all.
+    #   A `$sprite` spot is the same family, unmeasured;
+    # - creole: the oracle draws `<<a&b <i>>>` as one line in two runs
+    #   (here that one is refused for closing `>>>`; `**b**` and the rest
+    #   of `DiagramChecks::CREOLE` as creole);
+    # - `<<O-O>>`, which the Java draws no label for (`isWithOOSymbol`),
+    #   text between two parts, a part opening `<<<` or closing `>>>`,
+    #   and an empty part: unmeasured.
+    def self.check_stereotype(p : Participant) : Nil
+      s = p.stereotype || return
+      full = "<<#{s}>>"
+      refuse = ->(what : String) { raise Refused.new(what, p.line_number) }
+      refuse.call("a stereotype <<O-O>>") if full.compare("<<O-O>>", case_insensitive: true) == 0
+      refuse.call("text between a stereotype's parts") unless full.gsub(PART, "").strip.empty?
+      full.scan(PART).map(&.[0]).each do |g|
+        refuse.call("a stereotype part in triple guillemets") if g.starts_with?("<<<") || g.ends_with?(">>>")
+        inner = trimmed(g)
+        refuse.call("an empty stereotype") if inner.strip.empty?
+        refuse.call("a stereotype's spot") if inner.lstrip.starts_with?('(') || inner.lstrip.starts_with?('$')
+        refuse.call("creole or an escape in a stereotype") if inner.matches?(DiagramChecks::CREOLE)
+      end
+    end
+
+    # A head's preferred width and height, from its text's: `tw` is the
+    # widest line (the name or a stereotype line) and `th` all the lines'
+    # height. The stereotype lines sit over the name in one block, each
+    # line centred in it, and the block takes the name's place: a
+    # participant with `<<X>>` is 33.068 + 19.068 = 52.136 tall and
+    # `max(tw, sw) + 14` wide (measured 2026-10-11 for every kind,
+    # 1.2026.3 and 1.2026.8 agreeing).
+    #
+    # The original rule, from the name alone:
     # `min_box` is `skinparam MinClassWidth N`: a participant's or
     # collections' box is at least N + 14 wide, its name staying 7 in from
     # the left; no other kind is widened (07, T55; measured 2026-10-05:
@@ -66,28 +132,42 @@ module PlantUML::Render
       kind.participant? || kind.collections? ? Rect.new(left, top, w, pref - Constants::HEAD_EXTRA) : Rect.new(left, top, w, pref)
     end
 
-    # Where the name is drawn in `box`, in the head row or the footbox.
-    def self.name(kind : ParticipantKind, box : Rect, foot : Bool, text : String, tw : Float64, m : TextMeasure, size : Float64 = Constants::PARTICIPANT_SIZE) : TextRun
-      ascent = m.ascent(size)
-      x, y = case
-             when g = GLYPHS[kind]?
-               {box.x + box.w / 2 - (tw + NAME_ROOM) / 2, foot ? box.y + ascent : box.y + g[1] + ascent}
-             when kind.collections?
-               {box.x + BOX_PAD, box.y + STACK + BOX_PAD + ascent}
-             when kind.queue?
-               {box.x + QUEUE_PAD, box.y + QUEUE_PAD + ascent}
-             else
-               {box.x + BOX_PAD, box.y + BOX_PAD + ascent}
-             end
-      TextRun.new(text, x, y, tw, size)
+    # One line of a head's text: what it says, its width, and whether it
+    # is a stereotype line (italic).
+    record Line, text : String, width : Float64, italic : Bool = false
+
+    # Where a head's lines are drawn in `box`, in the head row or the
+    # footbox, top first: its stereotype lines, then its name. They are
+    # one block as wide as the widest line, each line centred in it (a
+    # glyph kind's on its lifeline, as its name always was), one line
+    # height apart. A glyph kind's footbox has the block over the glyph
+    # (1.2026.8, ruling I; with `<<X>>` on an actor, `«X»` at 204.51 and
+    # the name at 223.58 over the circle at 236.18, measured 2026-10-11).
+    def self.texts(kind : ParticipantKind, box : Rect, foot : Bool, lines : Array(Line), m : TextMeasure, size : Float64 = Constants::PARTICIPANT_SIZE) : Array(TextRun)
+      ascent, lh = m.ascent(size), m.line_height(size)
+      block = lines.max_of(&.width)
+      left, top = case
+                  when g = GLYPHS[kind]?
+                    {nil, foot ? box.y : box.y + g[1]}
+                  when kind.collections?
+                    {box.x + BOX_PAD, box.y + STACK + BOX_PAD}
+                  when kind.queue?
+                    {box.x + QUEUE_PAD, box.y + QUEUE_PAD}
+                  else
+                    {box.x + BOX_PAD, box.y + BOX_PAD}
+                  end
+      lines.map_with_index do |line, i|
+        x = left ? left + (block - line.width) / 2 : box.x + box.w / 2 - (line.width + NAME_ROOM) / 2
+        TextRun.new(line.text, x, top + ascent + i * lh, line.width, size, italic: line.italic)
+      end
     end
 
     # A head or footbox in its kind's paints (`Paints`: the kind's, or a
     # `<<stereotype>>`-qualified key's for a participant with one).
-    def self.draw(l : Draw::Prims, participant : Participant, box : Rect, name : TextRun, foot : Bool, p : Paints) : Nil
+    def self.draw(l : Draw::Prims, participant : Participant, box : Rect, texts : Array(TextRun), foot : Bool, p : Paints) : Nil
       kind, st = participant.kind, participant.stereotype
       head = p.head(kind, st)
-      text = -> { Draw.text(l, name, fill: p.head_font(kind, st), decoration: p.underline) }
+      text = -> { texts.each { |run| Draw.text(l, run, fill: p.head_font(kind, st), decoration: p.underline) } }
       case
       when g = GLYPHS[kind]?
         text.call

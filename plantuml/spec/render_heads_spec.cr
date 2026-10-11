@@ -29,6 +29,54 @@ describe "participant heads by kind" do
   end
 end
 
+# A visible stereotype: an italic `«label»` line per part over the name,
+# the head one line taller per part (measured 2026-10-11 for every kind;
+# 1.2026.3 and 1.2026.8 agree but for a glyph kind's footbox, where
+# ruling I takes 1.2026.8's, the block over the glyph). Against each
+# version's own SVG: 1.2026.3's (`stereotype*.svg`) for the box kinds,
+# 1.2026.8's (`o8/head-<kind>-stereo.svg`) for the glyph kinds. These
+# land a 4th decimal off (121.8135 for 121.8136), so geometry to 0.001,
+# not bytes. `SvgGeometry` compares neither the italic nor
+# `textLength`, so each text's style is compared here too, and its
+# `textLength` wherever the oracle prints one (1.2026.8 leaves it off a
+# short upright name).
+describe "stereotyped heads" do
+  glyphs = ["actor", "boundary", "control", "entity", "database"].map do |kind|
+    {"o8/head-#{kind}-stereo.svg", "#{kind} P <<X>>\n#{kind} W <<a wide stereotype>>\nparticipant B\nP -> W : hi\nW -> B : yo", 4}
+  end
+  boxes = [
+    {"stereotype.svg", "participant Alice <<X>>\nAlice -> Bob : hello", 2},
+    {"stereotype-parts.svg", "participant Foo <<A>> <<B>>\nparticipant Bar << Svc >>\nparticipant Baz <<a wide stereotype>>\nFoo -> Baz : hi", 8},
+    {"stereotype-collections-queue.svg", "collections C <<X>>\nqueue Q <<a wide stereotype>>\nparticipant P\nC -> Q : hi\nQ -> P : yo", 4},
+  ]
+  (boxes + glyphs).each do |file, body, italics|
+    it "draws #{body.lines.first} and the rest as the oracle did (#{file})" do
+      src = "@startuml\n!pragma teoz true\n#{body}\n@enduml\n"
+      svg = PlantUML::Render::Svg.render(PlantUML::Render::Layout.compute(PlantUML.parse(src)))
+      recorded = File.read(Path[__DIR__, "fixtures", "render", file])
+      SvgGeometry.difference(recorded, svg).should be_nil
+      ours, theirs = {svg, recorded}.map { |s| SvgGeometry.elements(s).select(&.name.==("text")) }
+      ours.map(&.["font-style"]?).should eq(theirs.map(&.["font-style"]?))
+      theirs.map(&.["font-style"]?).count("italic").should eq(italics)
+      ours.zip(theirs).each do |o, t|
+        t["textLength"]?.try { |w| o.f("textLength").should be_close(w.to_f, 0.001) }
+      end
+    end
+  end
+
+  # The controls: the stereotype refused, and drawn upright, are each told
+  # apart from the recorded picture.
+  it "tells an upright or a missing stereotype line from the oracle's" do
+    recorded = File.read(Path[__DIR__, "fixtures", "render", "stereotype.svg"])
+    upright = recorded.gsub(%( font-style="italic"), "")
+    ours, theirs = {upright, recorded}.map { |s| SvgGeometry.elements(s).select(&.name.==("text")) }
+    ours.map(&.["font-style"]?).should_not eq(theirs.map(&.["font-style"]?))
+    hidden = PlantUML::Render::Svg.render(PlantUML::Render::Layout.compute(PlantUML.parse(
+      "@startuml\n!pragma teoz true\nhide stereotype\nparticipant Alice <<X>>\nAlice -> Bob : hello\n@enduml\n")))
+    SvgGeometry.difference(recorded, hidden).should_not be_nil
+  end
+end
+
 # A created head is drawn at its row, and only a plain participant's is
 # measured there (slice 3); every other kind is refused by name.
 describe "a created head" do

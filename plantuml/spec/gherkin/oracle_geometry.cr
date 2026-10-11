@@ -3,6 +3,7 @@ require "./geometry_steps"
 require "./oracle_svg"
 require "../../src/plantuml/render/metrics"
 require "../../src/plantuml/render/font_tables"
+require "../../src/plantuml/render/font_tables_italic"
 require "../../src/plantuml/render/skin"
 
 # What a `<ref>` is on the oracle's SVG: one recovery rule per ref kind.
@@ -186,11 +187,13 @@ class OracleGeometry < GeometrySteps::Geometry
     Box.new(Span.new(x, x), Span.new(lines.min_of(&.f("y1")), lines.max_of(&.f("y2"))))
   end
 
-  # A participant's lifeline title as the oracle writes it. Under
-  # `sequenceParticipant underline` the name carries `<u>` in front
-  # (`.u.Alice`, measured 2026-10-11).
+  # A participant's lifeline title as the oracle writes it: its name, or
+  # its stereotype's `<<...>>` parts with nothing between them
+  # (`<<A>> <<B>>` is titled `..A....B..`, 1.2026.3 and 1.2026.8,
+  # 2026-10-11). Under `sequenceParticipant underline` the name carries
+  # `<u>` in front (`.u.Alice`, measured 2026-10-11).
   def self.title(p : PlantUML::Participant, hide_stereotype : Bool = false, underline : Bool = false) : String
-    text = (s = p.stereotype) && !hide_stereotype ? "<<#{s}>>" : p.name
+    text = (s = p.stereotype) && !hide_stereotype ? "<<#{s}>>".scan(/<<.*?>>/).join(&.[0]) : p.name
     text = "<u>#{text}" if underline
     text.gsub { |ch| ch.ascii_alphanumeric? || ch.in?(' ', '-', '_', '.') ? ch : '.' }
   end

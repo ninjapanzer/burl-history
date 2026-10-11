@@ -36,7 +36,7 @@ module PlantUML::Render
       layout.columns.each { |c| (f = c.foot) && Heads.draw(items, c.participant, f, c.foot_texts, true, p) }
       items.concat(sink.body)
       layout.legend.try { |l| Draw.legend(items, l, p) unless l.top? }
-      DL::Document.new(layout.width_px, layout.height_px, items, background: p.background)
+      DL::Document.new(layout.width_px, layout.height_px, items, background: p.background).scaled(OutputScale.factor(layout))
     end
 
     # A lifeline's title: the participant's name, or its stereotype's parts

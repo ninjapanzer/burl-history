@@ -411,6 +411,31 @@ follow.
   lays out in its own units can treat it as an output scale.
 - `scale`: **geometric, uniformly**, and the same as `dpi` (T69 = T67).
 
+Under teoz, measured 2026-10-11 on 1.2026.3 and 1.2026.8, which agree
+(plan 318, lane-puml-geom6; the shard draws both, `OutputScale`):
+
+- Every coordinate, length, stroke width, dash, font size and
+  `textLength` is multiplied by the factor; the miter limit (10) and
+  `font-weight` are not.
+- The canvas: the unscaled whole-pixel canvas times the factor, written
+  exactly in the `width` and `height` attributes and truncated in
+  `style` and `viewBox` (205 at 0.5: `width="102.5px"`, `viewBox="0 0
+  102 …"`).
+- `scale N` and `scale N/M` are the factor (`2.` and `.5` read as
+  numbers). `scale W width` is W over the page's *unrounded* width
+  (204.11 for a canvas drawn 205), `scale H height` likewise, `scale
+  W*H` and `scale WxH` the smaller of the two, and `scale max …` that
+  but never above 1.
+- The last `scale` wins, and the last `dpi`. `dpi N` multiplies the
+  scale by N/96, after a width or height is fitted (`dpi 192` with
+  `scale 300 width` draws 602.6 wide). A `dpi` that is not a positive
+  whole number (`0`, `-5`, `150.5`, `96.0`, `abc`) is 96.
+- Each page has its own factor: under `scale 200 height`, 1.2026.8's two
+  pages of heights 149 and 215 are each drawn 200 high.
+- The PNG (1.2026.3) is the *unrounded* page times the factor,
+  truncated, not the scaled SVG canvas less one: ×4 gives an 816x1189
+  PNG beside an 820x1192 SVG.
+
 ### Under teoz: the cosmetic rows, key by key
 
 Measured 2026-10-11 on 1.2026.3 / 208af3a under `!pragma teoz true`, for

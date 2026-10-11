@@ -73,7 +73,8 @@ end
 # BoxPadding (slice 5), footbox as a skinparam (`skinparam-footbox-hide`),
 # and here strictuml, defaultFontSize, the <x>FontSize row (arrow and
 # participant), MinClassWidth, SequenceMessagePadding and -Margin, and
-# defaultTextAlignment. Shadowing true is refused above; `skin rose` is
+# defaultTextAlignment; `dpi` and `scale` in render_scale_spec.cr
+# (lane-puml-geom6). Shadowing true is refused above; `skin rose` is
 # refused at parse ("burl does not draw this yet: skin", unsupported_spec).
 # The rest are refused here.
 describe "07's geometric rows this slice does not draw" do
@@ -83,8 +84,6 @@ describe "07's geometric rows this slice does not draw" do
     "skinparam titleFontSize 20\nA -> B : x"            => "skinparam titleFontSize",
     "skinparam actorStyle awesome\nactor A\nA -> B : x" => "skinparam actorStyle",
     "skinparam actorStyle hollow\nactor A\nA -> B : x"  => "skinparam actorStyle",
-    "skinparam dpi 192\nA -> B : x"                     => "skinparam dpi",
-    "scale 2\nA -> B : x"                               => "Scale",
     "skinparam maxAsciiMessageLength 3\nA -> B : x"     => "skinparam maxAsciiMessageLength",
   }.each do |body, reason|
     it "refuses #{reason} (#{body.lines.first})" do
@@ -119,8 +118,8 @@ describe "07's 22 geometric rows" do
       "skinparam SequenceMessageMargin 10"       => {"A -> B : x", nil},
       "skinparam defaultTextAlignment center"    => {"participant A\nparticipant B\nparticipant C\nA -> C : x", nil},
       "skinparam actorStyle awesome"             => {"actor A\nA -> B : x", "skinparam actorStyle"},
-      "skinparam dpi 192"                        => {"A -> B : x", "skinparam dpi"},
-      "scale 2"                                  => {"A -> B : x", "Scale"},
+      "skinparam dpi 192"                        => {"A -> B : x", nil},
+      "scale 2"                                  => {"A -> B : x", nil},
       "skinparam maxAsciiMessageLength 3"        => {"A -> B : x", "skinparam maxAsciiMessageLength"},
       "skinparam footbox hide"                   => {"A -> B : x", nil},
       "skin rose"                                => {"A -> B : x", "an incomplete or refused diagram"},

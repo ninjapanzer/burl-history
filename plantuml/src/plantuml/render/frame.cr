@@ -574,6 +574,72 @@ module PlantUML::Render
 end
 
 module PlantUML::Render
+  # `scale` and `skinparam dpi` (07, T67-T73): the page drawn larger or
+  # smaller, uniformly, after it is laid out (`DL::Document#scaled`).
+  # Measured 2026-10-11 under teoz on 1.2026.3 and 1.2026.8, which agree
+  # (plan 318, lane-puml-geom6):
+  #
+  # - every coordinate, length, stroke width, dash, font size and
+  #   `textLength` is times the factor; nothing else changes (the miter
+  #   limit stays 10, bold stays 700);
+  # - `scale N` and `scale N/M` are the factor; `scale W width` is W over
+  #   the page's unrounded width (204.11 for a canvas drawn 205), `scale
+  #   H height` H over its height, `scale W*H` (or `WxH`) the smaller of
+  #   the two, and `scale max …` that but never above 1;
+  # - the last `scale` wins, and the last `dpi`; `dpi N` multiplies
+  #   whatever `scale` gives by N/96 (`dpi 192` with `scale 2` is 4, with
+  #   `scale 300 width` twice that width); a `dpi` that is not a positive
+  #   whole number (`0`, `-5`, `150.5`, `96.0`, `abc`) is 96;
+  # - each page takes its own factor: under `scale 200 height` two pages
+  #   of different heights are both 200 high (1.2026.8; ruling I).
+  module OutputScale
+    def self.factor(layout : Layout) : Float64
+      d = layout.context.diagram
+      f = 1.0
+      d.elements.each { |el| f = scale(el.value, layout.width, layout.height) if el.is_a?(Scale) }
+      f * dpi(d) / 96.0
+    end
+
+    def self.dpi(d : Diagram) : Int32
+      v = nil
+      d.skinparams.each { |k, value| v = value if Skinparam.normalize(k) == "dpi" }
+      n = v.try { |s| s.strip =~ /\A[0-9]+\z/ ? s.strip.to_i? : nil }
+      n && n > 0 ? n : 96
+    end
+
+    # The parser's whitespace (`Skinparam::SCALE_FORMS`).
+    WS = "[ \\t\\n\\x0B\\f\\r\\x{00A0}]"
+
+    private def self.scale(value : String, w : Float64, h : Float64) : Float64
+      v = value.strip.downcase
+      max = v.starts_with?("max")
+      v = v.sub(/\Amax#{WS}+/, "")
+      f = case v
+          when /\A([0-9.]+)#{WS}*\/#{WS}*([0-9.]+)\z/   then number($1) / number($2)
+          when /\A([0-9.]+)#{WS}+width\z/               then number($1) / w
+          when /\A([0-9.]+)#{WS}+height\z/              then number($1) / h
+          when /\A([0-9.]+)#{WS}*[*x]#{WS}*([0-9.]+)\z/ then {number($1) / w, number($2) / h}.min
+          else                                               number(v)
+          end
+      max ? {f, 1.0}.min : f
+    end
+
+    # A number as Java's `Double.parseDouble` reads the parser's
+    # `[0-9.]+`: `2.` and `.5` included.
+    private def self.number(s : String) : Float64
+      t = s.ends_with?('.') ? "#{s}0" : s
+      t = "0#{t}" if t.starts_with?('.')
+      t.to_f? || raise Refused.new("scale #{s}")
+    end
+  end
+
+  Tiles.register(Scale) { |_el, _index, _ctx| nil }
+  DiagramChecks.accept_skinparam("dpi")
+  FontSizes.honours(Scale)
+  TextAlignment.honours(Scale)
+end
+
+module PlantUML::Render
   # Two of 07's skinparams that reach notes as well as what slice 6 draws,
   # measured on 1.2026.3 on 2026-10-05 (burl-ff's probe: s447, s272):
   # `MinClassWidth N` widens a plain note's text block to at least N

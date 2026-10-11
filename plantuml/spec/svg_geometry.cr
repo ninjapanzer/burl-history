@@ -27,8 +27,13 @@ module SvgGeometry
   # nil when `a` and `b` draw alike, else the first difference, named.
   def self.difference(a : String, b : String) : String?
     sa, sb = OracleSvg.parse(a), OracleSvg.parse(b)
+    # Whole pixels, unless the page is scaled (`scale 300 width` writes
+    # `width="301.3081px"`), and then to the same tolerance as the rest.
     {"width", "height"}.each do |k|
-      return "the canvas's #{k}: #{sa[k]} against #{sb[k]}" unless sa[k] == sb[k]
+      u, v = numbers(sa[k]), numbers(sb[k])
+      unless u.size == 1 && v.size == 1 && (u[0] - v[0]).abs <= TOLERANCE
+        return "the canvas's #{k}: #{sa[k]} against #{sb[k]}"
+      end
     end
     ea, eb = elements(a), elements(b)
     return "#{ea.size} drawn elements against #{eb.size}" unless ea.size == eb.size

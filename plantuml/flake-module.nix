@@ -319,7 +319,12 @@
       # builds the package, so a target that fails to link or an entry
       # point that drops the exit code shows here. Three exits, one each:
       # a drawn page (0), a refused line (200, with the error SVG written
-      # under the file's name), and PNG (1, Paul's "Refuse by name").
+      # under the file's name), and a format it does not draw (1, Paul's
+      # "Refuse by name"). Then slice 10a's AC on the binary: p02 as
+      # `-tpng -pipe` is a PNG whose IHDR says 116 x 137 (the SVG's 117 x
+      # 138 minus one each way), and the binary needs no C zlib (ruling L:
+      # its DT_NEEDED names no libz, where they do name pcre2, the control
+      # that the names are there to be read).
       checks.plantuml-cli = pkgs.runCommand "plantuml-cli" { } ''
         p=${config.packages.plantuml}/bin/plantuml
         printf '@startuml\nA -> B : one\nnewpage\nA -> B : two\n@enduml\n' > np.puml
@@ -329,8 +334,14 @@
         printf '@startuml\nA -> B : one\nfoo bar baz\n@enduml\n' > bad.puml
         rc=0; $p -tsvg bad.puml 2> bad.err || rc=$?
         [ "$rc" = 200 ] && [ -s bad.svg ] && grep -q 'Error line 3 in file: bad.puml' bad.err
-        rc=0; $p -tpng -pipe < np.puml > /dev/null 2>&1 || rc=$?
+        rc=0; $p -tjpg -pipe < np.puml > /dev/null 2>&1 || rc=$?
         [ "$rc" = 1 ]
+        printf '@startuml\n!pragma teoz true\nAlice -> Bob : hello\n@enduml\n' > p02.puml
+        $p -tpng -pipe < p02.puml > p02.png
+        [ "$(od -An -tx1 -N8 p02.png | tr -d ' \n')" = 89504e470d0a1a0a ]
+        [ "$(od -An -tx1 -j16 -N8 p02.png | tr -d ' \n')" = 0000007400000089 ]
+        grep -q 'libpcre2' $p
+        ! grep -q 'libz\.so' $p
         touch $out
       '';
 
@@ -352,6 +363,23 @@
           export HOME=$TMPDIR
           patchShebangs pdf-raster-check.sh
           ./pdf-raster-check.sh spec/fixtures/render ${pkgs.noto-fonts}/share/fonts/noto $TMPDIR/raster
+        '';
+        installPhase = "touch $out";
+      };
+
+      # Slice 10a: every render fixture's PNG, drawn at 8x by the shard's
+      # own rasteriser, against its SVG rasterised at 8x
+      # (`png-raster-check.sh`), with slice 9's instrument and the limits
+      # Paul ruled for the PDF, and each page's 1 px shift control.
+      # Bold and italic pages pend until 10b draws them.
+      checks.plantuml-png-raster = pkgs.stdenv.mkDerivation {
+        name = "plantuml-png-raster";
+        src = ./.;
+        nativeBuildInputs = [ pkgs.crystal pkgs.bash pkgs.resvg pkgs.librsvg pkgs.imagemagick ];
+        buildPhase = ''
+          export HOME=$TMPDIR
+          patchShebangs png-raster-check.sh
+          ./png-raster-check.sh spec/fixtures/render ${pkgs.noto-fonts}/share/fonts/noto $TMPDIR/raster
         '';
         installPhase = "touch $out";
       };

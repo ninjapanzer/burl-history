@@ -1,6 +1,7 @@
 require "../plantuml"
 require "./render"
 require "./pdf"
+require "./png"
 
 module PlantUML
   # The `plantuml` command line (plan 318, slice 7): PlantUML's own
@@ -25,8 +26,10 @@ module PlantUML
   #   oracle's lines with burl's words: `ERROR`, the line counted from 0
   #   at the block's `@startuml`, the reason (pipe); `Error line N in
   #   file: <path>` (file).
-  # - `-tpng`, `-tpdf` and no `-t` at all (the oracle's default is PNG)
-  #   are refused by name and exit 1 (Paul: "Refuse by name, exit 1").
+  # - `-tpng`, and no `-t` at all (the oracle's default), draw PNG
+  #   (plan 318 slice 10): the canvas minus one each way, the block's text
+  #   in an `iTXt plantuml` chunk as the oracle writes it, and a refusal
+  #   as the refusal picture, exit 200, as in SVG.
   # - `-syntax` reads stdin only, as the oracle does with a file argument
   #   too: `SEQUENCE` and the participant count, or `ERROR`, per block.
   # - Flags the oracle does not know are ignored, as it ignores them.
@@ -74,13 +77,13 @@ module PlantUML
         return 0
       end
       return syntax(stdin.gets_to_end, stdout) if opts.syntax?
-      unless opts.format.in?("svg", "utxt", "pdf")
-        stderr.puts "burl's plantuml does not draw #{opts.format.upcase} yet: use -tsvg, -tutxt or -tpdf"
+      unless opts.format.in?("svg", "utxt", "pdf", "png")
+        stderr.puts "burl's plantuml does not draw #{opts.format.upcase} yet: use -tpng, -tsvg, -tutxt or -tpdf"
         return 1
       end
       return pipe(stdin.gets_to_end, opts.format, stdout, stderr) if opts.pipe?
       if opts.files.empty?
-        stderr.puts "usage: plantuml [-tsvg|-tutxt|-tpdf] [-o DIR] FILE... | -pipe | -syntax | -version"
+        stderr.puts "usage: plantuml [-tpng|-tsvg|-tutxt|-tpdf] [-o DIR] FILE... | -pipe | -syntax | -version"
         return 1
       end
       opts.files.max_of { |f| file(f, opts, stderr) }
@@ -168,8 +171,9 @@ module PlantUML
     # Page `page` of a block in `format`, or its refusal. A PDF is drawn
     # from the same display list as the SVG (plan 318 slice 9, ruling M:
     # "Own layout, Noto embedded"; slice DL), so a refusal is the same in
-    # both.
-    def self.output(d : Diagram, page : Int32, format : String) : Bytes | Refusal
+    # both, and so is a PNG. `source` is the block's text, for the PNG's
+    # `iTXt plantuml` chunk.
+    def self.output(d : Diagram, page : Int32, format : String, source : String = "") : Bytes | Refusal
       case format
       when "utxt"
         res = utxt(d)
@@ -177,18 +181,31 @@ module PlantUML
       when "pdf"
         res = page(d, page)
         res.is_a?(Refusal) ? res : PDF.from_list(res)
+      when "png"
+        res = page(d, page)
+        res.is_a?(Refusal) ? res : PNG.from_list(res, png_source(source))
       else
         res = svg(d, page)
         res.is_a?(Refusal) ? res : res.to_slice
       end
     rescue e : PDF::NotDrawn
       Refusal.new(e.construct, nil, e.message || e.construct)
+    rescue e : PNG::NotDrawn
+      Refusal.new(e.construct, nil, e.message || e.construct)
+    end
+
+    # What the oracle writes in a PNG's `iTXt plantuml` chunk (measured
+    # 2026-10-11 on 1.2026.3 for p02): the block's text through
+    # `@enduml` and its newline, a blank line, the version.
+    def self.png_source(source : String) : String
+      "#{source.chomp}\n\n#{VERSION}"
     end
 
     def self.refusal_output(r : Refusal, format : String) : Bytes
       case format
       when "utxt" then refusal_text(r).to_slice
       when "pdf"  then PDF.from_list(refusal_list(r))
+      when "png"  then PNG.from_list(refusal_list(r))
       else             refusal_svg(r).to_slice
       end
     end
@@ -203,7 +220,7 @@ module PlantUML
       bs = [whole(source)] if bs.empty?
       bs.max_of do |b|
         d = PlantUML.parse(b.text)
-        res = output(d, 0, format)
+        res = output(d, 0, format, b.text)
         case res
         in Bytes
           stdout.write(res)
@@ -231,7 +248,7 @@ module PlantUML
         d = PlantUML.parse(b.text)
         pages = opts.format == "utxt" ? text_pages(d) : page_count(d)
         pages.times do |page|
-          res = output(d, page, opts.format)
+          res = output(d, page, opts.format, b.text)
           name = n == 0 ? "#{stem}.#{opts.format}" : "#{stem}_#{n.to_s.rjust(3, '0')}.#{opts.format}"
           n += 1
           case res

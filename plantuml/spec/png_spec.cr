@@ -71,7 +71,7 @@ module PNGSpec
   end
 end
 
-describe "PNG from the display list (slice 10a)" do
+describe "PNG from the display list (slices 10a and 10b)" do
   it "is p02 at 116x137, the SVG's canvas minus one, as plantuml -tpng -pipe writes it" do
     rc, png, _ = PNGSpec.cli(["-tpng", "-pipe"], PNGSpec::P02)
     rc.should eq(0)
@@ -127,6 +127,25 @@ describe "PNG from the display list (slice 10a)" do
     end
   end
 
+  # Pages as the SVG has them: pipe mode writes page 1 only, file mode a
+  # PNG per page, named as the oracle names them (09 T143).
+  it "writes page 1 to a pipe and every page to files, np.png and np_001.png" do
+    np = "@startuml\n!pragma teoz true\nA -> B : one\nnewpage\nA -> B : two\n@enduml\n"
+    pages = (0..1).map { |i| PlantUML::PNG.from_list(PlantUML::Render::Page.build(PlantUML::Render::Layout.compute(PlantUML.parse(np), page: i)), PlantUML::CLI.png_source(np)) }
+    pages[0].should_not eq(pages[1])
+    PNGSpec.cli(["-tpng", "-pipe"], np)[1].should eq(pages[0])
+    dir = File.tempname("png-pages")
+    Dir.mkdir_p(dir)
+    begin
+      File.write(File.join(dir, "np.puml"), np)
+      PlantUML::CLI.run(["-tpng", File.join(dir, "np.puml")], IO::Memory.new, IO::Memory.new, IO::Memory.new).should eq(0)
+      Dir.children(dir).sort.should eq(%w(np.png np.puml np_001.png))
+      File.read(File.join(dir, "np_001.png")).to_slice.should eq(pages[1])
+    ensure
+      FileUtils.rm_rf(dir)
+    end
+  end
+
   it "draws a refused diagram as the refusal picture, exit 200" do
     rc, png, err = PNGSpec.cli(["-tpng", "-pipe"], "@startuml\nA -> B\nfoo bar baz\n@enduml\n")
     rc.should eq(200)
@@ -140,18 +159,34 @@ describe "PNG from the display list (slice 10a)" do
     doc.kind.should eq("REFUSED")
   end
 
-  # Bold and italic are slice 10b's; until then a page with either is
-  # refused by name rather than drawn regular.
-  it "refuses bold and italic text by name, and draws the same run regular" do
-    bold = PlantUML::Render::DL::Text.new("b", 2.0, 15.0, 16.0, nil, weight: 700)
-    italic = PlantUML::Render::DL::Text.new("b", 2.0, 15.0, 16.0, nil, style: "italic")
-    regular = PlantUML::Render::DL::Text.new("b", 2.0, 15.0, 16.0, nil)
-    {bold => "bold text", italic => "italic text"}.each do |t, construct|
-      expect_raises(PlantUML::PNG::NotDrawn, construct) do
-        PlantUML::PNG.from_list(PlantUML::Render::DL::Document.new(20, 20, [t] of PlantUML::Render::DL::Prim))
-      end
+  # Slice 10b: bold is Java's synthetic bold (the outline filled and
+  # stroked size/32 wide, as the PDF draws it), italic the pinned italic
+  # face. Read as ink: bold puts down more of it than regular in the same
+  # place, and italic leans, its `l` further right at the top than at the
+  # foot, where regular's stands upright.
+  it "draws bold heavier than regular, and italic leaning where regular stands" do
+    run = ->(t : PlantUML::Render::DL::Text) { PNGSpec.decode(PlantUML::PNG.from_list(PlantUML::Render::DL::Document.new(40, 40, [t] of PlantUML::Render::DL::Prim))) }
+    ink = ->(img : PNGSpec::Image, rows : Range(Int32, Int32)) do
+      rows.sum { |y| (0...img.width).sum { |x| 255 - PNGSpec.pixel(img, x, y)[0].to_i } }
     end
-    PNGSpec.decode(PlantUML::PNG.from_list(PlantUML::Render::DL::Document.new(20, 20, [regular] of PlantUML::Render::DL::Prim))).width.should eq(19)
+    centre = ->(img : PNGSpec::Image, rows : Range(Int32, Int32)) do
+      w = 0.0
+      s = 0.0
+      rows.each { |y| (0...img.width).each { |x| d = 255 - PNGSpec.pixel(img, x, y)[0].to_i; w += d; s += d * x } }
+      s / w
+    end
+    inked = ->(img : PNGSpec::Image) { (0...img.height).select { |y| (0...img.width).any? { |x| PNGSpec.pixel(img, x, y)[0] < 128 } } }
+    lean = ->(img : PNGSpec::Image) do
+      rows = inked.call(img)
+      rows.size.should be > 10
+      centre.call(img, rows[0]..rows[3]) - centre.call(img, rows[-4]..rows[-1])
+    end
+    regular = run.call(PlantUML::Render::DL::Text.new("l", 10.0, 30.0, 24.0, nil))
+    bold = run.call(PlantUML::Render::DL::Text.new("l", 10.0, 30.0, 24.0, nil, weight: 700))
+    italic = run.call(PlantUML::Render::DL::Text.new("l", 10.0, 30.0, 24.0, nil, style: "italic"))
+    (ink.call(bold, 0..38) - ink.call(regular, 0..38)).should be > ink.call(regular, 0..38) // 10
+    lean.call(regular).abs.should be < 0.5
+    lean.call(italic).should be > 2
   end
 
   # Colours are read exactly as the list carries them; the control is that

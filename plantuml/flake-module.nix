@@ -371,7 +371,7 @@
       # own rasteriser, against its SVG rasterised at 8x
       # (`png-raster-check.sh`), with slice 9's instrument and the limits
       # Paul ruled for the PDF, and each page's 1 px shift control.
-      # Bold and italic pages pend until 10b draws them.
+      # Slice 10b draws bold and italic, so a refused page fails it.
       checks.plantuml-png-raster = pkgs.stdenv.mkDerivation {
         name = "plantuml-png-raster";
         src = ./.;

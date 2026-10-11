@@ -13,8 +13,9 @@ module PlantUML
   # committed for the PDF (`pdf/fonts/`). No library: the pixels and the
   # file are made here.
   module PNG
-    # A construct the PNG does not draw yet (slice 10a draws regular sans
-    # text; bold and italic are 10b's).
+    # A construct the PNG does not draw: monospace text, a character Noto
+    # Sans lacks, a colour the list should not carry, a path command
+    # beyond M, L, C and Z, or a dashed shape other than a line.
     class NotDrawn < Exception
       getter construct : String
 

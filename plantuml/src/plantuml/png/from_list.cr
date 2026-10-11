@@ -40,7 +40,17 @@ module PlantUML::PNG
 
     private def element(p : DL::Prim) : Nil
       if p.is_a?(DL::Text)
-        colour(p.fill).try { |c| @canvas.paint(Mask.of(text(p)), c) }
+        colour(p.fill).try do |c|
+          glyphs = text(p)
+          @canvas.paint(Mask.of(glyphs), c)
+          # Synthetic bold, as the PDF draws it and Java measures it: each
+          # glyph also stroked size/32 wide. A mask of its own, because a
+          # glyph's fill may wind the other way and cancel the stroke.
+          if p.bold?
+            w = p.size / 32 * @scale
+            @canvas.paint(Mask.of(glyphs.flat_map { |g| Stroke.outline(g, true, w) }), c)
+          end
+        end
         return
       end
       paint = case p
@@ -154,10 +164,10 @@ module PlantUML::PNG
     # placement as `PDF::FromList#text`.
     private def text(t : DL::Text) : Array(Array(Point))
       raise NotDrawn.new("#{t.family} text") unless t.family == "sans-serif"
-      raise NotDrawn.new("bold text") if t.bold?
-      raise NotDrawn.new("italic text") if t.style.try(&.!=("normal"))
       return [] of Array(Point) if t.text.empty?
-      font = PDF::NOTO_SANS
+      # Italic in the pinned Noto Sans Italic, as the PDF embeds it (Paul,
+      # 2026-10-05: "Embed real italic").
+      font = t.style.try(&.!=("normal")) ? PDF::NOTO_SANS_ITALIC : PDF::NOTO_SANS
       gids = t.text.chars.map do |c|
         g = font.gid(c.ord)
         raise NotDrawn.new("a character Noto Sans lacks: U+#{c.ord.to_s(16).upcase.rjust(4, '0')}") if g == 0

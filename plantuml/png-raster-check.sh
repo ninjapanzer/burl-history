@@ -19,13 +19,12 @@
 # limit. A page where it does not is one this instrument cannot see a
 # 1 px error on, and fails as blind.
 #
-# A fixture the PNG refuses fails, unless its reason is listed in
-# PENDING: what slice 10a leaves to 10b, which slice 10b empties.
+# The PNG refuses nothing the shard draws (slice 10b draws bold and
+# italic), so a refusal fails.
 #
 #     png-raster-check.sh FIXTURE_DIR NOTO_DIR WORK_DIR
 set -euo pipefail
 fixtures=$1 noto=$2 work=$3
-PENDING=("not drawn in PNG yet: bold text" "not drawn in PNG yet: italic text")
 mkdir -p "$work/fc"
 cat > "$work/fc/fonts.conf" <<CONF
 <?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>$noto</dir><cachedir>$work/fc/cache</cachedir><alias binding="same"><family>sans-serif</family><prefer><family>Noto Sans</family></prefer></alias></fontconfig>
@@ -43,19 +42,12 @@ fraction() {
   awk -v d="$differ" -v t="$total" 'BEGIN { printf "%.5f", d / t }'
 }
 
-expected=0 compared=0 failed=0 pending=0
+expected=0 compared=0 failed=0
 for svg in "$work"/*.svg; do
   base=${svg%.svg} name=$(basename "$base")
   expected=$((expected + 1))
   if [ -e "$base.refused" ]; then
-    reason=$(cat "$base.refused") known=no
-    for p in "${PENDING[@]}"; do [ "$reason" = "$p" ] && known=yes; done
-    if [ "$known" = yes ]; then
-      echo "PENDING $name: $reason"; pending=$((pending + 1))
-    else
-      echo "FAIL $name: refused: $reason"; failed=$((failed + 1))
-    fi
-    continue
+    echo "FAIL $name: refused: $(cat "$base.refused")"; failed=$((failed + 1)); continue
   fi
   limit=0.001
   grep -q 'font-weight="700"' "$svg" && limit=0.0035
@@ -84,5 +76,5 @@ for svg in "$work"/*.svg; do
   compared=$((compared + 1))
   [ "$verdict" = ok ] || failed=$((failed + 1))
 done
-echo "png-raster: $compared compared of $expected, $pending pending, $failed failed"
-[ "$compared" -gt 0 ] && [ "$((compared + pending))" -eq "$expected" ] && [ "$failed" -eq 0 ]
+echo "png-raster: $compared compared of $expected, $failed failed"
+[ "$compared" -gt 0 ] && [ "$compared" -eq "$expected" ] && [ "$failed" -eq 0 ]

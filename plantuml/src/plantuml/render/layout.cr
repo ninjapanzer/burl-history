@@ -496,7 +496,7 @@ module PlantUML::Render
       end
       Skin.check(d)
       d.skinparams.each_key do |key|
-        next if ACCEPTED_SKINPARAMS.includes?(Skinparam.normalize(key)) || Skin.drawn?(key)
+        next if ACCEPTED_SKINPARAMS.includes?(Skinparam.normalize(key)) || Skin.drawn?(key) || Skin.ignored?(key)
         raise Refused.new("skinparam #{key}")
       end
       UnlinkedFold.columns(d).each { |p| participant(p, d.hides.stereotype?) }

@@ -461,8 +461,15 @@ actor, boundary, control, database, entity, queue and hnote (7);
 `noteBorderStyle`, `noteRoundCorner`, `noteShadowing false`;
 `arrowHeadColor`, `sequenceLifeLineBorderThickness`,
 `sequenceNewpageSeparatorColor` (teoz draws newpage as pages, and both
-pages are identical) and `hyperlinkColor`. Refused by name, as an
-unknown key is: none was measured outside these corpora.
+pages are identical) and `hyperlinkColor`. Seven of them are **accepted and
+ignored** under "Match PlantUML" (`Skin::IGNORED`): `actorRoundCorner`,
+`noteBorderStyle`, `noteRoundCorner`, `hnoteStereotypeFontColor`,
+`arrowHeadColor`, `sequenceLifeLineBorderThickness` and
+`queueDiagonalCorner`, each measured again on a diagram drawing every
+element it could reach, byte for byte the plain SVG on 1.2026.3 and
+1.2026.8 (2026-10-11, burl-ff and plan 318 lane-puml-stereo). The other
+18 are refused by name, as an unknown key is: none was measured outside
+these corpora.
 
 **Geometric: 4.** `actorBorderThickness` grows the actor glyph (+7 down
 at 4); `noteTextAlignment right` moves note text; `noteFontStyle bold`

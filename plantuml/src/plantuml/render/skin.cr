@@ -208,6 +208,22 @@ module PlantUML::Render
       DRAWN.includes?(k)
     end
 
+    # Keys the oracle draws nothing for, accepted and ignored under "Match
+    # PlantUML" rather than refused. Each was set alone on a diagram
+    # drawing an actor, a stereotyped participant, a queue, collections,
+    # an activation, a delay, a self-message and a note of each shape, and
+    # the SVG, its source instruction cut, was byte for byte the plain
+    # one's on 1.2026.3 and on 1.2026.8 (burl-ff on 1.2026.8, then
+    # 2026-10-11, plan 318 lane-puml-stereo; `participantRoundCorner 20`
+    # and `noteBorderColor red`, the controls, both moved). Unqualified
+    # only: a `<<stereotype>>` form of one is unmeasured.
+    IGNORED = %w(actorroundcorner noteborderstyle noteroundcorner hnotestereotypefontcolor
+      arrowheadcolor sequencelifelineborderthickness queuediagonalcorner)
+
+    def self.ignored?(key : String) : Bool
+      IGNORED.includes?(Skinparam.normalize(key))
+    end
+
     # Every drawn key's value read as its role reads it, so a value no role
     # can draw is refused before anything is laid out, naming key and
     # value; and the one context refusal: `RoundCorner` bends a note's

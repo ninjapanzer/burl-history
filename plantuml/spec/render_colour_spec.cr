@@ -535,3 +535,31 @@ describe "coloured activations" do
     end
   end
 end
+
+# The seven keys the oracle draws nothing for (`Skin::IGNORED`): each is
+# accepted, and the shard's SVG with it is byte for byte its SVG without,
+# which is 1.2026.8's plain picture (o8/skinparam-noop-base.svg, recorded
+# 2026-10-11) to three decimals. A key still refused is the control: it
+# is not ignored, and the layout refuses it by name.
+describe "skinparams measured to change nothing" do
+  base = "actor Ac\nparticipant P <<S>>\nqueue Qu\ncollections Co\nAc -> P : hi\nP -> Qu ++ : go\n...\nQu --> Ac -- : ok\n" \
+         "note left of Ac : a note\nhnote over P : an hnote\nrnote right of Qu : an rnote\nP -> P : self\nP -> Co"
+  plain = ColourSpec.shard(base)
+
+  it "draws the plain diagram as 1.2026.8 does" do
+    SvgGeometry.difference(File.read(Path[__DIR__, "fixtures", "render", "o8", "skinparam-noop-base.svg"]), plain).should be_nil
+  end
+
+  {"actorRoundCorner 20", "noteBorderStyle dashed", "noteRoundCorner 20", "hnoteStereotypeFontColor red",
+   "arrowHeadColor red", "sequenceLifeLineBorderThickness 3", "queueDiagonalCorner 10"}.each do |kv|
+    it "accepts skinparam #{kv} and draws exactly what it draws without it" do
+      PlantUML::Render::Skin.ignored?(kv.split.first).should be_true
+      ColourSpec.shard("skinparam #{kv}\n#{base}").should eq(plain)
+    end
+  end
+
+  it "still refuses a key it has not measured, by name" do
+    PlantUML::Render::Skin.ignored?("hnoteRoundCorner").should be_false
+    expect_raises(PlantUML::Render::Refused, "skinparam hnoteRoundCorner") { ColourSpec.shard("skinparam hnoteRoundCorner 20\n#{base}") }
+  end
+end

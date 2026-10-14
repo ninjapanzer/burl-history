@@ -1730,10 +1730,15 @@ module Burl
       # in the browser, and the user is still looking at the file they
       # had. Tearing down first and opening second would leave the App
       # holding a closed database on exactly that path.
-      def open_database!(path : String) : Nil
-        # Plan 285 (lane-busywrites; the audit, note 404): the new file is
-        # opened before the outgoing save, so a refusal between them leaks
-        # it. Waits for the lock, as before the frame's scope existed.
+      def open_database!(path : String, save_outgoing : Bool = true) : Nil
+        # Waits for the lock, as before the frame's scope existed (plan
+        # 285, lane-busywrites). **The outgoing save comes first** (plan
+        # 285 (e), lane-busy2): it used to follow the open, so a save the
+        # lock still refused left the new file's connection open with
+        # nothing to close it (probe P4: four descriptors on the target).
+        # Saved first, a refusal leaves nothing behind. A target that will
+        # not open still fails after a save, which is what an autosave
+        # would have done anyway.
         waiting_for_lock do
           # `@body_autosaver.dirty?`, not `@mode == Mode::EditBody`. The
           # mode check was wrong here and had been since this method was
@@ -1748,19 +1753,18 @@ module Burl
           # direct question, and it is true in exactly the cases where a
           # write is needed, in any mode.
           flush_body! if @body_autosaver.dirty?
+          # The outgoing file gets the same treatment `#shutdown!` gives it
+          # -- the lean tail is derived from the notes and would otherwise
+          # be left stale on disk (ADR-0011) just because the user switched
+          # files instead of quitting. Not when the outgoing file is itself
+          # held: `#save` refuses there (`#close_database!`'s own guard).
+          @db.save if save_outgoing && dirty_needs_save? && !held_elsewhere?
           # A file another process is writing opens read-only at once, as a
           # launch does, instead of freezing this window for
           # `BUSY_TIMEOUT_MS` and refusing (plan note 284, slice 4; Paul's
           # P1). One held file cannot be held -- older than this build -- and
           # raises `Database::HeldBehind` at once; each caller says so.
           opened = Burl::Database.open_or_hold(path, wait_when_behind: false)
-          # The outgoing file gets the same treatment `#shutdown!` gives it
-          # -- the lean tail is derived from the notes and would otherwise
-          # be left stale on disk (ADR-0011) just because the user switched
-          # files instead of quitting. Not when the outgoing file is itself
-          # held: `#save` refuses there, and would abort the switch after
-          # `opened` was already open (`#close_database!`'s own guard).
-          @db.save if dirty_needs_save? && !held_elsewhere?
           # #394: a `Burl::Serve::Host` was constructed against *this*
           # `@db` and its background fiber reads it on every request. `@db`
           # is about to become a different object below, and a request that
@@ -1777,25 +1781,24 @@ module Burl
       # system menu's "New database..." landing point, and the other half
       # of the pair `#open_database!` above is one of.
       #
-      # Same ordering, for the same reason: `Database.create` runs
-      # *first*, so a path that already exists or a directory that cannot
-      # be written raises before anything about the currently-open file
-      # has been touched, and the caller (`app_file_menu.cr`) shows the
-      # message in the panel with the user's own database still open
-      # behind it.
+      # Same ordering, for the same reason: the outgoing save first, then
+      # `Database.create`, so a refused save leaves no new file on disk
+      # (plan 285 (e), lane-busy2; probe P4 found New's file left behind),
+      # and a path that already exists or a directory that cannot be
+      # written raises with the person's own database still open behind
+      # the panel's message (`app_file_menu.cr`).
       #
       # No in-memory or path-less database anywhere in this: `Database`
       # has exactly two constructors and both take a real path
       # (`backend/src/burl/database.cr`), so "new" means "a new file on
       # disk", chosen the same way an existing one is.
       def new_database!(path : String) : Nil
-        # Plan 285 (lane-busywrites; the audit, note 404): the new file is
-        # opened before the outgoing save, so a refusal between them leaks
-        # it. Waits for the lock, as before the frame's scope existed.
+        # Waits for the lock, as before the frame's scope existed (plan
+        # 285, lane-busywrites).
         waiting_for_lock do
           flush_body! if @body_autosaver.dirty?
-          created = Burl::Database.create(path)
           @db.save if dirty_needs_save?
+          created = Burl::Database.create(path)
           # #394, `#open_database!`'s own reason: whatever `@db` used to be
           # is about to stop existing, and a `Burl::Serve::Host` bound to it
           # must stop before that happens rather than after.
@@ -2006,13 +2009,20 @@ module Burl
       # the difference and declines to stamp; see it for what stamping
       # anyway cost.
       def save_as!(path : String) : Nil
-        # Plan 285 (lane-busywrites; the audit, note 404): the new file is
-        # opened before the outgoing save, so a refusal between them leaks
-        # it. Waits for the lock, as before the frame's scope existed.
+        # Waits for the lock, as before the frame's scope existed (plan
+        # 285, lane-busywrites). The outgoing save first, as for
+        # `#open_database!` (plan 285 (e), lane-busy2), so a refused save
+        # leaves no copy behind. The switch then saves home no second
+        # time (`save_outgoing: false`): the only write since is the copy's
+        # fork row and pin, which `#save_copy_to` committed in its own
+        # window, and asking for the lock again let one that arrived after
+        # the copy refuse the switch and leave the copy behind (P4's
+        # late case, `switch_refused_spec.cr`).
         waiting_for_lock do
           flush_body! if @body_autosaver.dirty?
+          @db.save if dirty_needs_save? && !held_elsewhere?
           @db.save_copy_to(path)
-          open_database!(path)
+          open_database!(path, save_outgoing: false)
         end
       end
 

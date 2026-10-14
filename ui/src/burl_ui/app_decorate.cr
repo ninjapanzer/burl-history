@@ -100,12 +100,18 @@ module Burl
       def leave_decorate! : Nil
         @mode = @decorate_return
         @decorate_pointer_pinned = nil
+        reset_decorate_pick!
+        reset_decorate_panels!
+      end
+
+      # The pick starts over: no chain, no climb, nothing picked, no message.
+      # The one writer of these four outside the pick itself, so a frozen
+      # panel (`app_decorate_panels.cr`) resets them through here.
+      def reset_decorate_pick! : Nil
         @decorate_chain = [] of Regions::Region
         @decorate_level = 0
         @decorate_picked = nil
         @decorate_message = nil
-        @decorate_panels_open = false
-        @decorate_frozen = nil
       end
 
       # --- the pointer and the chain --------------------------------------
@@ -406,7 +412,11 @@ module Burl
       def draw_decorate_overlay : Nil
         return unless decorating?
         name = decorate_outlined || return
-        rects = frame_regions.select { |r| r.name == name }
+        # Never the bind panel's own rectangles: it declares `panel` like
+        # every panel, and it never decorates itself (slice 9's ruling (a);
+        # the coordinator, 2026-10-14), so `panel` picked outlines nothing
+        # while no other panel is open.
+        rects = frame_regions.select { |r| r.name == name && !bind_panel_rect?(r) }
         return if rects.empty?
         drawn = [] of {Int32, Int32, Int32, Int32}
         rects.each do |r|
@@ -426,6 +436,14 @@ module Burl
         end
         drawn << draw_decorate_tag(name, rects.first) if @mode == Mode::Decorate
         record_decorate_parent(drawn)
+      end
+
+      # Whether `r` is one of the bind panel's own declared rectangles: its
+      # bounds grown by one, as the kit declares every panel's.
+      private def bind_panel_rect?(r : Regions::Region) : Bool
+        return false unless @mode == Mode::DecorateBind
+        x, y, w, h = bind_panel_bounds
+        r.x == x - 1 && r.y == y - 1 && r.w == w + 2 && r.h == h + 2
       end
 
       # `decorate`: the box round everything the overlay drew this frame.

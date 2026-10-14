@@ -1,5 +1,6 @@
 require "./app"
 require "./regions"
+require "./shell_panel"
 
 module Burl
   module UI
@@ -38,16 +39,16 @@ module Burl
 
       # DM10: the list is 200 wide, its right edge 150 left of the window's,
       # its bottom on the footer; one 22 px row per name.
-      DECORATE_PANELS_W      = 200
-      DECORATE_PANELS_RIGHT  = 150
-      DECORATE_PANELS_ROW_H  = 22
-      DECORATE_PANELS_FONT   =  13
-      DECORATE_PANELS_CHIP   = "panels >"
+      DECORATE_PANELS_W          = 200
+      DECORATE_PANELS_RIGHT      = 150
+      DECORATE_PANELS_ROW_H      =  22
+      DECORATE_PANELS_FONT       =  13
+      DECORATE_PANELS_CHIP       = "panels >"
       DECORATE_PANELS_CHIP_RIGHT = 220
-      DECORATE_PANELS_LINE   = "choose a panel to decorate - it opens frozen, only its regions live - Esc closes the list"
-      DECORATE_FROZEN_OFF    = "point at the panel to name it - Esc closes the panel"
-      DECORATE_SHELL_LINE    = "nothing to show in this file - drawn empty to be decorated"
-      DECORATE_SHELL_PAD     = 10
+      DECORATE_PANELS_LINE       = "choose a panel to decorate - it opens frozen, only its regions live - Esc closes the list"
+      DECORATE_FROZEN_OFF        = "point at the panel to name it - Esc closes the panel"
+      DECORATE_SHELL_LINE        = "nothing to show in this file - drawn empty to be decorated"
+      DECORATE_SHELL_PAD         = 10
 
       # The five panels drawn as shells, and the title each shell carries
       # (DM10s's "Merge conflicts"; the other four are F-c's, pending Paul's
@@ -107,17 +108,18 @@ module Burl
 
       def unfreeze_decorate_panel! : Nil
         @decorate_frozen = nil
-        @decorate_chain = [] of Regions::Region
-        @decorate_level = 0
-        @decorate_message = nil
+        reset_decorate_pick!
       end
 
       private def freeze_decorate_panel!(name : String) : Nil
         @decorate_frozen = name
-        @decorate_chain = [] of Regions::Region
-        @decorate_level = 0
-        @decorate_picked = nil
-        @decorate_message = nil
+        reset_decorate_pick!
+      end
+
+      # Leaving the mode closes the list and the frozen panel with it.
+      private def reset_decorate_panels! : Nil
+        @decorate_panels_open = false
+        @decorate_frozen = nil
       end
 
       # Esc's first arms while picking: the list, then the frozen panel.
@@ -174,42 +176,65 @@ module Burl
         {x, y, DECORATE_PANELS_W, h}
       end
 
-      # The rectangle a frozen shell is drawn at: the panel's own bounds, or
-      # the strip's.
-      private def decorate_shell_bounds(name : String) : Tuple(Int32, Int32, Int32, Int32)?
+      # --- the frozen panel, as the kit sees it (seam A) ------------------------
+
+      include ShellPanel::Host
+
+      @shell_panels = {} of String => ShellPanel
+
+      # What `#open_kit_panel` answers while picking with a panel frozen:
+      # its shell, when it is one. Nil while the bind panel is up, which is
+      # then the frame's one covering panel (region-drawn-check rule 5,
+      # #514), and nil for an offer strip that is up, which is already
+      # drawn and is frozen as it is.
+      private def decorate_frozen_kit_panel : RaylibCompose::Panel?
+        return nil unless @mode == Mode::Decorate
+        name = @decorate_frozen || return
+        return nil unless decorate_shell?(name)
+        @shell_panels[name] ||= ShellPanel.new(self, name, !DECORATE_SHELL_TITLES.has_key?(name))
+      end
+
+      # Whether `name` is drawn as a shell in this file: the five panels
+      # always are (their state exists only inside their own mode), a strip
+      # only when it is not up.
+      private def decorate_shell?(name : String) : Bool
         case name
-        when "panel.conflicts"     then conflict_panel_bounds
-        when "panel.merge_editor"  then merge_editor_panel_bounds
-        when "panel.line_conflict" then line_conflict_panel_bounds
-        when "panel.merge_preview" then merge_preview_bounds
-        when "panel.import_pick"   then import_pick_bounds
-        when "panel.shader_offer"  then shader_offer_visible? ? nil : shader_offer_bounds
-        when "panel.guidance_offer" then guidance_offer_visible? ? nil : guidance_offer_bounds
+        when "panel.shader_offer"   then !shader_offer_visible?
+        when "panel.guidance_offer" then !guidance_offer_visible?
+        else                             DECORATE_SHELL_TITLES.has_key?(name)
         end
       end
 
-      # --- drawing -------------------------------------------------------------
+      def decorate_shell_rect(name : String) : Tuple(Int32, Int32, Int32, Int32)
+        case name
+        when "panel.conflicts"      then conflict_panel_bounds
+        when "panel.merge_editor"   then merge_editor_panel_bounds
+        when "panel.line_conflict"  then line_conflict_panel_bounds
+        when "panel.merge_preview"  then merge_preview_bounds
+        when "panel.import_pick"    then import_pick_bounds
+        when "panel.shader_offer"   then shader_offer_bounds
+        when "panel.guidance_offer" then guidance_offer_bounds
+        else                             {0, 0, 0, 0}
+        end
+      end
 
-      # The frozen panel's shell, when it is one: drawn over both panes as a
-      # floating panel is, and declaring the names that panel declares
-      # (`panel.<name>` then `panel`, the tie-break order
-      # `app_regions.cr` explains, then its border).
-      def draw_decorate_frozen_shell : Nil
-        name = decorate_frozen || return
-        x, y, w, h = decorate_shell_bounds(name) || return
+      # DM10s: the fill and border every floating panel has, the title, and
+      # the grey line. A panel's border is recorded as its ring
+      # (`panel.<name>.border`), as the real panels' drawers record theirs; a
+      # strip has no border region, since none is named.
+      def draw_decorate_shell(name : String, x : Int32, y : Int32, w : Int32, h : Int32) : Nil
         Raylib.draw_rectangle(x, y, w, h, Palette.background)
         draw_thin_outline(x, y, w, h, Chrome.border)
-        record_region(name, x, y, w, h)
-        record_region("panel", x, y, w, h)
         if title = DECORATE_SHELL_TITLES[name]?
           record_thin_outline("#{name}.border", x, y, w, h)
           draw_text(title, x + DECORATE_SHELL_PAD, y + 5, DECORATE_PANELS_FONT, Palette.text)
           draw_text(DECORATE_SHELL_LINE, x + DECORATE_SHELL_PAD, y + 27, 12, Palette.muted)
         else
-          # A strip: no title, and no border region (none is named).
           draw_text(DECORATE_SHELL_LINE, x + DECORATE_SHELL_PAD, y + (h - 12) // 2, 12, Palette.muted)
         end
       end
+
+      # --- drawing -------------------------------------------------------------
 
       # DM10: the list above the mode line at its right, the selected row in
       # the highlight. Recorded as `decorate.panels`, which picking ignores

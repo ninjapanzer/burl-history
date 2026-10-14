@@ -114,7 +114,8 @@ module Burl
       # ADR-0048: a floating panel's region and its overlay label come
       # from one declaration, so the equality `ui/region-drawn-check.sh`
       # used to hold by a hand list of nine names holds by construction.
-      # `#open_kit_panel` is the one place a mode is mapped to its panel,
+      # `#open_kit_panel` is the one place a mode is mapped to its panel (or
+      # to the panel Decorate mode has frozen, plan 186 slice 9b),
       # and `#layout_regions`, `#modal_overlay`, `#draw` and `#update` all
       # read it. A panel declared with a region and no overlay -- #514,
       # `Mode::MergePreview` for its whole life -- cannot be written: both
@@ -247,9 +248,15 @@ module Burl
       end
 
       # The panel or menu the current mode opens, or nil when it opens
-      # nothing that covers the frame: `#mode_answer`'s panels, projected.
+      # nothing that covers the frame: `#mode_answer`'s panels, projected --
+      # **or the panel Decorate mode has frozen** (plan 186 slice 9b, seam A,
+      # coordinator 2026-10-07). Decorate opens nothing of its own, so while
+      # it picks with a panel frozen this answers that panel, and the
+      # region, overlay and draw come from its one declaration as for any
+      # open panel. `#update_mode_answer` reads `#mode_answer`, not this, so
+      # the frozen panel's own update never runs: Decorate's does.
       private def open_kit_panel : RaylibCompose::Panel?
-        mode_answer.as?(RaylibCompose::Panel)
+        decorate_frozen_kit_panel || mode_answer.as?(RaylibCompose::Panel)
       end
 
       include HostMode::Host
@@ -306,8 +313,9 @@ module Burl
       # and so does a new `HostPanel::Id`.
       private def kit_panel_layer(panel : RaylibCompose::Panel) : KitLayer
         case panel
-        in HelpPanel then KitLayer::Floating
-        in HostPanel then host_panel_layer(panel.id)
+        in HelpPanel  then KitLayer::Floating
+        in ShellPanel then KitLayer::Floating
+        in HostPanel  then host_panel_layer(panel.id)
         end
       end
 

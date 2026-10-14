@@ -486,9 +486,6 @@ module Burl
         # beside it is the live preview (#166); and the icon picker
         # (ADR-0023 Â§4, #123) is unreached in every scenario, since none
         # dispatches `"icon"`.
-        # A panel frozen from "panels >" as a shell (plan 186 slice 9b, DM10s):
-        # a floating panel, so here with the others, under any outline.
-        draw_decorate_frozen_shell
         # Decorate mode's outline sits UNDER its bind panel (frame DM5).
         draw_decorate_overlay if @mode == Mode::DecorateBind
         draw_open_kit_panel(KitLayer::Floating)

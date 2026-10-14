@@ -104,6 +104,27 @@ module Burl
         {w, h}
       end
 
+      # Whether `filename` names an SVG, which is rasterised by resvg
+      # rather than decoded by raylib (plan 418). By extension, as
+      # `TextureCache#format_hint` picks raylib's decoder: `.svgz` is the
+      # gzipped form, which resvg reads too.
+      def self.svg?(filename : String) : Bool
+        ext = File.extname(filename).downcase
+        ext == ".svg" || ext == ".svgz"
+      end
+
+      # The drawn size of an SVG whose natural size is `nw` x `nh`
+      # (Paul, 2026-10-14: "Fit to the line's width, no row cap, at most
+      # the pane's height"). The bounds are the caller's: the line's
+      # width, and the body pane's visible height in place of `MAX_ROWS`.
+      # Aspect kept, and never larger than the SVG's own size (Paul,
+      # 2026-10-14: "Never larger than its own size"): an icon stays an
+      # icon, as `.fit` rules for every picture.
+      def self.fit_svg(nw : Float64, nh : Float64, max_w : Int32, max_h : Int32) : {Int32, Int32}
+        return {0, 0} unless nw.finite? && nh.finite?
+        fit(nw.round.clamp(0, Int32::MAX).to_i, nh.round.clamp(0, Int32::MAX).to_i, max_w, max_h)
+      end
+
       # The same reduction applied on the CPU before upload: no larger
       # than `TEXTURE_MAX_DIM` in either dimension, and never enlarged.
       def self.texture_size(nw : Int32, nh : Int32) : {Int32, Int32}

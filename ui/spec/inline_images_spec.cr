@@ -215,3 +215,40 @@ describe Burl::UI::InlineImages do
     end
   end
 end
+
+# Plan 418: an SVG is told apart by its extension, and fitted under the
+# bounds its caller hands it (Paul, 2026-10-14: the line's width and the
+# body pane's visible height, not #87's eight rows).
+describe "InlineImages for SVG" do
+  it "names .svg and .svgz in any case as SVG, and nothing else" do
+    {"a.svg" => true, "A.SVG" => true, "d.svgz" => true, "a.png" => false,
+     "svg" => false, "a.svg.png" => false, "a" => false}.each do |name, want|
+      Burl::UI::InlineImages.svg?(name).should eq(want), name
+    end
+  end
+
+  # Note 413's ID-0 is 1280 x 860; the default body pane is 800 wide.
+  it "fits a frame wider than its line to the line's width, aspect kept" do
+    Burl::UI::InlineImages.fit_svg(1280.0, 860.0, 800, 600).should eq({800, 538})
+  end
+
+  it "fits by height when the pane is the tighter bound" do
+    Burl::UI::InlineImages.fit_svg(1280.0, 860.0, 800, 300).should eq({447, 300})
+  end
+
+  it "fits a degenerate or non-finite size to nothing" do
+    Burl::UI::InlineImages.fit_svg(0.0, 10.0, 800, 600).should eq({0, 0})
+    Burl::UI::InlineImages.fit_svg(Float64::INFINITY, 10.0, 800, 600).should eq({0, 0})
+    Burl::UI::InlineImages.fit_svg(Float64::NAN, 10.0, 800, 600).should eq({0, 0})
+  end
+end
+
+# Paul, 2026-10-14: "Never larger than its own size". The control is a
+# frame larger than the line, which the same call reduces.
+describe "InlineImages.fit_svg on a small SVG" do
+  it "draws an SVG smaller than its line at its own size, not enlarged" do
+    Burl::UI::InlineImages.fit_svg(16.0, 16.0, 800, 600).should eq({16, 16})
+    Burl::UI::InlineImages.fit_svg(200.0, 100.0, 800, 600).should eq({200, 100})
+    Burl::UI::InlineImages.fit_svg(1600.0, 800.0, 800, 600).should eq({800, 400})
+  end
+end

@@ -1,0 +1,257 @@
+require "./app"
+require "./regions"
+
+module Burl
+  module UI
+    # Decorate mode's "panels >" list and its frozen panels (plan 186 slice
+    # 9b, ADR-0024 §10 "Panels are decorated from a `panels >` list",
+    # frames DM10, DM10ii and DM10s; the slice's AC is on plan 186).
+    #
+    # Every panel is a mode and so is Decorate mode, so no panel is open
+    # while picking. The mode line's "panels >" lists `panel` and the
+    # thirteen `panel.*` names; choosing one opens it **frozen**: drawn,
+    # with only its regions live to the pick. Choosing `panel` itself goes
+    # straight to the bind panel, since binding it decorates every panel
+    # at once (coordinator, 2026-10-07).
+    #
+    # Both the list and the frozen panel are sub-states of `Mode::Decorate`
+    # rather than modes, as the wikilink dropdown is of `EditBody`: the
+    # update is still Decorate's, so nothing in a frozen panel can act.
+    # Every `@mode` write stays in `app_decorate.cr`.
+    #
+    # ## Shells (Paul, 2026-10-07: DM10ii, DM10s)
+    #
+    # Seven of the names have nothing to open in an ordinary file. They
+    # open as a **shell**: the panel's real bounds, border and title, and
+    # DM10s's grey line (the coordinator, 2026-10-14: the approved frame is
+    # the spec). conflicts, merge_editor, line_conflict, merge_preview and
+    # import_pick are panels whose state exists only inside their own mode,
+    # so in Decorate mode they are always shells. The two offer strips are
+    # a property of the file: a strip that is up is already drawn and is
+    # frozen as it is; one that is not up is drawn as a shell at the
+    # rectangle it would take.
+    class App
+      # What the list offers, in the region registry's order (DM10's):
+      # `panel`, then every `panel.<name>` with no sub-part. `panel.bind` is
+      # left out: it would decorate itself (slice 9 mechanics, ruling (a)).
+      DECORATE_PANELS = Regions::PROMISED.select { |n| n.matches?(/\Apanel(\.[a-z_]+)?\z/) } - ["panel.bind"]
+
+      # DM10: the list is 200 wide, its right edge 150 left of the window's,
+      # its bottom on the footer; one 22 px row per name.
+      DECORATE_PANELS_W      = 200
+      DECORATE_PANELS_RIGHT  = 150
+      DECORATE_PANELS_ROW_H  = 22
+      DECORATE_PANELS_FONT   =  13
+      DECORATE_PANELS_CHIP   = "panels >"
+      DECORATE_PANELS_CHIP_RIGHT = 220
+      DECORATE_PANELS_LINE   = "choose a panel to decorate - it opens frozen, only its regions live - Esc closes the list"
+      DECORATE_FROZEN_OFF    = "point at the panel to name it - Esc closes the panel"
+      DECORATE_SHELL_LINE    = "nothing to show in this file - drawn empty to be decorated"
+      DECORATE_SHELL_PAD     = 10
+
+      # The five panels drawn as shells, and the title each shell carries
+      # (DM10s's "Merge conflicts"; the other four are F-c's, pending Paul's
+      # answer on plan 186).
+      DECORATE_SHELL_TITLES = {
+        "panel.conflicts"     => "Merge conflicts",
+        "panel.merge_editor"  => "Editing merge conflict",
+        "panel.line_conflict" => "Incoming versions",
+        "panel.merge_preview" => "Import from a copy",
+        "panel.import_pick"   => "Import into which notebook?",
+      }
+
+      @decorate_panels_open = false
+      @decorate_panels_selected = 0
+      # The panel chosen from the list and drawn frozen, by region name.
+      @decorate_frozen : String? = nil
+      # Where "panels >" was drawn this frame, for a click on it.
+      @decorate_panels_chip : {Int32, Int32, Int32, Int32}? = nil
+
+      def decorate_panels_open? : Bool
+        @mode == Mode::Decorate && @decorate_panels_open
+      end
+
+      def decorate_frozen : String?
+        decorating? ? @decorate_frozen : nil
+      end
+
+      # --- the list ----------------------------------------------------------
+
+      def open_decorate_panels! : Nil
+        return unless @mode == Mode::Decorate
+        @decorate_panels_open = true
+        @decorate_panels_selected = @decorate_frozen.try { |f| DECORATE_PANELS.index(f) } || 0
+      end
+
+      def close_decorate_panels! : Nil
+        @decorate_panels_open = false
+      end
+
+      def decorate_panels_move!(delta : Int32) : Nil
+        return unless decorate_panels_open?
+        @decorate_panels_selected = (@decorate_panels_selected + delta).clamp(0, DECORATE_PANELS.size - 1)
+      end
+
+      # Enter, or a click on a row: `panel` goes straight to the bind panel;
+      # any other name opens frozen, replacing whatever was frozen.
+      def decorate_panels_choose! : Nil
+        return unless decorate_panels_open?
+        name = DECORATE_PANELS[@decorate_panels_selected]
+        @decorate_panels_open = false
+        if name == "panel"
+          decorate_pick_named!("panel")
+        else
+          freeze_decorate_panel!(name)
+        end
+      end
+
+      def unfreeze_decorate_panel! : Nil
+        @decorate_frozen = nil
+        @decorate_chain = [] of Regions::Region
+        @decorate_level = 0
+        @decorate_message = nil
+      end
+
+      private def freeze_decorate_panel!(name : String) : Nil
+        @decorate_frozen = name
+        @decorate_chain = [] of Regions::Region
+        @decorate_level = 0
+        @decorate_picked = nil
+        @decorate_message = nil
+      end
+
+      # Esc's first arms while picking: the list, then the frozen panel.
+      # True when one of them took it.
+      private def decorate_panels_escape! : Bool
+        if @decorate_panels_open
+          close_decorate_panels!
+          true
+        elsif @decorate_frozen
+          unfreeze_decorate_panel!
+          true
+        else
+          false
+        end
+      end
+
+      # A press while picking, real or scripted: the chip opens the list, a
+      # row of the open list chooses it, and a press anywhere else closes the
+      # list. True when the press was the list's.
+      def decorate_panels_press(px : Int32, py : Int32) : Bool
+        if @decorate_panels_open
+          x, y, w, h = decorate_panels_bounds
+          if px >= x && px < x + w && py >= y && py < y + h
+            row = (py - y - 2) // DECORATE_PANELS_ROW_H
+            if row >= 0 && row < DECORATE_PANELS.size
+              @decorate_panels_selected = row
+              decorate_panels_choose!
+            end
+          else
+            close_decorate_panels!
+          end
+          return true
+        end
+        if (chip = @decorate_panels_chip) && inside?(chip, px, py)
+          open_decorate_panels!
+          return true
+        end
+        false
+      end
+
+      # What can be picked while a panel is frozen: only its own regions
+      # and `panel` (§10: "drawn, with only its regions live to the pick").
+      private def decorate_frozen_candidate?(name : String) : Bool
+        return true unless frozen = @decorate_frozen
+        name == "panel" || name == frozen || name.starts_with?("#{frozen}.")
+      end
+
+      # --- geometry ------------------------------------------------------------
+
+      def decorate_panels_bounds : Tuple(Int32, Int32, Int32, Int32)
+        h = DECORATE_PANELS.size * DECORATE_PANELS_ROW_H + 4
+        x = (@window_w - DECORATE_PANELS_RIGHT - DECORATE_PANELS_W).clamp(0, {@window_w - DECORATE_PANELS_W, 0}.max)
+        y = {content_h - h, 0}.max
+        {x, y, DECORATE_PANELS_W, h}
+      end
+
+      # The rectangle a frozen shell is drawn at: the panel's own bounds, or
+      # the strip's.
+      private def decorate_shell_bounds(name : String) : Tuple(Int32, Int32, Int32, Int32)?
+        case name
+        when "panel.conflicts"     then conflict_panel_bounds
+        when "panel.merge_editor"  then merge_editor_panel_bounds
+        when "panel.line_conflict" then line_conflict_panel_bounds
+        when "panel.merge_preview" then merge_preview_bounds
+        when "panel.import_pick"   then import_pick_bounds
+        when "panel.shader_offer"  then shader_offer_visible? ? nil : shader_offer_bounds
+        when "panel.guidance_offer" then guidance_offer_visible? ? nil : guidance_offer_bounds
+        end
+      end
+
+      # --- drawing -------------------------------------------------------------
+
+      # The frozen panel's shell, when it is one: drawn over both panes as a
+      # floating panel is, and declaring the names that panel declares
+      # (`panel.<name>` then `panel`, the tie-break order
+      # `app_regions.cr` explains, then its border).
+      def draw_decorate_frozen_shell : Nil
+        name = decorate_frozen || return
+        x, y, w, h = decorate_shell_bounds(name) || return
+        Raylib.draw_rectangle(x, y, w, h, Palette.background)
+        draw_thin_outline(x, y, w, h, Chrome.border)
+        record_region(name, x, y, w, h)
+        record_region("panel", x, y, w, h)
+        if title = DECORATE_SHELL_TITLES[name]?
+          record_thin_outline("#{name}.border", x, y, w, h)
+          draw_text(title, x + DECORATE_SHELL_PAD, y + 5, DECORATE_PANELS_FONT, Palette.text)
+          draw_text(DECORATE_SHELL_LINE, x + DECORATE_SHELL_PAD, y + 27, 12, Palette.muted)
+        else
+          # A strip: no title, and no border region (none is named).
+          draw_text(DECORATE_SHELL_LINE, x + DECORATE_SHELL_PAD, y + (h - 12) // 2, 12, Palette.muted)
+        end
+      end
+
+      # DM10: the list above the mode line at its right, the selected row in
+      # the highlight. Recorded as `decorate.panels`, which picking ignores
+      # with the rest of Decorate's own chrome.
+      def draw_decorate_panels_list : Nil
+        return unless decorate_panels_open?
+        x, y, w, h = decorate_panels_bounds
+        Raylib.draw_rectangle(x, y, w, h, Palette.background)
+        draw_thin_outline(x, y, w, h, Chrome.ink)
+        record_region("decorate.panels", x, y, w, h)
+        DECORATE_PANELS.each_with_index do |name, i|
+          ry = y + 2 + i * DECORATE_PANELS_ROW_H
+          Raylib.draw_rectangle(x + 1, ry, w - 2, DECORATE_PANELS_ROW_H, HIGHLIGHT) if i == @decorate_panels_selected
+          draw_text(name, x + 8, ry + 4, DECORATE_PANELS_FONT, Chrome.ink)
+        end
+      end
+
+      # "panels >" in link ink where DM2-DM10 put it: its right end 220 px
+      # from the window's right edge (x 1060 at 1280), not at the mode
+      # line's end, and never past the chips when they move left (the
+      # footer's "unsaved" text is wider). Answers the width the line before
+      # it gives up, gap included.
+      private def draw_decorate_panels_chip(x : Int32, text_y : Int32, max_w : Int32, size : Int32) : Int32
+        cw = measure_text(DECORATE_PANELS_CHIP, size)
+        right = {x + max_w, @window_w - DECORATE_PANELS_CHIP_RIGHT}.min
+        cx = right - cw
+        draw_text(DECORATE_PANELS_CHIP, cx, text_y, size, Palette.link)
+        @decorate_panels_chip = {cx, text_y - 2, cw, size + 4}
+        x + max_w - cx
+      end
+
+      # --- scripting -----------------------------------------------------------
+
+      private def decorate_panels_actions : Hash(String, Proc(Nil))
+        verb_table({
+          # A click on "panels >"; there is no key (coordinator, 2026-10-14).
+          "decorate-panels"        => -> { open_decorate_panels! },
+          "decorate-panels-down"   => -> { decorate_panels_move!(1) },
+          "decorate-panels-up"     => -> { decorate_panels_move!(-1) },
+          "decorate-panels-choose" => -> { decorate_panels_choose! },
+        })
+      end
+    end
+  end
+end

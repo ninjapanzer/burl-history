@@ -34,6 +34,10 @@ module Burl
       fun resvg_options_create : Options
       fun resvg_options_load_font_file(opt : Options, path : LibC::Char*) : Int32
       fun resvg_options_load_system_fonts(opt : Options)
+      # Not in upstream resvg: added by `ui/resvg-refuse-external-images.patch`
+      # (plan 418). Every non-`data:` href resolves to nothing, so no file is
+      # read whatever spelling reaches resvg.
+      fun resvg_options_refuse_external_images(opt : Options)
       fun resvg_parse_tree_from_data(data : LibC::Char*, len : LibC::SizeT, opt : Options, tree : RenderTree*) : Int32
       fun resvg_is_image_empty(tree : RenderTree) : Bool
       fun resvg_get_image_size(tree : RenderTree) : Size
@@ -165,6 +169,9 @@ module Burl
             LibResvg.resvg_options_load_font_file(@options, path) if File.exists?(path)
           end
           LibResvg.resvg_options_load_system_fonts(@options) if system
+          # The structural half of `.local_only`: whatever that scan misses,
+          # resvg itself reads no file an href names.
+          LibResvg.resvg_options_refuse_external_images(@options)
         end
       end
 

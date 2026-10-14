@@ -251,3 +251,33 @@ describe Burl::UI::SvgRaster::CostMemo do
     memo.width_for("a", 512) { true }.should eq(512)
   end
 end
+
+# The structural half (side branch lane-svg-resvgpatch): with
+# `.local_only` bypassed entirely, the raw bytes go straight to resvg,
+# and the patched options still read no file. The control is resvg's own
+# default options on the same bytes, which draw the file.
+describe "Burl::UI::SvgRaster::Fonts and external images" do
+  it "reads no file an href names even when the text scan is bypassed" do
+    dir = File.tempname("svg-struct")
+    Dir.mkdir(dir)
+    begin
+      png = File.join(dir, "red.png")
+      File.write(png, SvgRasterSpec::RED_PNG)
+      doc = %(<!DOCTYPE svg [<!ENTITY e "<image xmlns='http://www.w3.org/2000/svg' href='#{png}' width='20' height='20'/>">]>) +
+            %(<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">&e;<image href="#{png}" width="20" height="20"/></svg>)
+      raw = ->(options : Burl::UI::LibResvg::Options) {
+        tree = uninitialized Burl::UI::LibResvg::RenderTree
+        rc = Burl::UI::LibResvg.resvg_parse_tree_from_data(doc.to_unsafe.as(LibC::Char*), doc.bytesize, options, pointerof(tree))
+        if rc == Burl::UI::LibResvg::RESVG_OK && !Burl::UI::LibResvg.resvg_is_image_empty(tree)
+          SvgRasterSpec.ink(Burl::UI::SvgRaster::Tree.new(tree, 20.0, 20.0).render(20).not_nil!)
+        else
+          0
+        end
+      }
+      raw.call(SvgRasterSpec.fonts.options).should eq(0)
+      raw.call(Burl::UI::LibResvg.resvg_options_create).should eq(400)
+    ensure
+      FileUtils.rm_rf(dir)
+    end
+  end
+end

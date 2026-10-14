@@ -759,14 +759,24 @@
         '';
       };
       # resvg, the SVG rasteriser (plan 418, #260), linked STATICALLY
-      # (Paul, 2026-10-11). Unlike raygui there is nothing to compile:
-      # nixpkgs' `resvg` ships `libresvg.a` beside `libresvg.so` in one
-      # directory, and `svg_raster.cr`'s `@[Link]` names the archive
-      # (`-l:libresvg.a`), so this path is searched at link time only and
-      # never reaches the binary's closure. Measured 2026-10-14 on 0.48.0:
-      # a probe linked this way needs pthread, dl, m, gcc_s, gc and libc
-      # at run time, and no resvg.
-      resvgLib = "${pkgs.resvg}/lib";
+      # (Paul, 2026-10-11). nixpkgs' `resvg` ships `libresvg.a` beside
+      # `libresvg.so` in one directory, and `svg_raster.cr`'s `@[Link]`
+      # names the archive (`-l:libresvg.a`), so this path is searched at
+      # link time only and never reaches the binary's closure. Measured
+      # 2026-10-14 on 0.48.0: a probe linked this way needs pthread, dl, m,
+      # gcc_s, gc and libc at run time, and no resvg.
+      #
+      # **Patched, so it is built here rather than fetched** (plan 418,
+      # side branch lane-svg-resvgpatch, pending Paul's ruling): one C
+      # function, `resvg_options_refuse_external_images`, sets usvg's
+      # string href resolver to resolve nothing. Its default reads any
+      # non-`data:` href off disk as a file path, and resvg's C API gives
+      # no other way to refuse that. No crate is added, so the vendored
+      # Cargo.lock and its hash are nixpkgs' own.
+      resvgRefusing = pkgs.resvg.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ./resvg-refuse-external-images.patch ];
+      });
+      resvgLib = "${resvgRefusing}/lib";
     in
     {
       devShells.ui = pkgs.mkShell ({

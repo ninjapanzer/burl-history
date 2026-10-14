@@ -1730,7 +1730,7 @@ module Burl
       # in the browser, and the user is still looking at the file they
       # had. Tearing down first and opening second would leave the App
       # holding a closed database on exactly that path.
-      def open_database!(path : String, save_outgoing : Bool = true) : Nil
+      def open_database!(path : String, outgoing_save_optional : Bool = false) : Nil
         # Waits for the lock, as before the frame's scope existed (plan
         # 285, lane-busywrites). **The outgoing save comes first** (plan
         # 285 (e), lane-busy2): it used to follow the open, so a save the
@@ -1758,7 +1758,16 @@ module Burl
           # be left stale on disk (ADR-0011) just because the user switched
           # files instead of quitting. Not when the outgoing file is itself
           # held: `#save` refuses there (`#close_database!`'s own guard).
-          @db.save if save_outgoing && dirty_needs_save? && !held_elsewhere?
+          if dirty_needs_save? && !held_elsewhere?
+            begin
+              @db.save
+            rescue ex : Burl::WriteRefused | Burl::Database::CheckpointBusy
+              # Save As's switch (`outgoing_save_optional`): what is owed
+              # is already committed, so the switch goes on and home's tail
+              # is rewritten at its next save.
+              raise ex unless outgoing_save_optional
+            end
+          end
           # A file another process is writing opens read-only at once, as a
           # launch does, instead of freezing this window for
           # `BUSY_TIMEOUT_MS` and refusing (plan note 284, slice 4; Paul's
@@ -1889,8 +1898,8 @@ module Burl
       # produced nothing, on a screen where nothing else changed to show
       # it. `App::WRITE_RETRY_FRAMES_MIN` argues at length why the two
       # autosaves get no such message and this does.
-      private def refuse_write!(verb : String) : Nil
-        @link_status = Footer.write_refused(verb)
+      private def refuse_write!(verb : String, hint : String? = nil) : Nil
+        @link_status = Footer.write_refused(verb, hint)
         @link_status_frame = @frame
       end
 
@@ -1901,11 +1910,11 @@ module Burl
       # when refused. Every write a gesture makes is one atomic
       # `WriteTransaction` or a path the audit (note 404) made wait, so a
       # refusal here has changed nothing.
-      private def refusing(verb : String, &) : Bool
+      private def refusing(verb : String, hint : String? = nil, &) : Bool
         yield
         true
       rescue Burl::WriteRefused | Burl::Database::CheckpointBusy
-        refuse_write!(verb)
+        refuse_write!(verb, hint)
         false
       end
 
@@ -2012,17 +2021,21 @@ module Burl
         # Waits for the lock, as before the frame's scope existed (plan
         # 285, lane-busywrites). The outgoing save first, as for
         # `#open_database!` (plan 285 (e), lane-busy2), so a refused save
-        # leaves no copy behind. The switch then saves home no second
-        # time (`save_outgoing: false`): the only write since is the copy's
-        # fork row and pin, which `#save_copy_to` committed in its own
-        # window, and asking for the lock again let one that arrived after
-        # the copy refuse the switch and leave the copy behind (P4's
-        # late case, `switch_refused_spec.cr`).
+        # leaves no copy behind. The switch then saves home again, for the
+        # copy's fork row and pin (their rows are already committed by
+        # `#save_copy_to`'s own window; the save rewrites home's tail for
+        # them), but **a refusal of that save does not stop the switch**
+        # (`outgoing_save_optional`). A lock arriving after the copy used to
+        # refuse it there and leave the copy behind with its connection
+        # open (P4's late case, `switch_refused_spec.cr`). Skipping that
+        # save outright was tried and left home's tail 2.1 KB behind on
+        # every Save As (12 render goldens, `quit-leaves-merge-queued`
+        # among them).
         waiting_for_lock do
           flush_body! if @body_autosaver.dirty?
           @db.save if dirty_needs_save? && !held_elsewhere?
           @db.save_copy_to(path)
-          open_database!(path, save_outgoing: false)
+          open_database!(path, outgoing_save_optional: true)
         end
       end
 
@@ -5798,7 +5811,7 @@ module Burl
       # rename, to the title that still resolves (notes.cr's
       # `bind_referrers!`, argued convergent).
       def commit_rename! : Nil
-        return unless refusing("rename") { write_rename! }
+        return unless refusing("rename", Footer::RETRY_WITH_ENTER) { write_rename! }
         @mode = Mode::Tree
       end
 

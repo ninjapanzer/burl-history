@@ -19,7 +19,7 @@ module Burl
     # recording how to redo and undo it, then refresh `@tree`'s projection
     # of `Notes.all`. `undo`/`redo` replay one step the same way.
     class EditController
-      record Edit, do_it : Proc(Nil), undo_it : Proc(Nil)
+      record Edit, do_it : Proc(Nil), undo_it : Proc(Nil), reselect_on_undo : Int64? = nil
 
       getter tree : RaylibWidgets::TreeView(Note)
 
@@ -128,6 +128,12 @@ module Burl
         edit = @undo.pop?
         return false unless edit
         replay(edit, edit.undo_it, back_to: @undo)
+        # An undone create puts the selection back on the row it was on
+        # before the create (Paul, 2026-10-14, plan 285). `#refresh` keeps
+        # the selection's index, which after the undo is the next note
+        # down, so a Delete straight after the undo deleted a note the
+        # person never touched (`undo_selection_spec.cr`).
+        edit.reselect_on_undo.try { |id| @tree.select_item(id) }
         @redo << edit
         true
       end
@@ -174,7 +180,7 @@ module Burl
         idx = row ? siblings.index { |n| n.id == row.item.id } : nil
         following_key = (idx && siblings[idx + 1]?) ? siblings[idx + 1].sort_key : nil
         key = @notes.sort_key_between(after_key, following_key)
-        note = perform_create(parent_id, key, title)
+        note = perform_create(parent_id, key, title, row.try(&.item.id))
         @tree.select_item(note.id)
         note
       end
@@ -186,7 +192,7 @@ module Burl
       def create_child_of_selected(title : String = "New note") : Note?
         row = @tree.selected_row
         return nil unless row
-        note = perform_create(row.item.id, @notes.next_sort_key(row.item.id), title)
+        note = perform_create(row.item.id, @notes.next_sort_key(row.item.id), title, row.item.id)
         @tree.expand(row.item.id)
         @tree.select_item(note.id)
         note
@@ -426,7 +432,7 @@ module Burl
       # actually means.
       UNBOUNDED_DEPTH = 1_000_000
 
-      private def perform_create(parent_id : Int64?, sort_key : String, title : String) : Note
+      private def perform_create(parent_id : Int64?, sort_key : String, title : String, selected_before : Int64? = nil) : Note
         # What the create bound elsewhere -- every waiting `[[title]]` --
         # recorded so the undo reverses it after the delete (plan 188 R1):
         # an undone create used to leave `[[Ghost::<dead id>]]`, dangling
@@ -532,6 +538,7 @@ module Burl
             @notes.unbind!(bound)
             nil
           },
+          reselect_on_undo: selected_before,
         ))
         note
       end

@@ -6786,6 +6786,25 @@ decorate-shell-conflicts	expand-all,down,decorate,decorate-panels,decorate-panel
 # Esc closes the frozen shell and leaves the mode up: decorate-mode-up's
 # pixels once the pointer is back where that frame has it.
 decorate-shell-esc	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-choose,decorate-pointer:640:420,escape,decorate-pointer:390:300	4	1280x800
+# F-e (Paul, 2026-10-14: "(a) Hidden while the bind panel is up"): a click on
+# the frozen shell opens the bind panel for it, and the shell is not drawn
+# under it -- the bind panel is the frame's one covering panel (#514).
+decorate-shell-bind	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-choose,click:640:420	4	1280x800
+# F-d (Paul, 2026-10-14: "It stays frozen for the next region"): after Bind
+# the shell is back, still frozen, its binding named on the mode line.
+decorate-shell-bound	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-choose,click:640:420,bind-down,bind-commit	4	1280x800
+# F-b (Paul, 2026-10-14: approved as drawn): each of the six panels that open
+# from any state, chosen from "panels >", is drawn as it draws when opened,
+# frozen, and the pointer over it names it in DM10s's mode line.
+decorate-frozen-help	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-choose,decorate-pointer:640:390	4	1280x800
+decorate-frozen-file-browser	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-choose,decorate-pointer:640:390	4	1280x800
+decorate-frozen-settings	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-choose,decorate-pointer:190:150	4	1280x800
+decorate-frozen-theme-editor	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-choose,decorate-pointer:190:150	4	1280x800
+decorate-frozen-serve	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-choose,decorate-pointer:640:390	4	1280x800
+decorate-frozen-tracing	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-choose,decorate-pointer:640:390	4	1280x800
+# Paul, 2026-10-14: with a panel frozen and the pointer off it, the mode
+# line says so and nothing is outlined.
+decorate-frozen-off	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-down,decorate-panels-choose,decorate-pointer:700:300	4	1280x800
 # Choosing `panel` itself goes straight to the bind panel for `panel`.
 decorate-panel-to-bind	expand-all,down,decorate,decorate-pointer:390:300,decorate-panels,decorate-panels-choose	4	1280x800
 remark-remove-hover	expand-all,edit-body,select-all,clipboard:mine at the desk\na plain line under it\nthird line remarked,paste,annotate:0:is this still true after the 542 rebuild or did the page count move when it ran?,annotate:0:yes re-measured on 3bdcc200 and the rules line still holds,annotate:0:then note it in HANDOFF under the standing facts,annotate:2:check this against the golden before the lane is briefed,remark-toggle:0,pointer:705:133	4	1280x800

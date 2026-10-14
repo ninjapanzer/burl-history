@@ -336,7 +336,15 @@ module Burl
       private def draw_open_kit_panel(layer : KitLayer) : Nil
         return unless panel = open_kit_panel
         return unless kit_panel_layer(panel) == layer
+        # A panel Decorate mode froze is drawn under `Raygui.lock` for the
+        # whole of its draw (plan 186 slice 9b, AC 7). raygui is
+        # immediate-mode, so its controls act as they are drawn, and an
+        # update that never runs is not enough on its own: a click on a
+        # frozen Serve panel's Start would otherwise start serving.
+        frozen = panel.same?(decorate_frozen_kit_panel)
+        Raygui.lock if frozen
         draw_kit_panel(panel)
+        Raygui.unlock if frozen
       end
 
       # Each panel's rectangle: the `*_bounds` method it has today, which

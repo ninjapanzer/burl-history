@@ -107,19 +107,43 @@ module Burl
       end
 
       def unfreeze_decorate_panel! : Nil
-        @decorate_frozen = nil
+        release_frozen_panel!
         reset_decorate_pick!
       end
 
+      # A real panel is set up as its own opener sets it up, with no mode
+      # and nothing that would let it act (F-b, approved 2026-10-14): each
+      # `prepare_frozen_*` lives beside its panel's opener. Conflicts opens
+      # for real only in a file that has some; otherwise it is a shell.
       private def freeze_decorate_panel!(name : String) : Nil
+        release_frozen_panel!
         @decorate_frozen = name
+        @decorate_conflicts_real = false
+        case name
+        when "panel.settings"     then prepare_frozen_settings!
+        when "panel.theme_editor" then prepare_frozen_theme_editor!
+        when "panel.tracing"      then prepare_frozen_tracing!
+        when "panel.serve"        then prepare_frozen_serve!
+        when "panel.file_browser" then prepare_frozen_file_browser!
+        when "panel.conflicts"    then @decorate_conflicts_real = prepare_frozen_conflicts!
+        end
         reset_decorate_pick!
+      end
+
+      # Whether the frozen conflicts panel has conflicts to draw.
+      @decorate_conflicts_real = false
+
+      # Undoes what freezing set up that would outlive it: the file
+      # browser's state, which other code reads as "a browser is open".
+      private def release_frozen_panel! : Nil
+        close_file_browser! if @decorate_frozen == "panel.file_browser"
+        @decorate_frozen = nil
       end
 
       # Leaving the mode closes the list and the frozen panel with it.
       private def reset_decorate_panels! : Nil
         @decorate_panels_open = false
-        @decorate_frozen = nil
+        release_frozen_panel!
       end
 
       # Esc's first arms while picking: the list, then the frozen panel.
@@ -183,24 +207,41 @@ module Burl
       @shell_panels = {} of String => ShellPanel
 
       # What `#open_kit_panel` answers while picking with a panel frozen:
-      # its shell, when it is one. Nil while the bind panel is up, which is
-      # then the frame's one covering panel (region-drawn-check rule 5,
-      # #514), and nil for an offer strip that is up, which is already
-      # drawn and is frozen as it is.
-      private def decorate_frozen_kit_panel : RaylibCompose::Panel?
+      # the real panel's own declaration, or its shell. Nil while the bind
+      # panel is up, which is then the frame's one covering panel (F-e,
+      # Paul 2026-10-14; region-drawn-check rule 5, #514), and nil for an
+      # offer strip that is up, which is already drawn and is frozen as it
+      # is.
+      def decorate_frozen_kit_panel : RaylibCompose::Panel?
         return nil unless @mode == Mode::Decorate
         name = @decorate_frozen || return
+        if real = decorate_frozen_real_panel(name)
+          return real
+        end
         return nil unless decorate_shell?(name)
         @shell_panels[name] ||= ShellPanel.new(self, name, !DECORATE_SHELL_TITLES.has_key?(name))
       end
 
-      # Whether `name` is drawn as a shell in this file: the five panels
-      # always are (their state exists only inside their own mode), a strip
-      # only when it is not up.
+      private def decorate_frozen_real_panel(name : String) : RaylibCompose::Panel?
+        case name
+        when "panel.help"         then @help_panel
+        when "panel.file_browser" then kit_panel(HostPanel::Id::FileBrowser)
+        when "panel.settings"     then kit_panel(HostPanel::Id::Settings)
+        when "panel.theme_editor" then kit_panel(HostPanel::Id::ThemeEditor)
+        when "panel.serve"        then kit_panel(HostPanel::Id::Serve)
+        when "panel.tracing"      then kit_panel(HostPanel::Id::Tracing)
+        when "panel.conflicts"    then @decorate_conflicts_real ? kit_panel(HostPanel::Id::Conflicts) : nil
+        end
+      end
+
+      # Whether `name` is drawn as a shell in this file: conflicts with
+      # nothing to resolve, the other four panels always (their state exists
+      # only inside their own mode), a strip only when it is not up.
       private def decorate_shell?(name : String) : Bool
         case name
         when "panel.shader_offer"   then !shader_offer_visible?
         when "panel.guidance_offer" then !guidance_offer_visible?
+        when "panel.conflicts"      then !@decorate_conflicts_real
         else                             DECORATE_SHELL_TITLES.has_key?(name)
         end
       end

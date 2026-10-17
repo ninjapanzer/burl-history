@@ -8581,7 +8581,7 @@ private class RenamingAnnouncer < Burl::MCP::Announcer
   end
 end
 
-describe "a notebook replaced on disk between a tool's commit and its save" do
+describe "a notebook replaced on disk, seen by a tool call" do
   it "says the write was committed and must not be retried, not that nothing changed" do
     with_test_db do |db|
       notes = Burl::Notes.new(db.db)
@@ -8595,6 +8595,26 @@ describe "a notebook replaced on disk between a tool's commit and its save" do
       failure.message.should eq(Burl::MCP::Tools::REPLACED_ADVICE)
       db.replaced?.should be_true
       db.db.scalar("SELECT count(*) FROM notes WHERE title = 'Committed'").should eq(1)
+    end
+  end
+
+  # Replaced before the call: WriteTransaction.open refuses ahead of any
+  # commit, so the advice says nothing was written (burl-ff, read off
+  # savelockino's mcp_spec; burl-fb's ruling).
+  it "says nothing was written and not to retry when the notebook was replaced before the call" do
+    with_test_db do |db|
+      notes = Burl::Notes.new(db.db)
+      note = notes.create(nil, "Kept", body: "one")
+      replacement = "#{db.path}.y"
+      Burl::Database.create(replacement).close
+      File.rename(replacement, db.path)
+      tools = Burl::MCP::Tools.new(notes, db)
+
+      failure = expect_raises(Burl::MCP::Tools::ToolFailure) do
+        tools.call("burl_note_append", args(%({"id":#{note.id},"text":"two"})))
+      end
+      failure.message.should eq(Burl::MCP::Tools::REPLACED_BEFORE_WRITE_ADVICE)
+      notes.find(note.id).not_nil!.body.should eq("one")
     end
   end
 end

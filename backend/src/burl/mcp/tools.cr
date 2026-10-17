@@ -385,6 +385,12 @@ module Burl
                         "file has been replaced on disk, so nothing was saved into the file now at that path. " \
                         "Do not retry this call. Restart the MCP server to reopen the notebook."
 
+      # The same replacement seen before the write: WriteTransaction.open
+      # refused ahead of any commit, so nothing was written.
+      REPLACED_BEFORE_WRITE_ADVICE = "nothing was written: the notebook this server opened has been " \
+                                     "replaced on disk by another file, so every write is refused. " \
+                                     "Do not retry this call. Restart the MCP server to reopen the notebook."
+
       # **Split in two on 2026-09-02, and `.ameba.yml` asked for it in
       # advance.** That file's `Metrics/CyclomaticComplexity` note ends
       # "it leaves `Tools#call` two branches of headroom on purpose: the
@@ -565,6 +571,10 @@ module Burl
         text
       rescue WriteRefused
         raise ToolFailure.new(RETRY_ADVICE)
+      rescue ReplacedRefused
+        # Refused at WriteTransaction.open, before anything committed;
+        # one that met #save after its commit is answered above.
+        raise ToolFailure.new(REPLACED_BEFORE_WRITE_ADVICE)
       end
 
       # The tools that only read the served database, or `nil` when the

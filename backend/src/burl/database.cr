@@ -537,10 +537,20 @@ module Burl
     private def write_original(connections : Int32) : FinalSave
       on_original = connections == 1 && @db.using_connection { |conn| MainFile.key_of(conn) } == @opened_key
       return FinalSave::MixedPool unless on_original
-      with_exclusive_file { |file| rebuild_lean_tail(file) }
-      FinalSave::Saved
+      with_exclusive_file { |file| write_tail_if_original(file) }
     rescue CheckpointBusy | SQLite3::Exception | IO::Error
       FinalSave::Failed
+    end
+
+    # The check above reads one checkout and `#with_exclusive_file` takes
+    # its own. crystal-db reuses the idle connection, but nothing makes it,
+    # and a new one would be on the replacement (it opens by path), so the
+    # tail would go INTO the replacement. So the file actually written
+    # through is checked again, off its own descriptor.
+    private def write_tail_if_original(file : MainFile) : FinalSave
+      return FinalSave::MixedPool unless file.key == @opened_key
+      rebuild_lean_tail(file)
+      FinalSave::Saved
     end
 
     private def release_held_key : Nil

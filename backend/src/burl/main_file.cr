@@ -38,7 +38,7 @@ module Burl
       code = LibSQLite3.file_control(conn.to_unsafe, "main", LibSQLite3::SQLITE_FCNTL_FILE_POINTER,
         pointerof(file).as(Void*))
       raise Error.new(path, "SQLITE_FCNTL_FILE_POINTER", code) unless code.zero? && file
-      new(file, path)
+      new(file, path, key_of(conn))
     end
 
     # The device and inode of the file this connection has open, read
@@ -80,7 +80,13 @@ module Burl
     UNIX_FILE_H    =  3
     UNIX_FILE_HEAD = 28
 
-    def initialize(@file : Void*, @path : String)
+    # The device and inode of the file this writes through, read off its
+    # descriptor when it was made (`.key_of`), or nil where that cannot be
+    # read. A caller that must write only into one file compares it
+    # before writing (`Database#write_tail_if_original`).
+    getter key : {UInt64, UInt64}?
+
+    def initialize(@file : Void*, @path : String, @key : {UInt64, UInt64}? = nil)
     end
 
     def size : Int64

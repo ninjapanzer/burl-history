@@ -245,3 +245,29 @@ describe "a replacement first seen by the commit hook" do
     end
   end
 end
+
+# The final save checks the pool's connection, then writes through the one
+# `#with_exclusive_file` checks out. If that were a new connection, it would
+# be on the replacement (crystal-db opens by path), so the written file is
+# checked again (burl-ff's pass, burl-fb's ruling). A spec cannot make the
+# pool hand out a new connection there, so it hands the step a MainFile
+# made on the replacement's own connection, which is what that would be.
+class Burl::Database
+  def write_tail_through_for_spec(file : MainFile) : FinalSave
+    write_tail_if_original(file)
+  end
+end
+
+describe "the final save's tail write" do
+  it "writes nothing into a file that is not the one opened" do
+    with_replaced_notebook do |db, y_bytes|
+      DB.open("sqlite3://#{URI.encode_path(File.expand_path(db.path))}?max_pool_size=1") do |y|
+        y.using_connection do |conn|
+          file = Burl::MainFile.of(conn.as(SQLite3::Connection), db.path)
+          db.write_tail_through_for_spec(file).should eq(Burl::Database::FinalSave::MixedPool)
+        end
+      end
+      File.read(db.path).to_slice.should eq(y_bytes)
+    end
+  end
+end

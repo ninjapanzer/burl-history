@@ -58,3 +58,27 @@ describe Burl::MCP::ReplacementWatch do
     end
   end
 end
+
+# A look that raises (a pool timeout, say) keeps raising on every look
+# until the server restarts, so the watch logs it once and keeps looking.
+private class RaisingWatch < Burl::MCP::ReplacementWatch
+  getter asks = 0
+
+  protected def ask : Burl::Database::FinalSave?
+    @asks += 1
+    raise DB::PoolTimeout.new("no connection free")
+  end
+end
+
+describe "a replacement watch whose look raises" do
+  it "logs the first failure only and keeps looking" do
+    with_test_db do |db|
+      log = IO::Memory.new
+      watch = RaisingWatch.new(db, 10.milliseconds, log)
+      3.times { watch.tick.should be_false }
+      watch.asks.should eq(3)
+      log.to_s.lines.size.should eq(1)
+      log.to_s.should contain("no connection free")
+    end
+  end
+end

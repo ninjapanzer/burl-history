@@ -14,14 +14,18 @@ module Burl
     # until the replacement is seen and the final save is decided, then
     # stops.
     #
-    # It runs only while the server's fiber waits on stdin: one scheduler
-    # (`Burl::Runtime`), so it never interleaves with a tool call, and the
-    # final save's idle check holds.
+    # The fiber can run inside a tool call, wherever the call yields: a
+    # write to the stdout pipe, or the announcer's socket, including the
+    # gap between a tool's commit and its #save. What holds is that the
+    # final save checks that no connection is checked out before it
+    # writes (`Database#save_original!`), whichever fiber calls it.
     class ReplacementWatch
       INTERVAL = 1.second
 
       def initialize(@db : Database, @interval : Time::Span = INTERVAL, @log : IO = STDERR)
       end
+
+      @failure_logged = false
 
       def start : Nil
         spawn(name: "burl-mcp replacement watch") do
@@ -33,15 +37,27 @@ module Burl
 
       # One look. True once the replacement is seen and the final save
       # is decided, which ends the watch.
+      #
+      # A failure is logged once, not every interval: whatever raised is
+      # likely to raise again on every look until the server restarts,
+      # and the watch keeps looking.
       def tick : Bool
-        return false unless @db.replaced?(save: true)
-        return false unless outcome = @db.final_save
+        return false unless outcome = ask
         @log.puts "burl-mcp: #{@db.path} was replaced on disk by another file; every write " \
                   "is refused until this server is restarted (final save: #{outcome})"
         true
       rescue ex
-        @log.puts "burl-mcp: replacement watch: #{ex.message}"
+        unless @failure_logged
+          @failure_logged = true
+          @log.puts "burl-mcp: replacement watch: #{ex.message}"
+        end
         false
+      end
+
+      # The final save's outcome once the replacement is seen and the save
+      # is decided, or nil until then.
+      protected def ask : Database::FinalSave?
+        @db.replaced?(save: true) ? @db.final_save : nil
       end
     end
   end

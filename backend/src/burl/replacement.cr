@@ -24,17 +24,19 @@ module Burl
   # commit hook, which see a `DB::Database` or a raw connection and never
   # the `Database` around it.
   module Replacement
-    @@checks = {} of DB::Database => Box(-> Bool)
+    @@checks = {} of DB::Database => Box(Bool -> Bool)
     @@mutex = Mutex.new
 
     # The commit hook. It returns 1, refusing the commit, when the pool
     # it was installed for is replaced. It must not raise: an exception
-    # cannot unwind through SQLite's C frames.
+    # cannot unwind through SQLite's C frames. It asks with `false`,
+    # "do not save": a checkpoint cannot run inside a commit
+    # (`Database#replaced?`).
     private HOOK = ->(arg : Void*) : Int32 do
-      Box(-> Bool).unbox(arg).call ? 1 : 0
+      Box(Bool -> Bool).unbox(arg).call(false) ? 1 : 0
     end
 
-    def self.watch(db : DB::Database, &check : -> Bool) : Nil
+    def self.watch(db : DB::Database, &check : Bool -> Bool) : Nil
       @@mutex.synchronize { @@checks[db] = Box.new(check) }
     end
 
@@ -46,7 +48,7 @@ module Burl
     # to be replaced.
     def self.replaced?(db : DB::Database) : Bool
       check = @@mutex.synchronize { @@checks[db]? }
-      check ? check.object.call : false
+      check ? check.object.call(true) : false
     end
 
     # Installs the commit hook on one connection of `db`'s pool. This is

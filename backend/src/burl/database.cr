@@ -360,7 +360,7 @@ module Burl
         end
         # Every connection gets the commit hook that refuses writes once
         # the file is replaced, the first one included (`Burl::Replacement`).
-        Replacement.watch(@db) { replaced? }
+        Replacement.watch(@db) { |save| replaced?(save) }
         ConnectionSetup.set(@db, "replaced-guard") { |conn| Replacement.guard(@db, conn) }
       end
     end
@@ -389,6 +389,8 @@ module Burl
     # that go, because `#replaced?` compares against it.
     @opened_key : {UInt64, UInt64}? = nil
     @replaced = false
+    # Set when the replacement is first seen, until `#save_original!` runs.
+    @final_save_owed = false
 
     # The device and inode at `path`, or nil if it cannot be `stat`ed.
     def self.file_key(path : String) : {UInt64, UInt64}?
@@ -446,18 +448,79 @@ module Burl
     # commit. Nothing at the path is not a replacement: that is a rename
     # away, and the writes still reach the original file. False in
     # memory.
-    def replaced? : Bool
-      return true if @replaced
-      return false unless key = @opened_key
-      now = self.class.file_key(@path)
-      return false unless now && now != key
-      mark_replaced!
+    #
+    # The first answer of true from a caller that may save runs
+    # `#save_original!` once. The commit hook passes `save: false`: it
+    # runs inside a commit, where a checkpoint cannot.
+    def replaced?(save : Bool = true) : Bool
+      unless @replaced
+        return false unless key = @opened_key
+        now = self.class.file_key(@path)
+        return false unless now && now != key
+        @replaced = true
+        @final_save_owed = true
+      end
+      save_original! if save && @final_save_owed
       true
     end
 
+    # How `#save_original!` went, or nil before it has run.
+    enum FinalSave
+      # X was checkpointed and its tail rebuilt through its own connection.
+      Saved
+      # A connection was already on the replacement, so a save could read
+      # the replacement's notes into X's tail. Nothing was done.
+      MixedPool
+      # The checkpoint was refused or failed. Nothing more was done.
+      Failed
+    end
+
+    getter final_save : FinalSave? = nil
+
+    # A connection landed on another file (the held-key step): this pool
+    # now spans two files, so the key goes at once and no final save is
+    # owed (`FinalSave::MixedPool`).
     private def mark_replaced! : Nil
       @replaced = true
+      @final_save_owed = false
+      @final_save = FinalSave::MixedPool
       release_held_key
+    end
+
+    # Writes what this handle committed into the file it opened, X, once
+    # X has been replaced at the path: a checkpoint and a tail rebuild,
+    # through X's own connection (plan 285, A1b).
+    #
+    # Committed frames sit in `<path>-wal` until a checkpoint, and that
+    # WAL is named after the path, so the replacement's first opener --
+    # the person reopening from the footer, a burl-mcp -- would read them
+    # as its own and checkpoint them into it. Emptying the WAL into X
+    # first leaves the replacement's opener nothing to take, and leaves X
+    # complete, which is strictly better wherever X went (a sync tool's
+    # conflict copy, a backup).
+    #
+    # Only while the pool's one connection is on X, checked off its
+    # descriptor. With a connection on the replacement, the tail's reads
+    # could come from it. No prunes: they delete, and a commit here is
+    # refused. The held key is kept until this has run, so the save lock
+    # still names X.
+    private def save_original! : Nil
+      stats = @db.pool.stats
+      # A connection checked out or being opened: ask again on a later
+      # call rather than decide now.
+      return unless stats.open_connections == stats.idle_connections && stats.in_flight_connections.zero?
+      @final_save_owed = false
+      @final_save = write_original(stats.open_connections)
+      release_held_key
+    end
+
+    private def write_original(connections : Int32) : FinalSave
+      on_original = connections == 1 && @db.using_connection { |conn| MainFile.key_of(conn) } == @opened_key
+      return FinalSave::MixedPool unless on_original
+      with_exclusive_file { |file| rebuild_lean_tail(file) }
+      FinalSave::Saved
+    rescue CheckpointBusy | SQLite3::Exception | IO::Error
+      FinalSave::Failed
     end
 
     private def release_held_key : Nil

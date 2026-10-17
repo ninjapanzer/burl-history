@@ -159,3 +159,72 @@ describe "a notebook replaced on disk" do
     end
   end
 end
+
+# A1b (plan 285, BUG note 666): frames this handle committed BEFORE the
+# replacement still sit in `<path>-wal`, which is named after the path,
+# so the replacement's first opener reads them as its own. When the
+# replacement is seen, `Database#replaced?` empties them into the
+# original file through its own connection (`#save_original!`).
+private def with_unsaved_write_then_replaced(save_first : Bool, &)
+  with_scratch_path do |path|
+    db = Burl::Database.create(path)
+    begin
+      Burl::Notes.new(db.db).create(nil, "x-unsaved")
+      db.save if save_first
+      other = "#{path}.y"
+      y = Burl::Database.create(other)
+      Burl::Notes.new(y.db).create(nil, "y-own")
+      y.close
+      File.rename(other, path)
+      yield db, path
+    ensure
+      db.close
+      FileUtils.rm_rf("#{path}.y")
+    end
+  end
+end
+
+# What an opener of the replacement sees, opened while the window is
+# still open -- the person reopening from the footer.
+private def titles_seen_by_an_opener(path : String) : Array(String)
+  opener = Burl::Database.open(path)
+  begin
+    opener.db.query_all("SELECT title FROM notes ORDER BY title", as: String)
+  ensure
+    opener.close
+  end
+end
+
+describe "a notebook replaced on disk with writes not yet saved" do
+  it "empties them into the original, so the replacement's opener sees only its own notes" do
+    with_unsaved_write_then_replaced(save_first: false) do |db, path|
+      wal_bytes(path).should be > 0 # the unsaved frames are there
+      db.replaced?.should be_true
+      db.final_save.should eq(Burl::Database::FinalSave::Saved)
+      wal_bytes(path).should eq(0)
+      titles_seen_by_an_opener(path).should eq(["y-own"])
+    end
+  end
+
+  it "leaves the replacement as it was when the window had saved first" do
+    with_unsaved_write_then_replaced(save_first: true) do |db, path|
+      db.replaced?.should be_true
+      titles_seen_by_an_opener(path).should eq(["y-own"])
+    end
+  end
+
+  # A connection on the replacement means the tail's reads could come
+  # from it, so nothing is saved. The replacement's opener can still take
+  # the original's unsaved frames here: the residual put to Paul on
+  # BUG note 666.
+  it "saves nothing once a connection is on the replacement" do
+    with_unsaved_write_then_replaced(save_first: false) do |db, _path|
+      old_conn = db.db.pool.checkout
+      new_conn = db.db.pool.checkout
+      db.db.pool.release(new_conn)
+      db.db.pool.release(old_conn)
+      db.replaced?.should be_true
+      db.final_save.should eq(Burl::Database::FinalSave::MixedPool)
+    end
+  end
+end

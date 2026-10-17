@@ -72,7 +72,8 @@ describe "a notebook replaced on disk" do
       wal_bytes(db.path).should eq(0)
       db.db.pool.stats.open_connections.should eq(1)
 
-      refused? { Burl::Notes.new(db.db).create(nil, "x-after") }.should be_true
+      expect_raises(Burl::ReplacedRefused) { Burl::Notes.new(db.db).create(nil, "x-after") }
+      db.replaced?.should be_true
       wal_bytes(db.path).should eq(0)
       File.read(db.path).to_slice.should eq(y_bytes)
     end
@@ -94,6 +95,10 @@ describe "a notebook replaced on disk" do
         db.db.pool.stats.open_connections.should eq(2)
         refused? { new_conn.exec("UPDATE notes SET title = 'renamed-by-x'") }.should be_true
       ensure
+        # The refused statement keeps its error code until reset, and the
+        # pool closes this surplus connection on release, which would
+        # raise that code again (#316).
+        Burl::WriteTransaction.repair(new_conn)
         db.db.pool.release(new_conn)
         db.db.pool.release(old_conn)
       end
@@ -107,8 +112,8 @@ describe "a notebook replaced on disk" do
 
   it "refuses #save and #compact! on the original connection" do
     with_replaced_notebook do |db, y_bytes|
-      refused? { db.save }.should be_true
-      refused? { db.compact! }.should be_true
+      expect_raises(Burl::ReplacedRefused) { db.save }
+      expect_raises(Burl::ReplacedRefused) { db.compact! }
       File.read(db.path).to_slice.should eq(y_bytes)
     end
   end
@@ -129,6 +134,7 @@ describe "a notebook replaced on disk" do
       begin
         refused? { Burl::Notes.new(db.db).create(nil, "kept") }.should be_false
         refused? { db.save }.should be_false
+        db.replaced?.should be_false
       ensure
         db.close
       end
@@ -142,7 +148,9 @@ describe "a notebook replaced on disk" do
       begin
         File.rename(path, "#{path}.away")
         refused? { Burl::Notes.new(db.db).create(nil, "while-away") }.should be_false
+        db.replaced?.should be_false
         File.rename("#{path}.away", path)
+        db.replaced?.should be_false
         refused? { db.save }.should be_false
       ensure
         db.close

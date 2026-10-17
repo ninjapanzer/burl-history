@@ -348,11 +348,19 @@ module Burl
         # a hook is installed again. A key let go then would stay gone,
         # and `.database_file?` would open and close a descriptor on the
         # notebook, dropping SQLite's lock (`connection_setup_spec.cr`).
+        #
+        # A connection on a different file also means this notebook was
+        # replaced on disk, so the same step marks it (`#replaced?`).
         ConnectionSetup.set(@db, "held-key") do
           now = self.class.file_key(@path)
-          release_held_key if now && now != key
+          mark_replaced! if now && now != key
         end
+        # Every connection gets the commit hook that refuses writes once
+        # the file is replaced, the first one included (`Burl::Replacement`).
+        Replacement.watch(@db) { replaced? }
+        ConnectionSetup.set(@db, "replaced-guard") { |conn| Replacement.guard(@db, conn) }
       end
+      @opened_key = @held_key
     end
 
     # The files this process holds a connection to, by device and inode,
@@ -375,6 +383,10 @@ module Burl
     @@held_files = {} of {UInt64, UInt64} => Array(Database)
     @@held_mutex = Mutex.new
     @held_key : {UInt64, UInt64}? = nil
+    # The key `@held_key` started as, kept after the held-key step lets
+    # that go, because `#replaced?` compares against it.
+    @opened_key : {UInt64, UInt64}? = nil
+    @replaced = false
 
     # The device and inode at `path`, or nil if it cannot be `stat`ed.
     def self.file_key(path : String) : {UInt64, UInt64}?
@@ -419,6 +431,31 @@ module Burl
     # Answered without a `stat`, so a caller may ask every frame.
     def holding? : Bool
       !@held_key.nil?
+    end
+
+    # Has another file been put at this notebook's path since it was
+    # opened? Then every write through this handle is refused
+    # (`ReplacedRefused`), because each one could reach that file
+    # (`replaced_file_spec.cr`). Once true it stays true until a reopen,
+    # even if the original comes back: what this handle wrote meanwhile
+    # is not known to be in it.
+    #
+    # One `stat` until it is true, so a writer may ask before every
+    # commit. Nothing at the path is not a replacement: that is a rename
+    # away, and the writes still reach the original file. False in
+    # memory.
+    def replaced? : Bool
+      return true if @replaced
+      return false unless key = @opened_key
+      now = self.class.file_key(@path)
+      return false unless now && now != key
+      mark_replaced!
+      true
+    end
+
+    private def mark_replaced! : Nil
+      @replaced = true
+      release_held_key
     end
 
     private def release_held_key : Nil
@@ -729,6 +766,7 @@ module Burl
           # spec suite opening thousands -- does not grow that table forever.
           SchemaKnowledge.forget(@db)
           ConnectionSetup.forget(@db)
+          Replacement.forget(@db)
           release_held_key
         end
       end
@@ -885,6 +923,11 @@ module Burl
       # measured. `Trace::Db.span` attaches them on the error path only.
       Trace::Db.span("burl.db.save", self) do |_span|
         raise NotFoundError.new(@path) unless File.exists?(@path)
+        # A replaced file: the checkpoint and the tail would reach the file
+        # now at the path, through its WAL or a connection on it
+        # (`#replaced?`). File writes, so `Replacement`'s commit hook
+        # does not see them either.
+        raise ReplacedRefused.new if replaced?
         # Open 360: a pool opened to read while another process holds the
         # write lock must not rewrite the file under that process. The
         # checkpoint, the truncate and the tail below are file writes that
@@ -1584,6 +1627,8 @@ module Burl
       # lock are in the order and the condition they were in before.
       Trace::Db.span("burl.db.compact", self) do |span|
         raise NotFoundError.new(@path) unless File.exists?(@path)
+        # A replaced file writes nothing -- see `#save`.
+        raise ReplacedRefused.new if replaced?
         # Open 360: a held pool writes nothing -- see `#save`.
         raise HeldElsewhereRefused.new if held?
         # #563, outside `#with_exclusive_file` for `#save`'s reason: the

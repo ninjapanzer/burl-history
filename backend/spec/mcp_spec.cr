@@ -8566,3 +8566,35 @@ describe "Burl::MCP::Tools, finding lines (plan 409 slice 3)" do
     end
   end
 end
+
+# The notebook is replaced on disk between a tool's commit and the
+# `#save` that follows it (burl-ff's pre-pass of plan 285 A1). `#wrote`
+# runs exactly there, so the rename goes in it.
+private class RenamingAnnouncer < Burl::MCP::Announcer
+  def initialize(notes : Burl::Notes, db : Burl::Database, @replacement : String)
+    super(notes, db)
+  end
+
+  def wrote : Nil
+    super
+    File.rename(@replacement, @db.path)
+  end
+end
+
+describe "a notebook replaced on disk between a tool's commit and its save" do
+  it "says the write was committed and must not be retried, not that nothing changed" do
+    with_test_db do |db|
+      notes = Burl::Notes.new(db.db)
+      replacement = "#{db.path}.y"
+      Burl::Database.create(replacement).close
+      tools = Burl::MCP::Tools.new(notes, db, RenamingAnnouncer.new(notes, db, replacement))
+
+      failure = expect_raises(Burl::MCP::Tools::ToolFailure) do
+        tools.call("burl_note_create", args(%({"title":"Committed"})))
+      end
+      failure.message.should eq(Burl::MCP::Tools::REPLACED_ADVICE)
+      db.replaced?.should be_true
+      db.db.scalar("SELECT count(*) FROM notes WHERE title = 'Committed'").should eq(1)
+    end
+  end
+end

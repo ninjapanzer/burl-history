@@ -376,6 +376,14 @@ module Burl
                      "this database and this call was refused before it wrote anything. " \
                      "Nothing changed. Call the same tool again with the same arguments."
 
+      # A write that committed, followed by a #save refused because the
+      # notebook was replaced on disk in between (plan 285, A1). The text
+      # is burl-p8's NoFileHeldError advice on lane-savelockino, word for
+      # word, so the two branches fold to one constant.
+      REPLACED_ADVICE = "the write was committed to the database this server opened, but that " \
+                        "file has been replaced on disk, so nothing was saved into the .burl. " \
+                        "Do not retry this call. Restart the MCP server to reopen the notebook."
+
       # **Split in two on 2026-09-02, and `.ameba.yml` asked for it in
       # advance.** That file's `Metrics/CyclomaticComplexity` note ends
       # "it leaves `Tools#call` two branches of headroom on purpose: the
@@ -546,6 +554,11 @@ module Burl
             # Narrow on purpose. `WriteRefused` below is the opposite
             # case -- there the write itself did not land -- and it
             # still tells the model to retry.
+          rescue ReplacedRefused
+            # The rows committed before the notebook was replaced, so
+            # `ReplacedRefused`'s "Nothing was changed" would be false
+            # here, and a retry is refused anyway (plan 285, A1).
+            raise ToolFailure.new(REPLACED_ADVICE)
           end
         end
         text

@@ -246,28 +246,29 @@ describe "a replacement first seen by the commit hook" do
   end
 end
 
-# The final save checks the pool's connection, then writes through the one
-# `#with_exclusive_file` checks out. If that were a new connection, it would
-# be on the replacement (crystal-db opens by path), so the written file is
-# checked again (burl-ff's pass, burl-fb's ruling). A spec cannot make the
-# pool hand out a new connection there, so it hands the step a MainFile
-# made on the replacement's own connection, which is what that would be.
+# Everything the final save reads and writes runs on the one connection
+# whose file was checked: a connection on the replacement would
+# checkpoint the original's frames INTO the replacement and truncate the
+# original to the replacement's size (burl-ff's pass, burl-fb's ruling).
+# A spec cannot make the pool hand out a new connection mid-save, so it
+# hands the step a connection on the replacement, which is what that
+# would be.
 class Burl::Database
-  def write_tail_through_for_spec(file : MainFile) : FinalSave
-    write_tail_if_original(file)
+  def write_original_on_for_spec(conn : DB::Connection) : FinalSave
+    write_original_on(conn)
   end
 end
 
-describe "the final save's tail write" do
-  it "writes nothing into a file that is not the one opened" do
-    with_replaced_notebook do |db, y_bytes|
-      DB.open("sqlite3://#{URI.encode_path(File.expand_path(db.path))}?max_pool_size=1") do |y|
-        y.using_connection do |conn|
-          file = Burl::MainFile.of(conn.as(SQLite3::Connection), db.path)
-          db.write_tail_through_for_spec(file).should eq(Burl::Database::FinalSave::MixedPool)
-        end
+describe "the final save's writes" do
+  it "do nothing on a connection to a file that is not the one opened" do
+    with_unsaved_write_then_replaced(save_first: false) do |db, path|
+      y_bytes = File.read(path).to_slice.dup
+      DB.open("sqlite3://#{URI.encode_path(File.expand_path(path))}?max_pool_size=1") do |y|
+        outcome = y.using_connection { |conn| db.write_original_on_for_spec(conn) }
+        File.read(path).to_slice.should eq(y_bytes)
+        wal_bytes(path).should be > 0 # the original's frames were not checkpointed anywhere
+        outcome.should eq(Burl::Database::FinalSave::MixedPool)
       end
-      File.read(db.path).to_slice.should eq(y_bytes)
     end
   end
 end

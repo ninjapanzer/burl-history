@@ -534,22 +534,29 @@ module Burl
       release_held_key
     end
 
+    # The save lock first, then the pool's one connection: the tail's
+    # reads, the checkpoint and page_count all run on that connection, so
+    # there is no second checkout, and a second checkout is what could
+    # open a connection on the replacement (crystal-db opens by path).
+    # `#with_exclusive_file`'s own checkout is released before its block
+    # runs, so the checkout here is that same idle connection.
     private def write_original(connections : Int32) : FinalSave
-      on_original = connections == 1 && @db.using_connection { |conn| MainFile.key_of(conn) } == @opened_key
-      return FinalSave::MixedPool unless on_original
-      with_exclusive_file { |file| write_tail_if_original(file) }
+      return FinalSave::MixedPool unless connections == 1
+      with_exclusive_file do |_file|
+        @db.using_connection { |conn| write_original_on(conn) }
+      end
     rescue CheckpointBusy | SQLite3::Exception | IO::Error
       FinalSave::Failed
     end
 
-    # The check above reads one checkout and `#with_exclusive_file` takes
-    # its own. crystal-db reuses the idle connection, but nothing makes it,
-    # and a new one would be on the replacement (it opens by path), so the
-    # tail would go INTO the replacement. So the file actually written
-    # through is checked again, off its own descriptor.
-    private def write_tail_if_original(file : MainFile) : FinalSave
-      return FinalSave::MixedPool unless file.key == @opened_key
-      rebuild_lean_tail(file)
+    # Everything the final save writes or reads, on `conn` alone, and only
+    # if `conn` is on the file opened. Checked off its descriptor, since a
+    # connection on the replacement would checkpoint the original's frames
+    # INTO the replacement and truncate the original to the replacement's
+    # size (burl-ff's pass, burl-fb's ruling).
+    private def write_original_on(conn : DB::Connection) : FinalSave
+      return FinalSave::MixedPool unless conn.is_a?(SQLite3::Connection) && MainFile.key_of(conn) == @opened_key
+      rebuild_lean_tail(MainFile.of(conn, @path), conn)
       FinalSave::Saved
     end
 
@@ -1298,26 +1305,38 @@ module Burl
     # rather than a fresh one stapled onto pages that are still in the
     # WAL. Everything below this point assumes the WAL drained, and every
     # one of those assumptions is wrong when it did not.
-    private def rebuild_lean_tail(file : MainFile) : Nil
-      tail = ZipWriter.build(tail_entries, at: tail_timestamp)
-      return if lean_tail_current?(file, tail)
+    private def rebuild_lean_tail(file : MainFile, session : Merkle::Session = @db) : Nil
+      tail = ZipWriter.build(tail_entries(session), at: tail_timestamp(session))
+      return if lean_tail_current?(file, tail, session)
 
       # On one checked-out connection, so a `WriteTransaction.with_busy_timeout`
       # scope reaches it: the checkpoint waits on the busy handler, and the
       # frame's autosave runs it under `with_busy_timeout(0)` (plan 285,
       # lane-autosavefreeze).
-      busy, _log, _checkpointed = @db.using_connection do |conn|
-        WriteTransaction.under_override(conn) do
-          conn.query_one("PRAGMA wal_checkpoint(TRUNCATE)", as: {Int64, Int64, Int64})
-        end
-      end
+      busy, _log, _checkpointed = checkpoint_on(session)
       raise CheckpointBusy.new(@path) unless busy.zero?
-      page_count = @db.scalar("PRAGMA page_count").as(Int64)
-      page_size = @db.scalar("PRAGMA page_size").as(Int64)
+      page_count = session.scalar("PRAGMA page_count").as(Int64)
+      page_size = session.scalar("PRAGMA page_size").as(Int64)
       true_size = page_count * page_size
 
       file.truncate(true_size)
       file.write_at(true_size, tail)
+    end
+
+    # The checkpoint, on `session` itself when it is one connection (the
+    # final save, `#write_original_on`), and otherwise on one checkout of
+    # the pool, as `#save` has always done.
+    private def checkpoint_on(session : Merkle::Session) : {Int64, Int64, Int64}
+      case session
+      in DB::Connection then checkpoint_through(session)
+      in DB::Database   then session.using_connection { |conn| checkpoint_through(conn) }
+      end
+    end
+
+    private def checkpoint_through(conn : DB::Connection) : {Int64, Int64, Int64}
+      WriteTransaction.under_override(conn) do
+        conn.query_one("PRAGMA wal_checkpoint(TRUNCATE)", as: {Int64, Int64, Int64})
+      end
     end
 
     # Is the file already, byte for byte, what the sequence above would
@@ -1349,12 +1368,12 @@ module Burl
     # polyglot that is stale by those frames, which is the ordinary
     # mid-session state ADR-0011 already designs for — and that writer
     # saves for itself.
-    private def lean_tail_current?(file : MainFile, tail : Bytes) : Bool
+    private def lean_tail_current?(file : MainFile, tail : Bytes, session : Merkle::Session = @db) : Bool
       wal = "#{@path}-wal"
       return false if File.exists?(wal) && !File.size(wal).zero?
 
-      true_size = @db.scalar("PRAGMA page_count").as(Int64) *
-                  @db.scalar("PRAGMA page_size").as(Int64)
+      true_size = session.scalar("PRAGMA page_count").as(Int64) *
+                  session.scalar("PRAGMA page_size").as(Int64)
       return false unless file.size == true_size + tail.size
 
       on_disk = Bytes.new(tail.size)
@@ -1377,7 +1396,7 @@ module Burl
     # "when were these notes last touched" is what a person unzipping a
     # `.burl` years later actually wants from a file date; "when did some
     # autosave tick happen" is not.
-    private def tail_timestamp(db : DB::Database = @db) : Time
+    private def tail_timestamp(db : Merkle::Session = @db) : Time
       newest = db.scalar("SELECT MAX(updated_at) FROM notes").as(String?)
       return ZIP_EPOCH unless newest
       parsed = begin
@@ -2980,7 +2999,7 @@ module Burl
     # One definition, because `#save` and `#save_copy_to` write the same
     # tail to different files and a copy whose tail was built a second
     # way would not be the same document.
-    private def tail_entries(db : DB::Database = @db) : Array(ZipWriter::Entry)
+    private def tail_entries(db : Merkle::Session = @db) : Array(ZipWriter::Entry)
       entries = [ZipWriter::Entry.new("README.txt", README_TEXT.to_slice)]
       notes_as_markdown(db).each do |name, body|
         entries << ZipWriter::Entry.new(name, body.to_slice)
@@ -2996,7 +3015,7 @@ module Burl
     # the note as written. Only a body holding `![[` is scanned, and a cited
     # line is looked up only once the whole result set has been read, so no
     # query runs inside another.
-    private def notes_as_markdown(db : DB::Database = @db) : Hash(String, String)
+    private def notes_as_markdown(db : Merkle::Session = @db) : Hash(String, String)
       rows = [] of {Int64, String, String, String}
       db.query "SELECT id, title, body, format FROM notes ORDER BY id" do |rs|
         rs.each do

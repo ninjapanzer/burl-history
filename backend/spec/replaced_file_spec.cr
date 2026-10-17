@@ -228,3 +228,20 @@ describe "a notebook replaced on disk with writes not yet saved" do
     end
   end
 end
+
+# The commit hook runs inside SQLite's commit, holding the connection's
+# mutex, so it only compares the path's file against the one opened and
+# sets a flag (burl-fb's ruling on burl-ff's pre-pass, 2026-10-17). The
+# rest -- letting the held key go under `@@held_mutex`, the final save --
+# waits for the next `#replaced?` outside SQLite.
+describe "a replacement first seen by the commit hook" do
+  it "refuses the write and lets the key go only on the next #replaced?" do
+    with_replaced_notebook do |db, y_bytes|
+      refused? { db.db.exec("UPDATE notes SET title = 'renamed-by-x'") }.should be_true
+      db.holding?.should be_true # the hook took no lock to let it go
+      db.replaced?.should be_true
+      db.holding?.should be_false
+      File.read(db.path).to_slice.should eq(y_bytes)
+    end
+  end
+end

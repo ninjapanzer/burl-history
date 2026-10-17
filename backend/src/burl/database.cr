@@ -388,7 +388,11 @@ module Burl
     # The key `@held_key` started as, kept after the held-key step lets
     # that go, because `#replaced?` compares against it.
     @opened_key : {UInt64, UInt64}? = nil
-    @replaced = false
+    # Set by `#replaced_on_path?`, which the commit hook calls inside a
+    # commit, so an atomic rather than a field behind a lock.
+    @replaced = Atomic(Bool).new(false)
+    # Whether a `#replaced?` that may save has seen the replacement yet.
+    @replacement_noticed = false
     # Set when the replacement is first seen, until `#save_original!` runs.
     @final_save_owed = false
 
@@ -451,16 +455,30 @@ module Burl
     #
     # The first answer of true from a caller that may save runs
     # `#save_original!` once. The commit hook passes `save: false`: it
-    # runs inside a commit, where a checkpoint cannot.
+    # runs inside SQLite's commit, holding the connection's mutex, so it
+    # only compares and sets a flag (`#replaced_on_path?`) and takes no
+    # lock (burl-fb's ruling, 2026-10-17).
     def replaced?(save : Bool = true) : Bool
-      unless @replaced
-        return false unless key = @opened_key
-        now = self.class.file_key(@path)
-        return false unless now && now != key
-        @replaced = true
-        @final_save_owed = true
+      return false unless replaced_on_path?
+      return true unless save
+      unless @replacement_noticed
+        @replacement_noticed = true
+        # Already decided when the held-key step saw a connection land on
+        # the replacement (`FinalSave::MixedPool`).
+        @final_save_owed = @final_save.nil?
       end
-      save_original! if save && @final_save_owed
+      save_original! if @final_save_owed
+      true
+    end
+
+    # A `stat` of the path against the file opened, and an atomic flag.
+    # Nothing else, because the commit hook calls it.
+    private def replaced_on_path? : Bool
+      return true if @replaced.get
+      return false unless key = @opened_key
+      now = self.class.file_key(@path)
+      return false unless now && now != key
+      @replaced.set(true)
       true
     end
 
@@ -481,7 +499,7 @@ module Burl
     # now spans two files, so the key goes at once and no final save is
     # owed (`FinalSave::MixedPool`).
     private def mark_replaced! : Nil
-      @replaced = true
+      @replaced.set(true)
       @final_save_owed = false
       @final_save = FinalSave::MixedPool
       release_held_key

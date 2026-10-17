@@ -75,9 +75,9 @@ module Burl
     # descriptor `h` is the fourth pointer-sized slot, and the head up to
     # and including it is 28 bytes (`os_unix.c`). `main_file_spec.cr`
     # checks the descriptor read against `/proc/self/fd`.
-    VFS_SZ_OS_FILE = 1
-    VFS_NAME       = 3
-    UNIX_FILE_H    = 3
+    VFS_SZ_OS_FILE =  1
+    VFS_NAME       =  3
+    UNIX_FILE_H    =  3
     UNIX_FILE_HEAD = 28
 
     def initialize(@file : Void*, @path : String)

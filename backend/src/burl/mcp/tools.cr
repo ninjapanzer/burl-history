@@ -378,10 +378,11 @@ module Burl
 
       # A write that committed, followed by a #save refused because the
       # notebook was replaced on disk in between (plan 285, A1). The text
-      # is burl-p8's NoFileHeldError advice on lane-savelockino, word for
-      # word, so the two branches fold to one constant.
+      # is burl-p8's NoFileHeldError advice on lane-savelockino, except "the
+      # file now at that path": after A1b the final save may just have
+      # written into the original. Their copy folds into this one.
       REPLACED_ADVICE = "the write was committed to the database this server opened, but that " \
-                        "file has been replaced on disk, so nothing was saved into the .burl. " \
+                        "file has been replaced on disk, so nothing was saved into the file now at that path. " \
                         "Do not retry this call. Restart the MCP server to reopen the notebook."
 
       # **Split in two on 2026-09-02, and `.ameba.yml` asked for it in

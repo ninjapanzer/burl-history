@@ -526,6 +526,8 @@ module Burl
       stats = @db.pool.stats
       # A connection checked out or being opened: ask again on a later
       # call rather than decide now.
+      # Nothing else runs between this read and the tail: one fiber at a
+      # time on the default single-scheduler context (`Burl::Runtime`).
       return unless stats.open_connections == stats.idle_connections && stats.in_flight_connections.zero?
       @final_save_owed = false
       @final_save = write_original(stats.open_connections)

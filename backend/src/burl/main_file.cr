@@ -3,6 +3,28 @@
 # `database.cr` does for `db_config`.
 lib LibSQLite3
   SQLITE_FCNTL_FILE_POINTER = 7
+  SQLITE_FCNTL_VFS_POINTER  = 27
+
+  # The head of `sqlite3_vfs`, as `sqlite3.h` declares it.
+  struct Vfs
+    i_version : Int32
+    sz_os_file : Int32
+    mx_pathname : Int32
+    p_next : Void*
+    z_name : UInt8*
+  end
+
+  # The head of the unix VFS's `unixFile`, which `sqlite3.h` does not
+  # declare: `os_unix.c` puts the descriptor fourth, after the methods,
+  # the VFS and the inode record. `MainFile.key_of` reads it only from a
+  # file a `unix` VFS opened, and `main_file_spec.cr` checks the
+  # descriptor against `/proc/self/fd`.
+  struct UnixFileHead
+    p_method : Void*
+    p_vfs : Void*
+    p_inode : Void*
+    h : Int32
+  end
 
   fun file_control = sqlite3_file_control(db : SQLite3, db_name : UInt8*, op : Int32, arg : Void*) : Int32
 end
@@ -22,8 +44,7 @@ module Burl
   # else reads (`shared_lock_spec.cr`; plan 285, lane-cliadopt). Going
   # through SQLite's descriptor opens and closes nothing.
   #
-  # Valid while the connection it came from is open. `Database` pins its
-  # pool to one connection, so that is the life of the `Database`.
+  # Valid while the connection it came from is open.
   class MainFile
     # An `IO::Error`, as a failed write through a `File` was before this
     # class, so a caller that rescues a failed save still does.
@@ -39,6 +60,30 @@ module Burl
         pointerof(file).as(Void*))
       raise Error.new(path, "SQLITE_FCNTL_FILE_POINTER", code) unless code.zero? && file
       new(file, path)
+    end
+
+    # The device and inode of the file this connection has open, read
+    # with `fstat` on SQLite's own descriptor, so a rename onto the path
+    # cannot change the answer. Nil when the connection's VFS is not
+    # SQLite's `unix` family, whose file layout this reads, and for a
+    # connection that is not SQLite's; the caller then falls back to a
+    # `stat` of the path (`Database#initialize`).
+    def self.key_of(conn : DB::Connection) : {UInt64, UInt64}?
+      return nil unless conn.is_a?(SQLite3::Connection)
+      handle = conn.to_unsafe
+      vfs = Pointer(LibSQLite3::Vfs).null
+      return nil unless LibSQLite3.file_control(handle, "main", LibSQLite3::SQLITE_FCNTL_VFS_POINTER,
+                          pointerof(vfs).as(Void*)).zero? && vfs
+      name = String.new(vfs.value.z_name)
+      return nil unless name == "unix" || name.starts_with?("unix-")
+      return nil if vfs.value.sz_os_file < sizeof(LibSQLite3::UnixFileHead)
+      file = Pointer(Void).null
+      return nil unless LibSQLite3.file_control(handle, "main", LibSQLite3::SQLITE_FCNTL_FILE_POINTER,
+                          pointerof(file).as(Void*)).zero? && file
+      descriptor = file.as(LibSQLite3::UnixFileHead*).value.h
+      return nil if descriptor < 0
+      return nil unless LibC.fstat(descriptor, out stat).zero?
+      {stat.st_dev.to_u64, stat.st_ino.to_u64}
     end
 
     def initialize(@file : Void*, @path : String)

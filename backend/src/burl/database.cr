@@ -331,28 +331,31 @@ module Burl
       # warning -- a file can perfectly well be sitting there already,
       # and recording its inode would be recording a stranger's.
       @opened_inode = @in_memory ? nil : self.class.inode_of(@path)
-      @held_key = @in_memory ? nil : self.class.file_key(@path)
+      # Read off the descriptor SQLite opened (`MainFile.key_of`), not a
+      # `stat` of the path: a rename landing between `.connect` and here
+      # would otherwise key this handle on the replacement, and
+      # `#replaced?` would then never see the replacement it is on.
+      @held_key = @in_memory ? nil : (@db.using_connection { |conn| MainFile.key_of(conn) } || self.class.file_key(@path))
+      @opened_key = @held_key
       if key = @held_key
         @@held_mutex.synchronize { (@@held_files[key] ||= [] of Database) << self }
         # crystal-db opens every new connection by path. If another file
         # has been renamed onto `@path`, the new connection is on that
         # file and the key no longer names everything this pool holds, so
-        # the key is let go. The stat comes just after the open, so a
-        # rename landing between the two also lets go: the wrong way to
-        # err would be keeping a key whose inode can be freed and reused.
+        # the key is let go, and this notebook is marked replaced on disk
+        # (`#replaced?`). The file is the one the connection opened, read
+        # off its descriptor, so a rename between the open and this step
+        # cannot change the answer.
         #
-        # Only a file that is there and different lets go. Nothing at the
-        # path means a rename away that has not come back yet. A new
-        # connection never sees that, since SQLite creates the file it
-        # opens, but the step also re-runs over idle connections whenever
-        # a hook is installed again. A key let go then would stay gone,
-        # and `.database_file?` would open and close a descriptor on the
+        # Only where `MainFile.key_of` cannot answer is the path `stat`ed,
+        # and there only a file that is there and different counts.
+        # Nothing at the path means a rename away that has not come back
+        # yet. The step re-runs over idle connections whenever a hook is
+        # installed again, and a key let go then would stay gone:
+        # `.database_file?` would open and close a descriptor on the
         # notebook, dropping SQLite's lock (`connection_setup_spec.cr`).
-        #
-        # A connection on a different file also means this notebook was
-        # replaced on disk, so the same step marks it (`#replaced?`).
-        ConnectionSetup.set(@db, "held-key") do
-          now = self.class.file_key(@path)
+        ConnectionSetup.set(@db, "held-key") do |conn|
+          now = MainFile.key_of(conn) || self.class.file_key(@path)
           mark_replaced! if now && now != key
         end
         # Every connection gets the commit hook that refuses writes once
@@ -360,7 +363,6 @@ module Burl
         Replacement.watch(@db) { replaced? }
         ConnectionSetup.set(@db, "replaced-guard") { |conn| Replacement.guard(@db, conn) }
       end
-      @opened_key = @held_key
     end
 
     # The files this process holds a connection to, by device and inode,

@@ -34,9 +34,13 @@ require "./frame_log"
 # (d) `ui/spec/sticky_main_spec.cr`: a slow `Fiber.syscall` on the main
 #     fiber leaves its thread unchanged. It goes red with the reopen
 #     removed.
-{% unless Crystal::VERSION == "1.21.0" %}
+#
+# 1.21.1 was added on 2026-10-30 (plan 281, CRYSTALPKG): its
+# `src/fiber/` tree, `fiber.cr` included, is byte-identical to 1.21.0's,
+# and (d) passes on it and goes red with the reopen removed.
+{% unless Crystal::VERSION == "1.21.0" || Crystal::VERSION == "1.21.1" %}
   {% raise "burl's Monitor reopen (ui/src/burl_ui/sticky_main.cr, #569) is tested only on " +
-           "Crystal 1.21.0, and this is #{Crystal::VERSION.id}. Re-read upstream's " +
+           "Crystal 1.21.0 and 1.21.1, and this is #{Crystal::VERSION.id}. Re-read upstream's " +
            "Fiber::ExecutionContext::Monitor#transfer_schedulers_blocked_on_syscall, " +
            "re-run the probes, and widen the version check only then." %}
 {% end %}

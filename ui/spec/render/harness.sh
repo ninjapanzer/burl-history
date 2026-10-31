@@ -916,6 +916,29 @@ while IFS=$'\t' read -r name script frames window || [ -n "${name:-}" ]; do
     continue
   fi
 
+  # The frame was drawn at the size this scenario asked for, or it is a
+  # picture of some other layout (plan 281, CRYSTALPKG). Since raylib 6.2
+  # `InitWindow` clamps the window to the monitor's work area, so a
+  # window larger than the Xvfb screen opens smaller and draws a
+  # perfectly valid frame: every check below would judge it, and a
+  # recording would write it as the golden. Both sizes are read back:
+  # the manifest's `window` (`GetScreenWidth`, the size obtained) and the
+  # PNG's own. A manifest present with no `window` in it fails too. The
+  # manifest is indented JSON and this script has no jq, so whitespace
+  # is stripped before matching the one `window` object it carries.
+  want_window="${window:-$HARNESS_WINDOW}"
+  got_png="$(clean magick identify -format '%wx%h' "$actual")"
+  got_manifest=
+  if [ -s "$manifest" ]; then
+    got_manifest="$(tr -d ' \t\n' <"$manifest" | grep -o '"window":{"w":[0-9]*,"h":[0-9]*}' | head -n 1 \
+      | sed 's/.*"w":\([0-9]*\),"h":\([0-9]*\)}/\1x\2/')"
+  fi
+  if [ "$got_png" != "$want_window" ] || { [ -s "$manifest" ] && [ "$got_manifest" != "$want_window" ]; }; then
+    echo "FAIL $name: asked for a ${want_window} window and was drawn at ${got_manifest:-?} (manifest), ${got_png} (screenshot)"
+    failed=$((failed + 1))
+    continue
+  fi
+
   # The renderer that drew this frame, read off the client's own log,
   # and so the gate this frame is judged at (see the top of this file).
   # A recording has no gate; it requires one renderer throughout instead,
@@ -1001,6 +1024,20 @@ while IFS=$'\t' read -r name script frames window || [ -n "${name:-}" ]; do
   if [ ! -f "$golden" ]; then
     echo "FAIL $name: no golden at $golden"
     echo "    run: nix run .#update-render-golden   (then review the image before committing)"
+    flush_rules
+    failed=$((failed + 1))
+    continue
+  fi
+
+  # The golden is the size of the frame, or the comparison below means
+  # nothing (plan 281, CRYSTALPKG). `magick compare` given two sizes
+  # compares their overlap: measured with a 60x20 frame against a 40x20
+  # golden, it printed 0 pixels differ. The frame's size is already
+  # pinned to the scenario's window above, so this catches a golden
+  # recorded at some other size.
+  golden_size="$(clean magick identify -format '%wx%h' "$golden")"
+  if [ "$golden_size" != "$got_png" ]; then
+    echo "FAIL $name: the golden is ${golden_size} and the frame ${got_png}"
     flush_rules
     failed=$((failed + 1))
     continue

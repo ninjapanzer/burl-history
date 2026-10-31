@@ -49,12 +49,27 @@
           ../../seed_playground.cr
         ];
       };
+      # ameba 1.6.4, built as nixpkgs built it before the lock bump to
+      # 1c89083e (plan 281, CRYSTALPKG): with crystal_1_17, whose parser
+      # is the one ameba reads source with. That bump brought 1.7.0,
+      # which reports 856 findings on the same tree, 776 of them its new
+      # Style/RedundantNilInControlExpression. Moving to 1.7.0 is its own
+      # unit on plan 281's backlog, not a side effect of a compiler bump.
+      ameba = (pkgs.ameba.override { crystal_1_19 = pkgs.crystal_1_17; }).overrideAttrs (_: rec {
+        version = "1.6.4";
+        src = pkgs.fetchFromGitHub {
+          owner = "crystal-ameba";
+          repo = "ameba";
+          tag = "v${version}";
+          hash = "sha256-2gEwgXjB6zcJQAdUGQfZFe8WcqT5fyb8Qbxk0qwn+c8=";
+        };
+      });
     in
     {
       checks.burl-lint = pkgs.stdenv.mkDerivation {
         name = "burl-lint";
         src = lintSrc;
-        nativeBuildInputs = [ pkgs.ameba ];
+        nativeBuildInputs = [ ameba ];
         buildPhase = ''
           export HOME=$TMPDIR
           ameba --no-color

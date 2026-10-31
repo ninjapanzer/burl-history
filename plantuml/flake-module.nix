@@ -52,8 +52,8 @@
         in
         lib.trim raw;
 
-      # The text-art oracle: the plantuml this flake's nixpkgs pins (1.2026.3,
-      # build 208af3a, the build the text-art transcripts name), with fonts.
+      # The text-art oracle: PlantUML 1.2026.3 (build 208af3a, the build
+      # the text-art transcripts name), with fonts.
       #
       # `-tsvg` measures text with whatever font fontconfig resolves, so
       # every SVG coordinate in a transcript is a fact about the font as
@@ -95,29 +95,56 @@
           <cachedir prefix="xdg">fontconfig</cachedir>
         </fontconfig>
       '';
+      # Both oracles are a release jar pinned by hash, wrapped the way
+      # nixpkgs wrapped plantuml up to 1.2026.3: its JRE, with
+      # GRAPHVIZ_DOT set to its graphviz. nixpkgs now builds plantuml
+      # from source with gradle, at whatever version it carries, so
+      # neither oracle may follow `pkgs.plantuml` (plan 281, CRYSTALPKG:
+      # the lock bump that brought 1.2026.9).
+      plantumlJar = { version, asset, hash }: pkgs.stdenvNoCC.mkDerivation {
+        pname = "plantuml";
+        inherit version;
+        src = pkgs.fetchurl {
+          url = "https://github.com/plantuml/plantuml/releases/download/v${version}/${asset}-${version}.jar";
+          inherit hash;
+        };
+        nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+        buildCommand = ''
+          install -Dm644 $src $out/lib/plantuml.jar
+          mkdir -p $out/bin
+          makeWrapper ${pkgs.jre}/bin/java $out/bin/plantuml \
+            --argv0 plantuml \
+            --set GRAPHVIZ_DOT ${pkgs.graphviz}/bin/dot \
+            --add-flags "-jar $out/lib/plantuml.jar"
+        '';
+      };
+      # The `plantuml-pdf-` asset and hash nixpkgs fetched for 1.2026.3.
+      plantumlTextJar = plantumlJar {
+        version = "1.2026.3";
+        asset = "plantuml-pdf";
+        hash = "sha256-ElMmvC2H8NRYwcEY5oIqo7fsiKAJBZDNqRFXOv2o5IE=";
+      };
       plantumlOracle = pkgs.writeShellScriptBin "plantuml" ''
         export FONTCONFIG_FILE=${plantumlOracleFonts}
-        exec ${pkgs.plantuml}/bin/plantuml "$@"
+        exec ${plantumlTextJar}/bin/plantuml "$@"
       '';
 
       # The picture oracle (plan 318, the version-switch slice): PlantUML
       # 1.2026.8, which SVG, PDF and PNG target (Paul, 2026-10-11,
       # "1.2026.8 for pictures"). Text art stays on 1.2026.3 above
       # (decision K: 1.2026.8's text art is unfinished and crashes on any
-      # divider), so the flake carries both. The same nixpkgs derivation
-      # -- its JRE, its graphviz, its wrapper -- over the release jar,
-      # pinned by hash, under the same fonts, so a coordinate that moves
-      # between the two oracles is a fact about PlantUML and not about a
-      # font. 1.2026.8 ships no `plantuml-pdf-` jar, the asset nixpkgs
-      # fetches for 1.2026.3; the plain jar is the one every 1.2026.8
-      # probe was taken with (sha256 5e1ecfa8...c462).
-      plantumlPictureJar = pkgs.plantuml.overrideAttrs (_: rec {
+      # divider), so the flake carries both. The same wrapper -- its JRE,
+      # its graphviz -- over the release jar, pinned by hash, under the
+      # same fonts, so a coordinate that moves between the two oracles
+      # is a fact about PlantUML and not about a font. 1.2026.8 ships no
+      # `plantuml-pdf-` jar, the asset 1.2026.3 is pinned to; the plain
+      # jar is the one every 1.2026.8 probe was taken with (sha256
+      # 5e1ecfa8...c462).
+      plantumlPictureJar = plantumlJar {
         version = "1.2026.8";
-        src = pkgs.fetchurl {
-          url = "https://github.com/plantuml/plantuml/releases/download/v${version}/plantuml-${version}.jar";
-          hash = "sha256-Xh7PqOzTLJCwO787HrbwIJQ/mKsPz0AyvjGgAC7ixGI=";
-        };
-      });
+        asset = "plantuml";
+        hash = "sha256-Xh7PqOzTLJCwO787HrbwIJQ/mKsPz0AyvjGgAC7ixGI=";
+      };
       plantumlPicture = pkgs.writeShellScriptBin "plantuml" ''
         export FONTCONFIG_FILE=${plantumlOracleFonts}
         exec ${plantumlPictureJar}/bin/plantuml "$@"
@@ -281,7 +308,7 @@
       legacyPackages.plantumlChecks.plantuml-oracle = pkgs.stdenv.mkDerivation {
         name = "plantuml-oracle";
         src = ./.;
-        nativeBuildInputs = [ pkgs.crystal pkgs.bash pkgs.plantuml plantumlOracle plantumlPicture ];
+        nativeBuildInputs = [ pkgs.crystal pkgs.bash plantumlTextJar plantumlOracle plantumlPicture ];
         buildPhase = ''
           export HOME=$TMPDIR
           export XDG_CACHE_HOME=$TMPDIR/cache

@@ -403,7 +403,13 @@
           # picks a free display itself and writes it to the fd, which is
           # race-free in a way scanning for a lock file is not.
           xvfb_display_file="$(mktemp)"
-          Xvfb -displayfd 3 -screen 0 1280x1024x24 +extension GLX +iglx \
+          # 1920x1200, larger than any scenario's window. Since raylib
+          # 6.2, `InitWindow` clamps the window to the monitor's work
+          # area before it exists, and this screen IS the monitor: at the
+          # old 1280x1024 the ten 1440x900 scenarios opened 1280 wide
+          # (plan 281, CRYSTALPKG). `harness.sh` now fails any frame not
+          # drawn at the size its scenario asked for.
+          Xvfb -displayfd 3 -screen 0 1920x1200x24 +extension GLX +iglx \
             3>"$xvfb_display_file" >"$xvfb_log" 2>&1 &
           xvfb_pid=$!
           # Poll rather than sleep a fixed amount: a fixed sleep is either
@@ -1975,8 +1981,10 @@
         # The render harness's own refusals, each fired for its own reason
         # (plan 283 slice 3, #423): no screenshot, a stale one in a reused
         # output directory (#422), burl-ui exiting nonzero, a blank frame,
-        # no manifest, no `.rules` (#424), a seed too large for an
-        # environment string, and the scenario's own shader log (#137),
+        # no manifest, no `.rules` (#424), a frame not drawn at the
+        # scenario's window size or a golden of another size than the
+        # frame (plan 281, CRYSTALPKG), a seed too large
+        # for an environment string, and the scenario's own shader log (#137),
         # plus a green case so it cannot pass by refusing everything. It
         # runs the real harness.sh against a stub burl-ui and stub
         # instruments, so it needs no display, no GL and no render: magick
@@ -2357,11 +2365,13 @@
 
         # #331's monitor clamp, end to end (#463): the real binary on an
         # Xvfb whose screen is the monitor, with NO `BURL_UI_WINDOW`, at
-        # four screen sizes and one override control. The render suite
+        # four screen sizes and one override case. The render suite
         # cannot reach this path (it sets `BURL_UI_WINDOW` on every
-        # scenario); `window_clamp_spec.cr` pins the arithmetic, and this
-        # pins that `ui.cr` runs it and X honours it. The script carries
-        # the cases and the measurement that made it a gate.
+        # scenario). Since raylib 6.2 this pins the size a person gets,
+        # not burl's clamp: raylib clamps at `InitWindow` first, and with
+        # `WindowClamp` disabled all four clamp cases still pass.
+        # `window_clamp_spec.cr` is what pins burl's arithmetic. The
+        # script carries the cases and the measurements.
         burl-monitor-clamp = pkgs.runCommand "burl-monitor-clamp"
           { nativeBuildInputs = renderDeps ++ [ pkgs.jq ]; } ''
           export HOME=$TMPDIR

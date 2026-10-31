@@ -991,6 +991,14 @@ Raylib.set_window_min_size(Burl::UI::Settings::MIN_WINDOW_WIDTH, Burl::UI::Setti
 # generous one -- it exists to stop a window that cannot fit on the
 # screen at all, not to second-guess a window manager about its own
 # furniture.
+#
+# Since raylib 6.2 (plan 281, CRYSTALPKG), `InitWindow` clamps to the
+# PRIMARY monitor's work area itself, before the window exists, and a
+# work area is never larger than its monitor. So with one monitor this
+# rarely has anything left to do. It stays because it answers to the
+# monitor `get_current_monitor` names, which on a second, smaller screen
+# is not the primary one, and `window_clamp_spec.cr` pins it.
+# `checks.burl-monitor-clamp` can no longer tell the two apart.
 unless window_override
   monitor = Raylib.get_current_monitor
   monitor_w = Raylib.get_monitor_width(monitor)

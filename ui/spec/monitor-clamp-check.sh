@@ -6,8 +6,26 @@
 # The render suite cannot reach the clamp: `harness.sh` sets
 # `BURL_UI_WINDOW` on every scenario, and `ui.cr` skips the clamp when it
 # is present. `window_clamp_spec.cr` pins the arithmetic without a
-# display. This is the other half: that `ui.cr` calls it, that raylib
-# names the monitor, and that the X server honours the resize.
+# display. This is the other half: the size a person actually gets on a
+# monitor of each size.
+#
+# **Since raylib 6.2 (plan 281, CRYSTALPKG) that is not burl's clamp
+# alone, and this script cannot tell the two apart.** raylib's
+# `InitPlatform` (`src/platforms/rcore_desktop_glfw.c`) now clamps the
+# requested size to the monitor's work area before `glfwCreateWindow`,
+# and on an Xvfb with no window manager the work area is the screen,
+# which is what `WindowClamp` clamps to. Measured on 2026-10-31 with
+# `WindowClamp`'s condition disabled: both-axes, per-axis, fits and floor
+# all still print ok, and `window_clamp_spec.cr` goes red, 7 examples, 4
+# failures. So the spec is what pins burl's clamp, and this pins the end
+# to end result.
+#
+# The same change is why the override case asks for a window smaller
+# than the screen. It used to ask for 1440x900 on a 1024x768 screen and
+# expect 1440x900, which showed the clamp being skipped. No setting can
+# open a window larger than the screen now, so the skip is invisible
+# through the size. What is left is that `BURL_UI_WINDOW` wins over the
+# first-run default inside the screen.
 #
 # Each case is one burl-ui run on its own Xvfb, whose screen IS the
 # monitor (raylib's `GetMonitorWidth/Height` report it; measured in the
@@ -38,9 +56,10 @@ cases=(
   "fits 1600x1200 - 1440x900"
   # floor and ceiling meet: the minimum window is exactly the monitor
   "floor 500x300 - 500x300"
-  # absence control: with BURL_UI_WINDOW set the clamp is skipped, which
-  # is what keeps every render scenario deterministic
-  "override 1024x768 1440x900 1440x900"
+  # BURL_UI_WINDOW wins over the first-run 1440x900, which would fit
+  # here: the size every render scenario relies on (see the header for
+  # why this no longer asks for more than the screen)
+  "override 1600x1200 800x450 800x450"
 )
 
 for c in "${cases[@]}"; do

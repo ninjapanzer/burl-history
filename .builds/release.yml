@@ -40,9 +40,10 @@ sources:
 secrets:
   - c9d63030-a022-4f42-b924-a8626c2359ec  # the minisign release key, file secret "burl-minisign", installed at ~/minisign.key
 # ninjapanzer-cache (public; reading needs no token) carries what
-# cache.nixos.org does not: crystal-1.21.0 from our overlay (nix/crystal-pr)
-# and burl's own outputs. Built from source, crystal's --release compile is
-# killed for memory on this VM (job #1910803, v1.64.0's first attempt).
+# cache.nixos.org does not: burl's own outputs. It was added when burl
+# built its own crystal-1.21.0, whose --release compile from source is
+# killed for memory on this VM (job #1910803, v1.64.0's first attempt);
+# crystal now comes from nixpkgs (plan 281, CRYSTALPKG).
 # `just release` pushes that closure before it tags; the image trusts
 # the build user, so these settings are honoured.
 environment:

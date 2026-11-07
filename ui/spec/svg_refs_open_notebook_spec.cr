@@ -20,20 +20,6 @@ require "../src/burl_ui/svg_refs"
   UI_SPEC_F_WRLCK = 1
 {% end %}
 
-if probe_path = ENV["BURL_UI_SPEC_LOCK_PROBE"]?
-  File.open(probe_path) do |file|
-    lock = LibC::Flock.new
-    lock.l_type = UI_SPEC_F_WRLCK.to_i16
-    lock.l_whence = IO::Seek::Set.value.to_i16
-    lock.l_start = 0x40000002_i64
-    lock.l_len = 510_i64
-    LibC._exit(3) unless LibC.fcntl(file.fd, UI_SPEC_F_GETLK, pointerof(lock)).zero?
-    STDOUT.print(lock.l_type == 2 ? 0 : lock.l_pid)
-    STDOUT.flush
-  end
-  LibC._exit(0)
-end
-
 private def ui_lock_holder(path : String) : Int64
   output = IO::Memory.new
   status = Process.run(Process.executable_path.not_nil!,

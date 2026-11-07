@@ -18,6 +18,8 @@ class Burl::UI::Settings
   protected def self.write_text(io : IO, text : String) : Nil
     raise IO::Error.new("st_fail_write") if st_fail_write
     if ENV["BURL_UI_SPEC_SETTINGS_HALF"]?
+      STDERR.puts "DBG child caller:\n  #{caller.first(14).join("\n  ")}"
+      STDERR.puts "DBG child BURL env: #{ENV.keys.select(&.starts_with?("BURL")).sort}"
       STDERR.puts "DBG child pid=#{Process.pid} writing=#{io.as?(File).try(&.path)} dir=#{io.as?(File).try { |f| Dir.children(File.dirname(f.path)).sort }}"
       io.print(text[0, text.size // 2])
       io.flush

@@ -1,3 +1,4 @@
+STDERR.puts "LOAD #{Time.utc.to_s("%T.%3N")} #{__FILE__}" if ENV["BURL_UI_SPEC_SETTINGS_HALF"]?
 require "./spec_helper"
 
 # The UI half of ADR-0034 §6, which #394 narrowed rather than reversed.

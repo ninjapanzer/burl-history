@@ -1,3 +1,4 @@
+STDERR.puts "LOAD #{Time.utc.to_s("%T.%3N")} #{__FILE__}" if ENV["BURL_UI_SPEC_SETTINGS_HALF"]?
 require "./spec_helper"
 require "file_utils"
 require "../src/burl_ui/crash_report"

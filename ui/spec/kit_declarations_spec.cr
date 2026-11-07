@@ -1,3 +1,4 @@
+STDERR.puts "LOAD #{Time.utc.to_s("%T.%3N")} #{__FILE__}" if ENV["BURL_UI_SPEC_SETTINGS_HALF"]?
 require "./spec_helper"
 # Everything, for `App`, on `app_trace_spec.cr`'s precedent: `App` is
 # reopened by sixty files.

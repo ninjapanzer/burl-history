@@ -1,3 +1,4 @@
+STDERR.puts "LOAD #{Time.utc.to_s("%T.%3N")} #{__FILE__}" if ENV["BURL_UI_SPEC_SETTINGS_HALF"]?
 require "./spec_helper"
 # Everything, because `App` is reopened by sixty `app_*.cr` files and a
 # spec that required only `app.cr` dies on the first constant one of the

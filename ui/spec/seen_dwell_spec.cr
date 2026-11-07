@@ -1,3 +1,4 @@
+STDERR.puts "LOAD #{Time.utc.to_s("%T.%3N")} #{__FILE__}" if ENV["BURL_UI_SPEC_SETTINGS_HALF"]?
 require "spec"
 require "../src/burl_ui/seen_dwell"
 

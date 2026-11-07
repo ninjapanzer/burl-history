@@ -1,3 +1,4 @@
+STDERR.puts "LOAD #{Time.utc.to_s("%T.%3N")} #{__FILE__}" if ENV["BURL_UI_SPEC_SETTINGS_HALF"]?
 require "./spec_helper"
 require "file_utils"
 require "../src/burl_ui/settings"
@@ -32,6 +33,7 @@ class Burl::UI::Settings
 end
 
 if half_path = ENV["BURL_UI_SPEC_SETTINGS_HALF"]?
+  STDERR.puts "DBG HALF handler reached #{Time.utc.to_s("%T.%3N")} pid=#{Process.pid}"
   settings = Burl::UI::Settings.load(half_path)
   settings.increase_font!
   settings.save(half_path)
@@ -77,7 +79,14 @@ describe "Burl::UI::Settings#save, all or nothing" do
       begin
         # The child prints "half" only from inside the write, so a child
         # that never reached it fails here rather than passing below.
-        child.output.gets.should eq("half")
+        got = Channel(String?).new
+        spawn { got.send(child.output.gets) }
+        line = select
+        when l = got.receive then l
+        when timeout(30.seconds) then "TIMEOUT: no line from the child in 30 s"
+        end
+        STDERR.puts "DBG parent read: #{line.inspect}"
+        line.should eq("half")
         STDERR.puts "DBG parent before kill: child=#{child.pid} dir=#{Dir.children(dir).sort}"
         Process.signal(Signal::KILL, child.pid)
         st = child.wait

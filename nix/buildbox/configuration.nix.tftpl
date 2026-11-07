@@ -39,5 +39,16 @@
     options = "--delete-older-than 7d";
   };
 
+  # Builds run in RAM. With builds on the EBS root, the volume was 73%
+  # busy at about 1 ms a write while the backend spec runners sat at 12%
+  # CPU (r6a.2xlarge, 2026-11-07). A tmpfs only holds what is
+  # written to it. 40G of the r6a.2xlarge's 64 GiB leaves the rest for the
+  # compilers; a full tmpfs fails a build with ENOSPC.
+  fileSystems."/nix/var/nix/builds" = {
+    device = "tmpfs";
+    fsType = "tmpfs";
+    options = [ "size=40G" "mode=0755" ];
+  };
+
   services.openssh.settings.PasswordAuthentication = false;
 }

@@ -18,6 +18,7 @@ class Burl::UI::Settings
   protected def self.write_text(io : IO, text : String) : Nil
     raise IO::Error.new("st_fail_write") if st_fail_write
     if ENV["BURL_UI_SPEC_SETTINGS_HALF"]?
+      STDERR.puts "DBG child pid=#{Process.pid} writing=#{io.as?(File).try(&.path)} dir=#{io.as?(File).try { |f| Dir.children(File.dirname(f.path)).sort }}"
       io.print(text[0, text.size // 2])
       io.flush
       STDOUT.puts "half"
@@ -75,8 +76,11 @@ describe "Burl::UI::Settings#save, all or nothing" do
         # The child prints "half" only from inside the write, so a child
         # that never reached it fails here rather than passing below.
         child.output.gets.should eq("half")
+        STDERR.puts "DBG parent before kill: child=#{child.pid} dir=#{Dir.children(dir).sort}"
         Process.signal(Signal::KILL, child.pid)
-        child.wait.signal_exit?.should be_true
+        st = child.wait
+        STDERR.puts "DBG parent after wait: status=#{st.inspect} dir=#{Dir.children(dir).sort}"
+        st.signal_exit?.should be_true
       ensure
         child.terminate unless child.terminated?
       end
@@ -236,3 +240,4 @@ describe "Burl::UI::Settings#save, all or nothing" do
     end
   end
 end
+# SETTINGSATOMIC debug nonce 1794078604311870277-box (plan 281; never merged)

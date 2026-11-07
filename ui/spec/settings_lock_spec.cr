@@ -50,13 +50,6 @@ end
 # The second burl: loads the file, takes the font one size up, saves, and
 # prints the save's result. With `BURL_UI_SPEC_SETTINGS_NO_PAUSE` also set
 # it saves without stopping, for an example that reads its stderr.
-if pause_path = ENV["BURL_UI_SPEC_SETTINGS_PAUSE"]?
-  settings = Burl::UI::Settings.load(pause_path)
-  settings.increase_font!
-  STDOUT.puts settings.save(pause_path)
-  STDOUT.flush
-  LibC._exit(0)
-end
 
 private def with_sl_dir(&)
   dir = File.tempname("burl-settings-lock")

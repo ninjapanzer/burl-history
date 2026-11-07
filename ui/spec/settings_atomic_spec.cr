@@ -236,3 +236,4 @@ describe "Burl::UI::Settings#save, all or nothing" do
     end
   end
 end
+# SETTINGSATOMIC repro nonce 1794077308803812844-sa3 (plan 281; never merged)

@@ -9,13 +9,6 @@ require "../src/burl_ui/settings"
 # The stderr examples run this spec binary again as a child with
 # `BURL_UI_SPEC_SETTINGS_RESID` set: it loads that path, takes the font
 # one size up, saves, and prints the save's result.
-if resid_path = ENV["BURL_UI_SPEC_SETTINGS_RESID"]?
-  settings = Burl::UI::Settings.load(resid_path)
-  settings.increase_font!
-  STDOUT.puts settings.save(resid_path)
-  STDOUT.flush
-  LibC._exit(0)
-end
 
 # Runs a save of `path` in a child; answers its stdout and stderr.
 private def sr_child_save(path : String) : {String, String}

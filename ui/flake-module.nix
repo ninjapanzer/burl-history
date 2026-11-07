@@ -2297,7 +2297,8 @@
             bs=$(printf '\010')
             scdoc < ${../docs/man/burl-ui.1.scd} | mandoc -T utf8 \
               | sed "s/.$bs//g" | expand -t8 > generated/burl-ui-help.txt
-            crystal spec --no-color
+            # HANDSHAKE control: settings_lock_spec.cr loads last.
+            crystal spec --no-color $(find spec -name "*_spec.cr" ! -name settings_lock_spec.cr | sort) spec/settings_lock_spec.cr
           '';
           installPhase = "touch $out";
         };

@@ -1,5 +1,5 @@
 diff --git a/src/main/java/net/sourceforge/plantuml/sequencediagram/teoz/PlayingSpace.java b/src/main/java/net/sourceforge/plantuml/sequencediagram/teoz/PlayingSpace.java
-index fcee953c6c..b1fac7601f 100644
+index fcee953c6c..c29def4d31 100644
 --- a/src/main/java/net/sourceforge/plantuml/sequencediagram/teoz/PlayingSpace.java
 +++ b/src/main/java/net/sourceforge/plantuml/sequencediagram/teoz/PlayingSpace.java
 @@ -44,12 +44,15 @@ import net.sourceforge.plantuml.klimt.drawing.UGraphic;
@@ -18,7 +18,7 @@ index fcee953c6c..b1fac7601f 100644
  import net.sourceforge.plantuml.sequencediagram.SequenceDiagram;
  import net.sourceforge.plantuml.style.ISkinParam;
  
-@@ -263,12 +266,104 @@ public class PlayingSpace implements Bordered {
+@@ -263,12 +266,108 @@ public class PlayingSpace implements Bordered {
  		// Declaration order gives every participant's posB a monotonic initial
  		// value (the same property isReverse() relies on), so this reliably
  		// tells which side starts further left even before the RealLine solves.
@@ -52,8 +52,8 @@ index fcee953c6c..b1fac7601f 100644
  
 +	// True when `left` is a note over, left of or right of ONE participant
 +	// (whose getMaxX() is a live RealDelta of that participant's posC) and
-+	// `right` touches that participant or one further left. Participants are
-+	// ordered by posB, as in ensureDisjoint().
++	// pushing `right` moves that participant, or one further left, one for
++	// one. Participants are ordered by posB, as in ensureDisjoint().
 +	private boolean cannotPushApart(Tile left, Tile right) {
 +		final Event event = left.getEvent();
 +		if (event instanceof Note == false)
@@ -71,9 +71,13 @@ index fcee953c6c..b1fac7601f 100644
 +		return rightStart <= noteSpace.getPosB(stringBounder).getCurrentValue();
 +	}
 +
-+	// The posB of the leftmost participant a tile touches, or null when that
-+	// cannot be told. Reads only posB, which is safe before the RealLine
-+	// solves (see the comment above ensureDisjoint()).
++	// The posB of the leftmost participant that pushing this tile's getMinX()
++	// moves one for one, or null when that cannot be told. A note over
++	// several participants counts only its first one (the posB term of
++	// NoteTile.getMinX()): its x is a RealMiddle2, which moves both ends by
++	// half, and such a push can converge (it does in some layouts and not in
++	// others), so it is left alone. Reads only posB, which is safe before
++	// the RealLine solves (see the comment above ensureDisjoint()).
 +	private Double leftmostPosB(Tile tile) {
 +		if (tile instanceof GroupingTile) {
 +			Double result = null;
@@ -90,12 +94,12 @@ index fcee953c6c..b1fac7601f 100644
 +			result = leftmost(result, posB(((AbstractMessage) event).getParticipant2()));
 +		} else if (event instanceof Note) {
 +			result = leftmost(result, posB(((Note) event).getParticipant()));
-+			result = leftmost(result, posB(((Note) event).getParticipant2()));
 +		} else if (event instanceof Notes) {
-+			for (Note note : (Notes) event) {
-+				result = leftmost(result, posB(note.getParticipant()));
-+				result = leftmost(result, posB(note.getParticipant2()));
-+			}
++			// NotesTile.getMinX() has no posB term: a member over several
++			// participants reaches them only through its RealMiddle2.
++			for (Note note : (Notes) event)
++				if (note.getPosition() != NotePosition.OVER_SEVERAL)
++					result = leftmost(result, posB(note.getParticipant()));
 +		}
 +		return result;
 +	}

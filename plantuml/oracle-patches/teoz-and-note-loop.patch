@@ -1,5 +1,5 @@
 diff --git a/src/main/java/net/sourceforge/plantuml/sequencediagram/teoz/PlayingSpace.java b/src/main/java/net/sourceforge/plantuml/sequencediagram/teoz/PlayingSpace.java
-index fcee953c6c..c29def4d31 100644
+index fcee953c6c..e56e1e936b 100644
 --- a/src/main/java/net/sourceforge/plantuml/sequencediagram/teoz/PlayingSpace.java
 +++ b/src/main/java/net/sourceforge/plantuml/sequencediagram/teoz/PlayingSpace.java
 @@ -44,12 +44,15 @@ import net.sourceforge.plantuml.klimt.drawing.UGraphic;
@@ -18,7 +18,7 @@ index fcee953c6c..c29def4d31 100644
  import net.sourceforge.plantuml.sequencediagram.SequenceDiagram;
  import net.sourceforge.plantuml.style.ISkinParam;
  
-@@ -263,12 +266,108 @@ public class PlayingSpace implements Bordered {
+@@ -263,12 +266,97 @@ public class PlayingSpace implements Bordered {
  		// Declaration order gives every participant's posB a monotonic initial
  		// value (the same property isReverse() relies on), so this reliably
  		// tells which side starts further left even before the RealLine solves.
@@ -28,19 +28,12 @@ index fcee953c6c..c29def4d31 100644
 +		final Tile left = aIsLeft ? a : b;
 +		final Tile right = aIsLeft ? b : a;
 +
-+		// The anchor says which tile is "left", but it is not the tile's left
-+		// edge: a message is anchored on its sender, so a reverse message
-+		// `B -> A` is anchored on B while its footprint starts at A. When the
-+		// tile to be pushed right starts at, or left of, the participant a
-+		// single note hangs from, the push cannot succeed: that note's right
-+		// edge is a live offset of its participant's position (not a cached
-+		// RealMax, as a message's or a group's is), and pushing the other
-+		// tile moves that participant, and the note's edge with it.
-+		// RealLine.compile() then chases it until "Infinite Loop?". Such a
-+		// pair shares a participant column, as two tiles on the same anchor
-+		// do (skipped above), so it is skipped the same way. Nothing that
-+		// used to converge changes: the force skipped here could never be
-+		// satisfied.
++		// A message is anchored on its sender, so `B -> A` counts as the
++		// right-hand tile even though it starts at A. If the left tile is a
++		// note on one participant and the right tile starts at that
++		// participant or left of it, pushing the right tile also moves the
++		// note right, and RealLine.compile() gives up with "Infinite Loop?".
++		// Skip the pair, as for two tiles on the same anchor above.
 +		if (cannotPushApart(left, right))
 +			return;
 +
@@ -50,10 +43,8 @@ index fcee953c6c..c29def4d31 100644
  			aMin.ensureBiggerThan(bMax);
  	}
  
-+	// True when `left` is a note over, left of or right of ONE participant
-+	// (whose getMaxX() is a live RealDelta of that participant's posC) and
-+	// pushing `right` moves that participant, or one further left, one for
-+	// one. Participants are ordered by posB, as in ensureDisjoint().
++	// True when `left` is a note on one participant and pushing `right`
++	// would move that participant, or one left of it.
 +	private boolean cannotPushApart(Tile left, Tile right) {
 +		final Event event = left.getEvent();
 +		if (event instanceof Note == false)
@@ -71,13 +62,10 @@ index fcee953c6c..c29def4d31 100644
 +		return rightStart <= noteSpace.getPosB(stringBounder).getCurrentValue();
 +	}
 +
-+	// The posB of the leftmost participant that pushing this tile's getMinX()
-+	// moves one for one, or null when that cannot be told. A note over
-+	// several participants counts only its first one (the posB term of
-+	// NoteTile.getMinX()): its x is a RealMiddle2, which moves both ends by
-+	// half, and such a push can converge (it does in some layouts and not in
-+	// others), so it is left alone. Reads only posB, which is safe before
-+	// the RealLine solves (see the comment above ensureDisjoint()).
++	// The posB of the leftmost participant that pushing this tile moves, or
++	// null if there is none. A note over several participants counts both
++	// ends: it covers every column between them, so it can never be pushed
++	// clear of a note on one of those participants.
 +	private Double leftmostPosB(Tile tile) {
 +		if (tile instanceof GroupingTile) {
 +			Double result = null;
@@ -94,9 +82,10 @@ index fcee953c6c..c29def4d31 100644
 +			result = leftmost(result, posB(((AbstractMessage) event).getParticipant2()));
 +		} else if (event instanceof Note) {
 +			result = leftmost(result, posB(((Note) event).getParticipant()));
++			result = leftmost(result, posB(((Note) event).getParticipant2()));
 +		} else if (event instanceof Notes) {
-+			// NotesTile.getMinX() has no posB term: a member over several
-+			// participants reaches them only through its RealMiddle2.
++			// A member over several participants is left out: in a merged
++			// group, that push can settle.
 +			for (Note note : (Notes) event)
 +				if (note.getPosition() != NotePosition.OVER_SEVERAL)
 +					result = leftmost(result, posB(note.getParticipant()));

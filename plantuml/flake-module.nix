@@ -192,11 +192,55 @@
         };
       });
       plantumlPicture9 = plantumlJarWrapper "${plantumlPicture9Jar}/lib/plantuml.jar";
+      # LANE-PUMLCRASH MEASUREMENT ONLY, not for merge. PlantUML 1.2026.10
+      # (release v1.2026.10, 2026-11-11, tag a00eddaf; the asset's digest
+      # sha256 e9bc9e6b...6686 is this hash), and "1.2026.10.1": the same jar
+      # with one class rebuilt, teoz's PlayingSpace patched by
+      # oracle-patches/teoz-and-note-loop.patch, so box-oracle-cmp can name
+      # both by a version.
+      plantumlPicture10Jar = pkgs.plantuml.overrideAttrs (_: rec {
+        version = "1.2026.10";
+        src = pkgs.fetchurl {
+          url = "https://github.com/plantuml/plantuml/releases/download/v${version}/plantuml-${version}.jar";
+          hash = "sha256-6byeay63FejAySnz3LX8GSO+E/N1mbCcKTxm01TohoY=";
+        };
+      });
+      plantumlPicture10FixJar =
+        let
+          cls = "net/sourceforge/plantuml/sequencediagram/teoz";
+          jar = plantumlPicture10Jar.src;
+          playingSpace = pkgs.fetchurl {
+            url = "https://raw.githubusercontent.com/plantuml/plantuml/a00eddaf700c0681a642ddd11c4f95e0ade8cdc9/src/main/java/${cls}/PlayingSpace.java";
+            hash = "sha256-5MluW6lt+L2iPAPLLwLIWAKjGWBrQ9XSAGRQEvEUs/I=";
+          };
+        in
+        pkgs.stdenv.mkDerivation {
+          name = "plantuml-1.2026.10-crashfix";
+          dontUnpack = true;
+          nativeBuildInputs = [ pkgs.jdk21_headless pkgs.zip pkgs.patch ];
+          buildPhase = ''
+            mkdir -p src/main/java/${cls} classes
+            cp ${playingSpace} src/main/java/${cls}/PlayingSpace.java
+            chmod u+w src/main/java/${cls}/PlayingSpace.java
+            patch -p1 < ${./oracle-patches/teoz-and-note-loop.patch}
+            javac --release 11 -nowarn -encoding UTF-8 -cp ${jar} -d classes src/main/java/${cls}/PlayingSpace.java
+            [ "$(cd classes && find . -name '*.class' | sort)" = "./${cls}/PlayingSpace.class" ]
+            cp ${jar} plantuml.jar
+            chmod u+w plantuml.jar
+            (cd classes && TZ=UTC touch -d '1980-02-01 00:00:00' ${cls}/PlayingSpace.class && zip -X -q ../plantuml.jar ${cls}/PlayingSpace.class)
+          '';
+          installPhase = ''
+            mkdir -p $out/lib
+            cp plantuml.jar $out/lib/plantuml.jar
+          '';
+        };
       # The picture jars by version, for a tool that is told which one to
       # run (`plantumlJudge`'s `oracle`, and the jar-vs-jar compare).
       pictureJars = {
         "1.2026.8" = plantumlPictureJar;
         "1.2026.9" = plantumlPicture9Jar;
+        "1.2026.10" = plantumlPicture10Jar;
+        "1.2026.10.1" = plantumlPicture10FixJar;
       };
       pictureJar = v: pictureJars.${v} or (throw "no picture oracle ${v}; there are ${lib.concatStringsSep ", " (builtins.attrNames pictureJars)}");
       # What `plantumlJudge` runs judge.sh from: the script, its helpers,

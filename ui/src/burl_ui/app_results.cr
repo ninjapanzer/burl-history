@@ -434,11 +434,27 @@ module Burl
         close_search!
         @mode = Mode::Tree
         return unless line_id = @body_editor.line_id(target)
-        scroll_to_remarked_line!(line_id)
         @asked_tint = {@body_note_id, line_id}
-        # After the scroll, which leaves the heading one row below the top:
-        # `#jump_to_line!`'s own scroll then has nothing to do.
-        jump_to_line!(target + 1)
+        land_caret_on_line!(target)
+      end
+
+      # The caret to the start of buffer row `row`, with the line scrolled
+      # to one row below the top: what a click on an item that names a line
+      # does -- a question result (above), the TASKS count's "N open" and an
+      # ANNOTATIONS row (TASKCARET; Paul, 2026-11-18: "the tasks item in a
+      # note should also carry the cursor to the first todo that needs
+      # attention when you click on the open lable or nubmer in the context
+      # like annotations do").
+      #
+      # In the reading view it is the reading caret, with the keys; in the
+      # editor, the editor's caret, which the draw then keeps in view
+      # (`#jump_to_line!` answers both). The scroll comes first, so the
+      # jump's own ensure-visible has nothing to do.
+      def land_caret_on_line!(row : Int32) : Nil
+        if line_id = @body_editor.line_id(row)
+          scroll_to_remarked_line!(line_id)
+        end
+        jump_to_line!(row + 1)
       end
 
       # The note and heading line a question result was opened at, while

@@ -1622,6 +1622,60 @@ module Burl
         true
       end
 
+      # TASKCARET (Paul, 2026-11-18: "the tasks item in a note should also
+      # carry the cursor to the first todo that needs attention when you
+      # click on the open lable or nubmer in the context like annotations
+      # do"): the counts row's `N open`, its number and its word, goes to
+      # the first open task. Only that text: `- M done` beside it has no
+      # task to go to. A zero count is not a target (burl-coordinator,
+      # 2026-11-18).
+      #
+      # A text row, so it is a target on `#context_band_visible?`'s terms,
+      # as the list rows are, and the rectangle is computed from the same
+      # numbers `#draw_tasks_section` draws at, never recorded by it.
+      def tasks_open_rect : {Int32, Int32, Int32, Int32}?
+        return nil unless tasks_section_visible?
+        return nil if tasks_section.collapsed?
+        open, _ = task_counts
+        return nil if open.zero?
+        y = context_tasks_top + ROW_HEIGHT
+        return nil unless context_band_visible?(y, ROW_HEIGHT)
+        w = measure_text(TaskList.context_open(open), CONTEXT_FONT_SIZE)
+        {@context_pane_x + CONTEXT_PAD, y, w, ROW_HEIGHT}
+      end
+
+      def in_tasks_open_controls?(px : Int32, py : Int32) : Bool
+        return false unless rect = tasks_open_rect
+        x, y, w, h = rect
+        px >= x && px < x + w && py >= y && py < y + h
+      end
+
+      # A click on `N open`: true when it landed. The first open task in
+      # the note's order -- the same tasks `#task_counts` counts, nested
+      # ones included where they stand -- gets the caret
+      # (`#land_caret_on_line!`).
+      def handle_tasks_open_click(px : Int32, py : Int32) : Bool
+        return false unless in_tasks_open_controls?(px, py)
+        go_to_first_open_task!
+        true
+      end
+
+      # The click's verb, apart from where the click landed: its target is
+      # measured text, which a headless spec cannot measure (no font), so
+      # the spec drives this and the render scenarios drive the click.
+      def go_to_first_open_task! : Nil
+        if row = first_open_task_row
+          land_caret_on_line!(row)
+        end
+      end
+
+      private def first_open_task_row : Int32?
+        id = @body_note_id || return nil
+        format = @body_format || return nil
+        lines = (0...@body_editor.line_count).map { |r| @body_editor.line(r) }
+        Burl::Tasks.of_body(id, "", lines.join('\n'), format).reject(&.done).min_of?(&.line)
+      end
+
       # Flip the selected note's filter. The verb behind
       # `TASKS_FILTER_ACTION`.
       #

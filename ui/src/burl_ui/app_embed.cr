@@ -127,8 +127,11 @@ module Burl
 
       # What the `index`-th header in the last host layout follows to: the
       # line, or nil when it is gone, and the title as written -- which is
-      # how a missing line still reaches its note.
-      record EmbedFollow, line_id : String?, target : String
+      # how a missing line still reaches its note. `named_line` is whether
+      # the card named a line at all (its `::id`): `line_id` is nil both
+      # for a card with no id and for one whose line is gone, and only the
+      # second is a line that is gone (BELLCARET's notice).
+      record EmbedFollow, line_id : String?, target : String, named_line : Bool
       @embed_follows = [] of EmbedFollow
 
       # A card's picture is the SOURCE note's attachment (plan 188, IMG-2
@@ -606,7 +609,7 @@ module Burl
       private def embed_follow_slot(block : Burl::Blocks::Block?, ref : Burl::WikiLinks::Ref) : String?
         slot = @embed_follows.size
         return nil unless slot < MAX_EMBED_FOLLOWS
-        @embed_follows << EmbedFollow.new(block.try(&.stable_id), ref.target)
+        @embed_follows << EmbedFollow.new(block.try(&.stable_id), ref.target, !ref.id.nil?)
         App.embed_follow_action(slot)
       end
 
@@ -627,7 +630,7 @@ module Burl
         if (id = follow.line_id) && (block = @notes.blocks.find(id))
           follow_to_line!(block.note_id, @notes.blocks.of(block.note_id).index { |b| b.stable_id == id })
         elsif note_id = @notes.resolve_title(follow.target)
-          follow_to_line!(note_id, nil, line_gone: !follow.line_id.nil?)
+          follow_to_line!(note_id, nil, line_gone: follow.named_line)
         end
       end
 

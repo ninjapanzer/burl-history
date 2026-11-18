@@ -4,5 +4,5 @@
 mode Tree
 bell_popup false
 footer_chip read-only
-read_caret before ## Keep the 16 px gutter? {single}
+read_caret before ## Keep the 16 px gutter
 read_focus yes

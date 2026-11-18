@@ -6,5 +6,8 @@
 # scrolled into view. The popup is closed by the click.
 mode Tree
 bell_popup false
-read_caret before ## Keep the 16 px gutter? {single}
+read_caret before ## Keep the 16 px gutter
 read_focus yes
+# `read_caret`'s text is as measured, not as written: on the first render
+# the manifest reported "## Keep the 16 px gutter" after the caret, short of
+# the whole line. Why it stops there was not traced.

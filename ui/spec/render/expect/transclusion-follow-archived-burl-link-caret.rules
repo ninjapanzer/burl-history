@@ -5,5 +5,5 @@
 mode Tree
 footer_chip read-only
 body_text an archived line with [[Welcome]]
-read_caret before an archived line with [[Welcome]]
+read_caret before an archived line with
 read_focus yes

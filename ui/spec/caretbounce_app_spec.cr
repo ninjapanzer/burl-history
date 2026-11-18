@@ -220,3 +220,20 @@ describe "CARETBOUNCE C3: the caret's line stays where you were looking" do
     end
   end
 end
+
+# burl-coordinator, merging onto TASKCARET (b92ecb7d): TASKCARET lands the
+# reading caret through `#land_caret_on_line!`, and C1 changes how the
+# reading caret is anchored across a reload. The two were never in one
+# tree before this; this example is them together.
+describe "CARETBOUNCE C1 with TASKCARET: the caret 'N open' lands keeps its line" do
+  it "stays on the task's line when lines are written above it" do
+    body = ((1..39).map { |i| "- Line #{i}." } + ["- [ ] First open"] + (41..CB_LINES).map { |i| "- Line #{i}." }).join('\n')
+    cb_app(body: body) do |app, notes, note|
+      app.go_to_first_open_task!
+      task_line = app.cb_read_line_id.not_nil!
+      notes.blocks.of(note.id).find! { |b| b.stable_id == task_line }.text.should eq "- [ ] First open" # the fixture fired
+      cb_insert_above(app)
+      app.cb_read_line_id.should eq task_line
+    end
+  end
+end

@@ -58,6 +58,11 @@ class Burl::UI::App
   def cb_screen_row : Int32?
     caret_screen_row
   end
+
+  # What the next frame's body draw does first (`#draw_body_pane`).
+  def cb_draw_body! : Nil
+    apply_deferred_caret_screen_row!
+  end
 end
 
 private CB_LINES = 60
@@ -181,6 +186,7 @@ describe "CARETBOUNCE C3: the caret's line stays where you were looking" do
       before = app.cb_scroll
       before.should be > 0 # the fixture fired: scrolled
       cb_insert_above(app)
+      app.cb_draw_body!
       app.cb_read_line_id.should eq line
       app.cb_screen_row.should eq screen
       app.cb_scroll.should eq before + 10

@@ -24,7 +24,7 @@ module Burl
           rows = body_rows(wrapped)
           index = layout.visual_index_of(display_pos(@body_editor.cursor), wrapped) || return nil
           {rows.visual_of(index), rows.size}
-        elsif (lines = read_caret_lines) && (offset = read_caret) && (stop = read_caret_stop(lines, offset))
+        elsif (offset = read_caret) && (lines = read_caret_lines) && (stop = read_caret_stop(lines, offset))
           {stop.row, lines.size}
         end
       end
@@ -35,6 +35,43 @@ module Burl
         visual = caret_visual_row || return nil
         screen = visual[0] - @body_scroll.offset
         screen >= 0 && screen < body_visible_rows ? screen : nil
+      end
+
+      # The reading view's keep, put off to the next body draw
+      # (`#apply_deferred_caret_screen_row!`). Its new row needs the new body
+      # laid out, and laying the reading view out is not neutral: it is
+      # what records what was "drawn" (`@md_question_drawn`, which a "mark
+      # stale" link checks against, burl-support's F1). Laid out inside the
+      # reload, an agent's heading inserted above counted as drawn before any
+      # frame drew it, and a click on the old link closed it
+      # (question-stale-moved, measured on a493391c). The draw lays it out
+      # anyway, so the keep goes there.
+      #
+      # Kept with its note. Several writes can be adopted before one draw
+      # (each reload measures the screen row afresh), and while a keep is
+      # pending the scroll has not moved yet, so a second reload would
+      # measure the caret as off screen and drop the keep. So a reload of
+      # the same note keeps the pending row: it is still where the person
+      # last saw the caret.
+      @caret_screen_deferred : {Int64?, Int32}? = nil
+
+      # The screen row a reload of `note` keeps: the one already pending for
+      # it, or where the caret is now.
+      private def caret_screen_row_to_keep(note : Int64?) : Int32?
+        if (pending = @caret_screen_deferred) && pending[0] == note
+          return pending[1]
+        end
+        caret_screen_row
+      end
+
+      private def defer_caret_screen_row!(note : Int64?, screen : Int32?) : Nil
+        @caret_screen_deferred = screen.try { |row| {note, row} }
+      end
+
+      private def apply_deferred_caret_screen_row! : Nil
+        return unless pending = @caret_screen_deferred
+        @caret_screen_deferred = nil
+        keep_caret_screen_row!(pending[1]) if pending[0] == @body_note_id
       end
 
       # After a reload: scroll so the caret's line is back on `screen`.

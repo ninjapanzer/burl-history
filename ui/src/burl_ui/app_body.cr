@@ -3211,6 +3211,9 @@ module Burl
       @drawn_body_caret_y : Int32? = nil
 
       private def draw_body_pane : Nil
+        # CARETBOUNCE C3: a reload's reading-view keep, applied before this
+        # frame lays out and draws the body (`app_caret_anchor.cr`).
+        apply_deferred_caret_screen_row!
         @drawn_body_caret_y = nil # CARETBOUNCE trace (app_caret_trace.cr)
         # #525's guidance section, above everything this pane draws and
         # before either dispatch below -- a virtual note shows it too,

@@ -4231,7 +4231,7 @@ module Burl
         # this reload without `#reload_body_preserving_caret!`, which keeps
         # the editor's after its own caret move.
         prior_note = @body_note_id
-        read_screen = editing_body? ? nil : caret_screen_row
+        read_screen = editing_body? ? nil : caret_screen_row_to_keep(prior_note)
         row = @tree.selected_row
         @body_note_id = row.try(&.item.id)
         # Seeded with the note's block ids, which is what makes the next
@@ -4311,7 +4311,9 @@ module Burl
         @body_text_at_load = @body_editor.text
         refresh_dangling_links!
         restore_read_line_anchor!(read_at)
-        keep_caret_screen_row!(read_screen) if prior_note == @body_note_id && !editing_body?
+        # Always set, so a keep pending for another note never survives a
+        # switch to this one.
+        defer_caret_screen_row!(@body_note_id, prior_note == @body_note_id && !editing_body? ? read_screen : nil)
       end
 
       # `#reload_body_from_tree!` for a buffer somebody is *in* (#270):

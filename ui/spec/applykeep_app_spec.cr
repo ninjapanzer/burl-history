@@ -100,7 +100,12 @@ private def ak_write_above_in_copy(path : String, title : String) : Nil
   end
 end
 
+# The real route to the preview: Import a copy opens the file browser (which
+# records the view it covers), and picking the file is `#preview_copy!`.
+# Calling `#preview_copy!` straight from the editor is a shortcut no person
+# takes, and it hid burl-support2's F1 (the editor's caret was dropped).
 private def ak_apply(app, copy_path : String) : Nil
+  app.ak_action!("import-copy")
   app.preview_copy!(copy_path)
   app.apply_merge_preview!
 end
@@ -133,6 +138,26 @@ describe "N3: the merge preview's Apply keeps your place" do
       line = app.ak_editor_line_id.not_nil!
       ak_apply(app, copy_path)
       app.ak_note_id.should eq long.id
+      app.ak_mode.should eq Burl::UI::App::Mode::EditBody
+      app.ak_editor_line_id.should eq line
+    end
+  end
+
+  # burl-support2's F2: entering the editor from a reading caret leaves that
+  # caret set (`enter_edit_from_read!` does not blur it), and it used to win
+  # over where you had typed to.
+  it "takes the editor's caret, not the reading caret you came in by" do
+    ak_fork do |home, copy_path, long, _folder|
+      ak_write_above_in_copy(copy_path, "Long")
+      app = Burl::UI::App.new(Burl::Notes.new(home.db), home)
+      app.ak_open!("burl://note/#{long.stable_id}")
+      app.jump_to_line!(30)
+      app.ak_action!("read-edit")
+      app.ak_mode.should eq Burl::UI::App::Mode::EditBody
+      app.ak_editor_to!(39)
+      line = app.ak_editor_line_id.not_nil!
+      line.should_not eq app.ak_read_line_id # the fixture fired: two carets, two lines
+      ak_apply(app, copy_path)
       app.ak_mode.should eq Burl::UI::App::Mode::EditBody
       app.ak_editor_line_id.should eq line
     end

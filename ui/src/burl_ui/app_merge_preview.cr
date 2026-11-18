@@ -124,8 +124,6 @@ module Burl
         @merge_preview_origin = origin
         @merge_preview_note = nil
         close_file_browser!
-        # The view the preview covers, so Apply can put you back in it (N3).
-        @merge_preview_from = @mode
         @mode = Mode::MergePreview
       end
 
@@ -173,35 +171,50 @@ module Burl
       # id, its column and its row on screen -- are taken before the merge
       # and put back after it.
       #
-      # The caret is the reading caret if there was one, put back as the
-      # reading caret; else, if the preview was opened from the editor, the
-      # editor's, put back in the editor (unless the note is now read-only,
-      # where it becomes the reading caret); else there was no caret, and
-      # only the note and the expansion come back.
+      # Which caret is yours depends on the view you were in when the file
+      # menu, the file browser or the Serve panel first covered the note --
+      # the preview is always opened from one of those, never from the
+      # editor itself (burl-support2's F1 on 346a3e13: recorded at the
+      # preview, the view was always FileBrowser or Serve, and the editor's
+      # caret was dropped). From the editor, it is the editor's caret, put
+      # back in the editor (unless the note is now read-only, where it
+      # becomes the reading caret); a reading caret left over from entering
+      # the editor (`enter_edit_from_read!` does not blur it) is ignored,
+      # since it is where you came in, not where you typed (F2). From the
+      # reading view, it is the reading caret if there is one. Otherwise
+      # there was no caret, and only the note and the expansion come back:
+      # the editor's cursor sits at the top of every note, and taking it
+      # drew a caret nobody placed (the first full render, 12 scenarios).
       record MergePlace, note_id : Int64?, expanded : Array(Int64),
         line_id : String?, col : Int32, screen : Int32?, editing : Bool
 
-      # The mode the preview was opened from (`#preview_copy!`).
-      @merge_preview_from : Mode = Mode::Tree
+      # The view the first covering overlay found (`#remember_note_view!`).
+      @note_view_before_overlay : Mode = Mode::Tree
+
+      # Called by the file menu, the file browser and the Serve panel as
+      # they open. Moving from one of them to another (the menu's Import
+      # opening the browser) keeps the view the first one covered.
+      def remember_note_view! : Nil
+        return if @mode.file_menu? || @mode.file_browser? || @mode.serve? || @mode.merge_preview?
+        @note_view_before_overlay = @mode
+      end
 
       private def merge_place : MergePlace
         expanded = @notes.all.compact_map { |n| @tree.expanded?(n.id) ? n.id : nil }
+        editing = @note_view_before_overlay.edit_body?
         line_id = nil
         col = 0
         screen = nil
-        if (offset = read_caret) && (at = read_line_of(offset))
-          line_id, col = at
-          screen = caret_screen_row
-        elsif @body_note_id && @merge_preview_from == Mode::EditBody
-          # The editor's caret only if you were in the editor: its cursor
-          # sits at the top of every note, and restoring it otherwise drew a
-          # caret you never placed (the first full render, 12 scenarios).
+        if editing && @body_note_id
           cursor = @body_editor.cursor
           line_id = @body_editor.line_id(cursor.row)
           col = cursor.col
           screen = editor_caret_screen_row
+        elsif (offset = read_caret) && (at = read_line_of(offset))
+          line_id, col = at
+          screen = caret_screen_row
         end
-        MergePlace.new(@body_note_id, expanded, line_id, col, screen, @merge_preview_from == Mode::EditBody)
+        MergePlace.new(@body_note_id, expanded, line_id, col, screen, editing)
       end
 
       private def restore_merge_place!(place : MergePlace) : Nil

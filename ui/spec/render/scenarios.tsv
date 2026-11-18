@@ -8077,7 +8077,6 @@ tree-bar-narrow	tree-hover:100:100	4	500x300
 # A tree that fits (the demo tree, six rows): the pointer is on it and there is no bar.
 tree-bar-fits	tree-hover:100:100	4	1280x800
 
-
 # BUG TASKCARET (plan 285, note 1500; Paul, 2026-11-18: "the tasks item in
 # a note should also carry the cursor to the first todo that needs
 # attention when you click on the open lable or nubmer in the context like

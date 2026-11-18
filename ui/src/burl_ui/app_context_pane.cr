@@ -1644,6 +1644,21 @@ module Burl
         {@context_pane_x + CONTEXT_PAD, y, w, ROW_HEIGHT}
       end
 
+      # Every CONTEXT control a press in the editor is answered by without
+      # leaving the editor (`#update_edit_body`'s routing). One predicate,
+      # out of that method, so adding a control here does not add a branch
+      # there (TASKCARET's `N open` took it past ameba's complexity bound).
+      def in_context_controls?(px : Int32, py : Int32) : Bool
+        in_reflow_controls?(px, py) ||
+          in_extension_controls?(px, py) ||
+          in_todo_controls?(px, py) ||
+          in_tasks_filter_controls?(px, py) ||
+          in_tasks_open_controls?(px, py) ||
+          in_matrix_view_controls?(px, py) ||
+          in_view_menu_button_controls?(px, py) ||
+          in_annotations_controls?(px, py)
+      end
+
       def in_tasks_open_controls?(px : Int32, py : Int32) : Bool
         return false unless rect = tasks_open_rect
         x, y, w, h = rect

@@ -67,6 +67,10 @@ class Burl::UI::App
   def tc_status : String?
     @link_status
   end
+
+  def tc_question_title(row : Int32) : String
+    question_title_at(row)
+  end
 end
 
 private def tc_app(&)
@@ -211,6 +215,20 @@ describe "TASKCARET: a target the view cannot show is named in the footer" do
       tc_click_open(app)
       app.tc_read_caret_row.should eq 2 # the fixture fired: it landed
       app.tc_status.should be_nil
+    end
+  end
+end
+
+# burl-support's re-read of 9bdc48ae: the footer names a question by the
+# title BurlMd parses, so a closed question's `{single stale}` marker does
+# not reach the footer.
+describe "TASKCARET: a question named in the footer is named by its parsed title" do
+  it "drops the kind and its state from the heading" do
+    tc_app do |db, notes|
+      body = ["# Asks", "## Old one? {single stale}", "", "- [ ] Yes", "- [ ] No"].join('\n')
+      note = notes.create(nil, "Asks", body: body)
+      app = tc_launch(db, notes, note)
+      app.tc_question_title(1).should eq "Old one?"
     end
   end
 end

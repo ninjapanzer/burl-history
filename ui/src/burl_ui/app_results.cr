@@ -437,9 +437,14 @@ module Burl
         @asked_tint = {@body_note_id, line_id}
         land_caret_on_line!(target)
         # Named in the footer where the view cannot show it (one rule with
-        # NEXTACTION): the heading's words, without its marks or kind.
-        title = @body_editor.line(target).sub(/\A\s*#+\s*/, "").sub(/\s*\{(single|multi)\}\s*\z/, "")
-        announce_unseen_target(target, title, what: "question")
+        # NEXTACTION): the question's title as BurlMd parses it -- the parse
+        # the card draws from, so a `{single stale}` cannot leak into the
+        # footer (burl-support, re-read of 9bdc48ae).
+        announce_unseen_target(target, question_title_at(target), what: "question")
+      end
+
+      private def question_title_at(row : Int32) : String
+        BurlMd.questions(body_text).find { |q| q.line == row }.try(&.title) || @body_editor.line(row)
       end
 
       # The caret to the start of buffer row `row`, with the line scrolled

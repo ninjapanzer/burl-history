@@ -436,6 +436,10 @@ module Burl
         return unless line_id = @body_editor.line_id(target)
         @asked_tint = {@body_note_id, line_id}
         land_caret_on_line!(target)
+        # Named in the footer where the view cannot show it (one rule with
+        # NEXTACTION): the heading's words, without its marks or kind.
+        title = @body_editor.line(target).sub(/\A\s*#+\s*/, "").sub(/\s*\{(single|multi)\}\s*\z/, "")
+        announce_unseen_target(target, title, what: "question")
       end
 
       # The caret to the start of buffer row `row`, with the line scrolled

@@ -8083,9 +8083,10 @@ tree-bar-fits	tree-hover:100:100	4	1280x800
 # attention when you click on the open lable or nubmer in the context like
 # annotations do"). Each world rewrites Getting started (expand-all,
 # then down, selects it), and the click lands on the "N open" words of
-# CONTEXT's TASKS counts row (1080,304: under BACKLINKS (2) and the sections between, read off a
-# first render whose click at y 282 landed on the TASKS header instead). The caret goes to the first open task, scrolled to: the reading
-# caret in the reading view, the editor's caret in the editor
+# CONTEXT's TASKS counts row, at 1080,304 under BACKLINKS (2), read off
+# a first render whose click at y 282 landed on the TASKS header instead.
+# The caret goes to the first open task, scrolled to: the reading caret
+# in the reading view, the editor's caret in the editor
 # (taskcaret-editing, whose click is at y 376: the editor adds REFLOW
 # above TASKS). taskcaret-zero clicks "0 open", which is no target.
 taskcaret-below-fold	expand-all,down,click:1080:304	4	1280x800

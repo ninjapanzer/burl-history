@@ -357,8 +357,12 @@ module Burl
           return true
         end
         index = annotation_row_at(px, py) || return false
-        if (line_id = @annotation_rows[index]?.try(&.line_id)) && (row = annotation_buffer_row(line_id))
+        remark_row = @annotation_rows[index]?
+        if remark_row && (line_id = remark_row.line_id) && (row = annotation_buffer_row(line_id))
           land_caret_on_line!(row)
+          # Named in the footer where the view cannot show the line (one
+          # rule with NEXTACTION and the TASKS count).
+          announce_unseen_target(row, annotation_line_words(remark_row), what: "remark")
         end
         true
       end

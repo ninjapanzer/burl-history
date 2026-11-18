@@ -1678,17 +1678,21 @@ module Burl
       # The click's verb, apart from where the click landed: its target is
       # measured text, which a headless spec cannot measure (no font), so
       # the spec drives this and the render scenarios drive the click.
+      #
+      # Where the view cannot show the task (a calendar, a matrix, a line
+      # drawn nowhere), the footer names it instead (burl-coordinator,
+      # 2026-11-18, one rule with NEXTACTION: `#announce_unseen_target`).
       def go_to_first_open_task! : Nil
-        if row = first_open_task_row
-          land_caret_on_line!(row)
-        end
+        return unless task = first_open_task
+        land_caret_on_line!(task.line)
+        announce_unseen_target(task.line, task.text)
       end
 
-      private def first_open_task_row : Int32?
+      private def first_open_task : Burl::Tasks::Task?
         id = @body_note_id || return nil
         format = @body_format || return nil
         lines = (0...@body_editor.line_count).map { |r| @body_editor.line(r) }
-        Burl::Tasks.of_body(id, "", lines.join('\n'), format).reject(&.done).min_of?(&.line)
+        Burl::Tasks.of_body(id, "", lines.join('\n'), format).reject(&.done).min_by?(&.line)
       end
 
       # Flip the selected note's filter. The verb behind

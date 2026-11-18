@@ -63,6 +63,10 @@ class Burl::UI::App
   def tc_scroll : Int32
     @body_scroll.offset
   end
+
+  def tc_status : String?
+    @link_status
+  end
 end
 
 private def tc_app(&)
@@ -177,6 +181,36 @@ describe "TASKCARET's extension: an ANNOTATIONS row puts the caret on its line" 
       app.tc_click!(x, y)
       app.tc_read_caret_row.should eq tc_row(notes, note.id, "The remarked line.")
       app.tc_scroll.should be > 0
+    end
+  end
+end
+
+# burl-coordinator, 2026-11-18, one rule with NEXTACTION: where the view
+# cannot show the caret's target, the footer names it
+# (`#announce_unseen_target`, app_unseen_target.cr).
+describe "TASKCARET: a target the view cannot show is named in the footer" do
+  it "names the first open task in a todo.txt calendar, which draws no reading caret" do
+    tc_app do |db, notes|
+      body = ["x 2026-11-01 Finished thing", "(A) Open thing +burl due:2026-08-24", "Another open thing"].join('\n')
+      note = notes.create(nil, "Todo", body: body, format: "todotxt")
+      app = tc_launch(db, notes, note)
+      app.tc_action!("set-view-calendar")
+      tc_click_open(app)
+      status = app.tc_status
+      status.should_not be_nil
+      status.not_nil!.should start_with("open item on line 2: ")
+      status.not_nil!.should contain("Open thing")
+    end
+  end
+
+  it "says nothing when the reading view shows the task" do
+    tc_app do |db, notes|
+      body = ["# Nested", "- [x] Parent done", "- [ ] Open one"].join('\n')
+      note = notes.create(nil, "Shown", body: body)
+      app = tc_launch(db, notes, note)
+      tc_click_open(app)
+      app.tc_read_caret_row.should eq 2 # the fixture fired: it landed
+      app.tc_status.should be_nil
     end
   end
 end

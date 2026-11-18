@@ -4345,6 +4345,9 @@ module Burl
         # `app_caret_anchor.cr`).
         screen = caret_screen_row
         reload_body_from_tree!
+        # One row answers: the rebuilt buffer is the note's `blocks` rows,
+        # whose `stable_id` is UNIQUE file-wide (migrate.cr), so no twin
+        # can pull the caret elsewhere (burl-support's K1).
         line = line_id.try { |id| annotation_buffer_row(id) } || cursor.row
         @body_editor.move_to(RaylibWidgets::TextEditor::Pos.new(line, cursor.col))
         keep_caret_screen_row!(screen)

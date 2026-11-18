@@ -501,19 +501,25 @@ module Burl
       end
 
       # The link's own guidance leave first, as `#follow_burl_link!` does.
+      #
+      # The heading is looked up in the BUFFER, not the stored rows: on the
+      # note being edited, a line typed above the question and not yet
+      # flushed puts the two one apart, and `#open_results_question!` reads
+      # the buffer (burl-support's B2 on b60976a1). A buffer line keeps its
+      # id, so this is exact.
       private def open_bell_question!(note_id : Int64, line_id : String?) : Nil
         return unless guidance_editor_left?(arrival: true)
-        line = line_id.try { |id| @notes.blocks.of(note_id).index { |b| b.stable_id == id } }
-        unless line
-          follow_to_line!(note_id, nil, line_gone: !line_id.nil?)
-          return
-        end
         navigate_to!(note_id)
         # Unconditional, for `#follow_to_line!`'s reason: `#navigate_to!`
         # returns early when the pane already shows this note.
         sync_body_to_selection!
         return unless @tree.selected_row
-        open_results_question!(line.clamp(0, {@body_editor.line_count - 1, 0}.max))
+        line = line_id.try { |id| annotation_buffer_row(id) }
+        unless line
+          follow_to_line!(note_id, nil, line_gone: !line_id.nil?)
+          return
+        end
+        open_results_question!(line)
       end
 
       # --- the manifest -----------------------------------------------------

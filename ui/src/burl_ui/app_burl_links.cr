@@ -119,9 +119,12 @@ module Burl
         return false unless @tree.selected_row
 
         if line_gone
+          # In the editor the draw follows the caret, so the caret goes to
+          # the top too or the next frame scrolls back to wherever it was
+          # (burl-support, on b60976a1).
+          @body_editor.move_to(RaylibWidgets::TextEditor::Pos.new(0, 0)) if editing_body?
           @body_scroll.scroll_to(0)
-          @link_status = LINE_GONE
-          @link_status_frame = @frame
+          say_status!(LINE_GONE)
           return true
         end
 

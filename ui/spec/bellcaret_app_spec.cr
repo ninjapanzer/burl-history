@@ -74,6 +74,34 @@ class Burl::UI::App
   def bc_scroll : Int32
     @body_scroll.offset
   end
+
+  # A named action, as a key or a script step runs it.
+  def bc_action!(name : String) : Nil
+    @actions[name].call
+  end
+
+  # What `run_script` runs between steps, and what a selection change runs.
+  def bc_sync! : Nil
+    sync_body_to_selection!
+  end
+
+  def bc_editor_row : Int32
+    @body_editor.cursor.row
+  end
+
+  def bc_buffer_line(row : Int32) : String
+    @body_editor.line(row)
+  end
+
+  # A line typed at the top of the open editor, not flushed.
+  def bc_type_line_at_top! : Nil
+    @body_editor.move_to(RaylibWidgets::TextEditor::Pos.new(0, 0))
+    @body_editor.insert_newline
+  end
+
+  def bc_caret_to_last_line! : Nil
+    @body_editor.move_to(RaylibWidgets::TextEditor::Pos.new(@body_editor.line_count - 1, 0))
+  end
 end
 
 private BC_FILLER = 60
@@ -217,6 +245,57 @@ describe "BELLCARET's ruling (A): a burl:// line link shares the bell's landing"
     bc_app do |app, notes, id|
       app.bc_follow!("burl://note/#{notes.find(id).not_nil!.stable_id}").should be_true
       app.bc_status.should be_nil
+    end
+  end
+end
+
+describe "BELLCARET, burl-support's break pass on b60976a1" do
+  # B2: the heading is found in the buffer, which a line typed above it and
+  # not yet flushed puts one below its stored row.
+  it "lands on the heading of the note being edited, with an unflushed line typed above it" do
+    bc_app do |app, notes, id|
+      app.bc_follow!("burl://note/#{notes.find(id).not_nil!.stable_id}")
+      app.bc_action!("edit-body")
+      app.bc_mode.should eq Burl::UI::App::Mode::EditBody
+      app.bc_type_line_at_top!
+      stored = bc_heading_row(notes, id, BC_HEADING)
+      app.bc_buffer_line(stored + 1).should eq BC_HEADING # the fixture fired: not flushed
+      app.bc_click_question_row!(id)
+      app.bc_read_caret_row.should eq stored + 1
+      app.bc_buffer_line(app.bc_read_caret_row.not_nil!).should eq BC_HEADING
+    end
+  end
+
+  # B1, read and found closed: Enter on the reading caret asks for the
+  # editor, and the refusal every door shares (`#sync_body_to_selection!`
+  # here, as between script steps; the end of `#update` for a real key)
+  # takes it back, so a typed key reaches nothing.
+  it "does not open an archived note for editing from the reading caret it lands on" do
+    bc_app do |app, notes, id|
+      notes.set_archived(id, true)
+      app.bc_external_write_seen!
+      app.bc_click_question_row!(id)
+      app.bc_read_caret_row.should_not be_nil # the fixture fired: the caret has the keys
+      app.bc_action!("read-edit")
+      app.bc_sync!
+      app.bc_mode.should eq Burl::UI::App::Mode::Tree
+      app.type_char('Z')
+      app.bc_buffer_line(bc_heading_row(notes, id, BC_HEADING)).should eq BC_HEADING
+    end
+  end
+
+  # The gone-line notice in the editor: the caret goes to the top too, or
+  # the draw's follow scrolls back to it.
+  it "puts the editor's caret at the top when a followed line is gone in the note being edited" do
+    bc_app do |app, notes, id|
+      sid = notes.find(id).not_nil!.stable_id
+      app.bc_follow!("burl://note/#{sid}")
+      app.bc_action!("edit-body")
+      app.bc_caret_to_last_line!
+      app.bc_editor_row.should be > 0 # the fixture fired
+      app.bc_follow!("burl://note/#{sid}#0000000000000000000000000000dead").should be_true
+      app.bc_status.should eq Burl::UI::App::LINE_GONE
+      app.bc_editor_row.should eq 0
     end
   end
 end

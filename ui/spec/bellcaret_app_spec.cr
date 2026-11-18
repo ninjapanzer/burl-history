@@ -144,7 +144,6 @@ end
 
 BC_HEADING = "## Ship below the fold? {single}"
 
-
 # Where every question landing puts you (plan 369's Q6, ruling (B)): the
 # reading view, the reading caret on the heading with the keys, and the
 # heading tinted.
@@ -220,7 +219,6 @@ describe "BELLCARET: a bell question row puts the caret on its question" do
     end
   end
 end
-
 
 describe "BELLCARET's ruling (A): a burl:// line link shares the bell's landing" do
   it "puts the reading caret on the line in an archived note" do

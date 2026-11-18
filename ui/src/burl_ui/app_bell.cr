@@ -479,11 +479,34 @@ module Burl
 
       # A row: the note opened, in the reading view, with its changes
       # shown when its lines are marked (U4: "click a row: open the note").
+      #
+      # A Questions row opens where a `burl://note/<note>#<line>` link to
+      # its question would land, by the same `#follow_to_line!`
+      # (BELLCARET, Paul 2026-11-18: "when i click a question from the
+      # bell the caret should move to that quetion in thate note"). The
+      # heading is found by its stable id as the note is now, so a line
+      # moved since the bell counted it is still found, and one that is
+      # gone opens the note at the top and says so.
       private def open_bell_row!(note_id : Int64?) : Nil
         close_bell!
         id = note_id || return
+        if @bell_tab.questions? && (row = @bell.try(&.asking.find { |r| r.note_id == id }))
+          open_bell_question!(id, row.line_id)
+          return
+        end
         navigate_to!(id)
         show_changes_view!
+      end
+
+      # The link's own guidance leave first, as `#follow_burl_link!` does.
+      private def open_bell_question!(note_id : Int64, line_id : String?) : Nil
+        return unless guidance_editor_left?(arrival: true)
+        unless line_id
+          follow_to_line!(note_id, nil)
+          return
+        end
+        line = @notes.blocks.of(note_id).index { |b| b.stable_id == line_id }
+        follow_to_line!(note_id, line, line_gone: line.nil?)
       end
 
       # --- the manifest -----------------------------------------------------

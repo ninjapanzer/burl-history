@@ -1,0 +1,218 @@
+require "./spec_helper"
+require "../src/burl_ui/*"
+
+# BUG BELLCARET (plan 285, note 1494; Paul, 2026-11-18: "when i click a
+# question from the bell the caret should move to that quetion in thate
+# note"). A Questions row click lands where a `burl://note/<note>#<line>`
+# link to the question's heading would: `#follow_to_line!`, the line found
+# by stable id as the note is at the click.
+#
+# The bell lists only open questions in live notes (`Bell#open_questions`,
+# `WHERE n.archived = 0`), so an answered question, an archived note, a
+# moved line and a gone line all reach a click the same way: as a row
+# counted before the note changed under it. Each example counts first,
+# changes the note, then clicks. A file another process holds is the
+# read-only case that is live at the count; its render scenario is
+# `bellcaret-held`.
+#
+# What a frame draws -- the scroll that brings the caret into view, the
+# caret itself, the footer's words -- is in the render scenarios
+# `bellcaret-*`; this file holds what the click decides. Helpers are
+# prefixed, since every ui spec shares one binary.
+class Burl::UI::App
+  def bc_refresh! : Nil
+    refresh_seen!
+  end
+
+  # What the app does when another process writes the note (the
+  # `replace_items` re-read in `app.cr`): the tree's snapshot of each note
+  # is taken again. Without it the click reads the note as it was at the
+  # count, and the example tests a world the app never sees.
+  def bc_external_write_seen! : Nil
+    @tree.replace_items(@notes.all)
+  end
+
+  def bc_click_question_row!(note_id : Int64) : Nil
+    @bell_tab = BellFace::Tab::Questions
+    open_bell_row!(note_id)
+  end
+
+  def bc_follow!(url : String) : Bool
+    follow_burl_link!(url)
+  end
+
+  def bc_asking : Array(Burl::Bell::Asking)
+    @bell.not_nil!.asking
+  end
+
+  def bc_mode : Mode
+    @mode
+  end
+
+  def bc_note_id : Int64?
+    @body_note_id
+  end
+
+  def bc_editor_row : Int32
+    @body_editor.cursor.row
+  end
+
+  def bc_editor_caret_line : String
+    @body_editor.line(@body_editor.cursor.row)
+  end
+
+  # The reading caret's source line, or nil for none.
+  def bc_read_caret_row : Int32?
+    read_caret.try { |offset| body_pos_of(offset).row }
+  end
+
+  def bc_read_focus? : Bool
+    read_focus?
+  end
+
+  def bc_status : String?
+    @link_status
+  end
+
+  def bc_scroll : Int32
+    @body_scroll.offset
+  end
+end
+
+private BC_FILLER = 60
+
+# A note whose question heading is line `BC_FILLER + 1` (0-based), far
+# below the fold of any window, after a heading and filler lines.
+private def bc_long_body : String
+  lines = ["# Long note"] + (1..BC_FILLER).map { |i| "Filler line #{i}." }
+  lines += ["## Ship below the fold? {single}", "", "- [ ] Yes", "- [ ] No"]
+  lines.join('\n')
+end
+
+private def bc_heading_row(notes : Burl::Notes, id : Int64, text : String) : Int32
+  notes.blocks.of(id).index! { |b| b.text == text }
+end
+
+private def bc_app(&)
+  previous = ENV["BURL_UI_SETTINGS"]?
+  with_test_dir do |dir|
+    ENV["BURL_UI_SETTINGS"] = File.join(dir, "settings.json")
+    begin
+      with_test_db do |db|
+        notes = Burl::Notes.new(db.db)
+        notes.create(nil, "Other", body: "Nothing asked here.")
+        long = notes.create(nil, "Long", body: bc_long_body)
+        db.save
+        app = Burl::UI::App.new(notes, db)
+        app.bc_refresh!
+        # The fixture fired: the bell counted the question, and its row
+        # carries the heading's id.
+        row = app.bc_asking.find! { |r| r.note_id == long.id }
+        row.line_id.should_not be_nil
+        yield app, notes, long.id
+      end
+    ensure
+      previous ? (ENV["BURL_UI_SETTINGS"] = previous) : ENV.delete("BURL_UI_SETTINGS")
+    end
+  end
+end
+
+BC_HEADING = "## Ship below the fold? {single}"
+
+describe "BELLCARET: a bell question row puts the caret on its question" do
+  it "opens the note with the editor's caret on the heading, below the fold" do
+    bc_app do |app, notes, id|
+      app.bc_click_question_row!(id)
+      app.bc_note_id.should eq id
+      app.bc_mode.should eq Burl::UI::App::Mode::EditBody
+      app.bc_editor_caret_line.should eq BC_HEADING
+      app.bc_editor_row.should eq BC_FILLER + 1
+      app.bc_editor_row.should eq bc_heading_row(notes, id, BC_HEADING)
+      app.bc_status.should be_nil
+    end
+  end
+
+  it "lands on the heading of a question answered after the bell counted it" do
+    bc_app do |app, notes, id|
+      lines = notes.blocks.of(id).map { |b| {b.stable_id.as(String?), b.text == "- [ ] Yes" ? "- [x] Yes" : b.text} }
+      notes.set_body_lines(id, lines)
+      app.bc_external_write_seen!
+      notes.find(id).not_nil!.body.should contain("- [x] Yes") # the fixture fired
+      app.bc_click_question_row!(id)
+      app.bc_mode.should eq Burl::UI::App::Mode::EditBody
+      app.bc_editor_caret_line.should eq BC_HEADING
+      app.bc_editor_row.should eq bc_heading_row(notes, id, BC_HEADING)
+    end
+  end
+
+  it "follows the heading by its id when the line moved within the note" do
+    bc_app do |app, notes, id|
+      blocks = notes.blocks.of(id)
+      heading = blocks.find! { |b| b.text == BC_HEADING }
+      rest = blocks.reject { |b| b.stable_id == heading.stable_id }
+      # The heading moved up to line 2, its id kept.
+      moved = [rest[0], heading] + rest[1..]
+      notes.set_body_lines(id, moved.map { |b| {b.stable_id.as(String?), b.text} })
+      app.bc_external_write_seen!
+      bc_heading_row(notes, id, BC_HEADING).should eq 1 # the fixture fired
+      app.bc_click_question_row!(id)
+      app.bc_mode.should eq Burl::UI::App::Mode::EditBody
+      app.bc_editor_caret_line.should eq BC_HEADING
+      app.bc_editor_row.should eq 1
+    end
+  end
+
+  it "opens a note archived since the count read-only, with the reading caret on the heading" do
+    bc_app do |app, notes, id|
+      notes.set_archived(id, true)
+      app.bc_external_write_seen!
+      app.bc_click_question_row!(id)
+      app.bc_note_id.should eq id
+      app.bc_mode.should_not eq Burl::UI::App::Mode::EditBody
+      app.bc_read_caret_row.should eq bc_heading_row(notes, id, BC_HEADING)
+      app.bc_read_focus?.should be_true
+    end
+  end
+
+  it "opens the note at the top and says so when the question's line is gone" do
+    bc_app do |app, notes, id|
+      kept = notes.blocks.of(id).reject { |b| b.text == BC_HEADING }
+      notes.set_body_lines(id, kept.map { |b| {b.stable_id.as(String?), b.text} })
+      app.bc_external_write_seen!
+      notes.find(id).not_nil!.body.should_not contain(BC_HEADING) # the fixture fired
+      app.bc_click_question_row!(id)
+      app.bc_note_id.should eq id
+      app.bc_mode.should_not eq Burl::UI::App::Mode::EditBody
+      app.bc_read_caret_row.should be_nil
+      app.bc_scroll.should eq 0
+      app.bc_status.should eq Burl::UI::App::LINE_GONE
+    end
+  end
+end
+
+describe "BELLCARET's ruling (A): a burl:// line link shares the bell's landing" do
+  it "puts the reading caret on the line in an archived note" do
+    bc_app do |app, notes, id|
+      notes.set_archived(id, true)
+      app.bc_external_write_seen!
+      note = notes.find(id).not_nil!
+      line_id = notes.blocks.of(id).find! { |b| b.text == BC_HEADING }.stable_id
+      app.bc_follow!("burl://note/#{note.stable_id}##{line_id}").should be_true
+      app.bc_mode.should_not eq Burl::UI::App::Mode::EditBody
+      app.bc_read_caret_row.should eq bc_heading_row(notes, id, BC_HEADING)
+    end
+  end
+
+  it "says so when the link's line is gone, and says nothing for a note-level link" do
+    bc_app do |app, notes, id|
+      note = notes.find(id).not_nil!
+      app.bc_follow!("burl://note/#{note.stable_id}#0000000000000000000000000000dead").should be_true
+      app.bc_status.should eq Burl::UI::App::LINE_GONE
+      app.bc_scroll.should eq 0
+    end
+    bc_app do |app, notes, id|
+      app.bc_follow!("burl://note/#{notes.find(id).not_nil!.stable_id}").should be_true
+      app.bc_status.should be_nil
+    end
+  end
+end

@@ -53,6 +53,7 @@ require "./burl_ui/app_svg_offer"
 require "./burl_ui/app_crash"
 require "./burl_ui/app_script"
 require "./burl_ui/app_draw"
+require "./burl_ui/app_caret_trace"
 require "./burl_ui/app_repaint"
 require "./burl_ui/composite"
 require "./burl_ui/pacer"
@@ -610,6 +611,9 @@ screenshot_path = ENV["BURL_UI_SCREENSHOT"]?
 # back buffer rather than the drawn frame; the view is static without
 # input, so any later frame is identical to the one a user would see.
 screenshot_frames = (ENV["BURL_UI_SCREENSHOT_FRAMES"]? || "4").to_i
+# CARETBOUNCE (plan 285, note 1496), measurement only: one JSON line per
+# frame describing the caret, written after the frame is drawn.
+caret_trace = ENV["BURL_UI_CARET_TRACE"]?.try { |p| File.open(p, "w") }
 # BURL_UI_SCRIPT's `frame:<n>` segments (`ScriptSchedule`), parsed here
 # so a malformed one, or one the screenshot would be taken before, is
 # refused before a window opens. The script itself runs further down.
@@ -1460,6 +1464,7 @@ until app.leave_frame_loop?(Raylib.close_window?)
     -> { app.frame_trace.time(:composite) { composite.frame(app, idle) { app.draw_guarded } } },
     -> { Raylib.poll_input_events },
     -> { sleep Burl::UI::MinimizedFloor::NAP })
+  caret_trace.try { |f| f.puts(app.caret_trace_line); f.flush }
 
   if screenshot_path && app.frame >= screenshot_frames
     # Basename only, and after end_drawing: see the chdir note above for

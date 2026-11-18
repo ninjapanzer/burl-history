@@ -4226,6 +4226,12 @@ module Burl
         # The reading caret by line, put back after the rebuild below
         # (CARETBOUNCE C1, `#restore_read_line_anchor!`).
         read_at = read_line_anchor
+        # And where it sat on screen, for C3 (`app_caret_anchor.cr`). The
+        # reading view keeps it here: an outside write reaches it through
+        # this reload without `#reload_body_preserving_caret!`, which keeps
+        # the editor's after its own caret move.
+        prior_note = @body_note_id
+        read_screen = editing_body? ? nil : caret_screen_row
         row = @tree.selected_row
         @body_note_id = row.try(&.item.id)
         # Seeded with the note's block ids, which is what makes the next
@@ -4305,6 +4311,7 @@ module Burl
         @body_text_at_load = @body_editor.text
         refresh_dangling_links!
         restore_read_line_anchor!(read_at)
+        keep_caret_screen_row!(read_screen) if prior_note == @body_note_id && !editing_body?
       end
 
       # `#reload_body_from_tree!` for a buffer somebody is *in* (#270):
@@ -4332,9 +4339,13 @@ module Burl
         return if @body_editor.text == row.item.body
         cursor = @body_editor.cursor
         line_id = @body_editor.line_id(cursor.row)
+        # Where the caret sat on screen, kept after the rebuild (C3,
+        # `app_caret_anchor.cr`).
+        screen = caret_screen_row
         reload_body_from_tree!
         line = line_id.try { |id| annotation_buffer_row(id) } || cursor.row
         @body_editor.move_to(RaylibWidgets::TextEditor::Pos.new(line, cursor.col))
+        keep_caret_screen_row!(screen)
       end
 
       # --- text: one pair of primitives, not seven raw raylib calls ---

@@ -45,6 +45,19 @@ class Burl::UI::App
   def cb_read_line_id : String?
     read_caret.try { |offset| @body_editor.line_id(body_pos_of(offset).row) }
   end
+
+  def cb_scroll : Int32
+    @body_scroll.offset
+  end
+
+  def cb_scroll_to!(offset : Int32) : Nil
+    @body_scroll.update(@body_editor.line_count, body_visible_rows)
+    @body_scroll.scroll_to(offset)
+  end
+
+  def cb_screen_row : Int32?
+    caret_screen_row
+  end
 end
 
 private CB_LINES = 60
@@ -151,6 +164,53 @@ describe "CARETBOUNCE C1: the reading caret keeps its LINE across an outside wri
       line = app.cb_read_line_id.not_nil!
       app.run_script("remote-set:2:| alpha | one now rewritten much longer than before by an agent |")
       app.cb_read_line_id.should eq line
+    end
+  end
+end
+
+# Headless, the body pane is one row tall (`#body_visible_rows` is 1 with
+# no window laid out), so "on screen" here is row 0 and the scroll moves
+# by exactly the rows inserted above. The real-display gesture measures it
+# at full height.
+describe "CARETBOUNCE C3: the caret's line stays where you were looking" do
+  it "keeps the reading caret's line on the same screen row when lines arrive above it" do
+    cb_app do |app, _notes, _note|
+      app.cb_jump!(55)
+      line = app.cb_read_line_id.not_nil!
+      screen = app.cb_screen_row.not_nil!
+      before = app.cb_scroll
+      before.should be > 0 # the fixture fired: scrolled
+      cb_insert_above(app)
+      app.cb_read_line_id.should eq line
+      app.cb_screen_row.should eq screen
+      app.cb_scroll.should eq before + 10
+    end
+  end
+
+  it "keeps the editor caret's line on the same screen row when lines arrive above it" do
+    cb_app do |app, _notes, _note|
+      app.cb_action!("edit-body")
+      app.cb_editor_to!(54)
+      app.cb_scroll_to!(54)
+      screen = app.cb_screen_row.not_nil! # the fixture fired: on screen
+      cb_insert_above(app)
+      app.cb_editor_row.should eq 64
+      app.cb_screen_row.should eq screen
+      app.cb_scroll.should eq 64
+    end
+  end
+
+  it "leaves the view alone when the caret was off screen" do
+    cb_app do |app, _notes, _note|
+      app.cb_action!("edit-body")
+      app.cb_editor_to!(54)
+      app.cb_scroll_to!(0)
+      # The fixture fired: the caret is 54 rows below a view at the top,
+      # read off the raw numbers rather than the guarded `caret_screen_row`.
+      app.cb_editor_row.should eq 54
+      app.cb_scroll.should eq 0
+      cb_insert_above(app)
+      app.cb_scroll.should eq 0
     end
   end
 end

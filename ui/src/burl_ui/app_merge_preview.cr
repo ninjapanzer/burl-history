@@ -132,6 +132,9 @@ module Burl
       def apply_merge_preview! : Nil
         return unless path = @merge_preview_path
         previewed = @merge_preview
+        # Where you were, taken before the merge writes anything: the note,
+        # the tree's expansion and the caret (N3, note 1523).
+        place = merge_place
         result = @db.import_from!(path, origin: @merge_preview_origin)
 
         # Read before the tree is rebuilt, because `#reset_to!` is what
@@ -144,6 +147,7 @@ module Burl
         close_merge_preview!
         close_file_browser!
         reset_to!(Notes.new(@db.db), @db)
+        restore_merge_place!(place)
         # Said in the footer, after the rebuild (#376). The divergence note
         # used to go to `@browse_error` -- the file browser's line -- the
         # moment that browser was closed, so nobody saw it unless they
@@ -154,6 +158,59 @@ module Burl
         line = [note, declined > 0 ? Footer.import_reorders_declined(source, declined) : nil].compact
         say_status!(line.join(Footer::SEPARATOR)) unless line.empty?
         open_conflicts! if result.conflict_count > 0
+      end
+
+      # --- keeping your place across Apply (plan 285, N3, note 1523) ----
+      #
+      # Apply rebuilds the whole app from the merged file (`#reset_to!`, as
+      # opening a file does), and that used to be the end of it: the tree
+      # came back collapsed on the first note and no caret was anywhere,
+      # whatever the drain changed (measured on cf3ac9c4: note 2 with the
+      # caret on line 30 in the preview, note 1 collapsed after Apply). So
+      # the note, the tree's expansion and the caret -- its line by stable
+      # id, its column and its row on screen -- are taken before the merge
+      # and put back after it.
+      #
+      # The caret is the reading caret if there is one, else the editor's
+      # (the preview hides both, and does not remember which view it was
+      # opened from, so after Apply you are in the reading view with the
+      # reading caret on your line, as a question landing puts you).
+      record MergePlace, note_id : Int64?, expanded : Array(Int64),
+        line_id : String?, col : Int32, screen : Int32?
+
+      private def merge_place : MergePlace
+        expanded = @notes.all.compact_map { |n| @tree.expanded?(n.id) ? n.id : nil }
+        line_id = nil
+        col = 0
+        screen = nil
+        if (offset = read_caret) && (at = read_line_of(offset))
+          line_id, col = at
+          screen = caret_screen_row
+        elsif @body_note_id
+          cursor = @body_editor.cursor
+          line_id = @body_editor.line_id(cursor.row)
+          col = cursor.col
+          screen = editor_caret_screen_row
+        end
+        MergePlace.new(@body_note_id, expanded, line_id, col, screen)
+      end
+
+      private def restore_merge_place!(place : MergePlace) : Nil
+        place.expanded.each { |id| @tree.expand(id) if @notes.find(id) }
+        note_id = place.note_id || return
+        # A note the merge deleted keeps today's landing for now; TREEJUMP's
+        # nearest-survivor rule (burl-navbar, lane-navbar-d) takes this over
+        # once it merges.
+        return unless @notes.find(note_id)
+        @tree.reveal(note_id)
+        sync_body_to_selection!
+        line = place.line_id.try { |id| annotation_buffer_row(id) } || return
+        col = place.col.clamp(0, @body_editor.line(line).size)
+        read_focus_at!(body_offset_of(RaylibWidgets::TextEditor::Pos.new(line, col)))
+        # Kept at its old row on screen at the next draw (C3's deferred keep,
+        # which lays nothing out here); a caret that was off screen comes
+        # back one row below the top, as `#scroll_to_remarked_line!` puts one.
+        defer_caret_screen_row!(@body_note_id, place.screen || 1)
       end
 
       # Two of the three fields `Import::Result` and `Import::Report`

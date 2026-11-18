@@ -81,7 +81,7 @@ private BC_FILLER = 60
 # A note whose question heading is line `BC_FILLER + 1` (0-based), far
 # below the fold of any window, after a heading and filler lines.
 private def bc_long_body : String
-  lines = ["# Long note"] + (1..BC_FILLER).map { |i| "Filler line #{i}." }
+  lines = ["# Long note"] + (1..BC_FILLER).map { |i| "- Filler line #{i}." }
   lines += ["## Ship below the fold? {single}", "", "- [ ] Yes", "- [ ] No"]
   lines.join('\n')
 end

@@ -124,6 +124,8 @@ module Burl
         @merge_preview_origin = origin
         @merge_preview_note = nil
         close_file_browser!
+        # The view the preview covers, so Apply can put you back in it (N3).
+        @merge_preview_from = @mode
         @mode = Mode::MergePreview
       end
 
@@ -171,12 +173,16 @@ module Burl
       # id, its column and its row on screen -- are taken before the merge
       # and put back after it.
       #
-      # The caret is the reading caret if there is one, else the editor's
-      # (the preview hides both, and does not remember which view it was
-      # opened from, so after Apply you are in the reading view with the
-      # reading caret on your line, as a question landing puts you).
+      # The caret is the reading caret if there was one, put back as the
+      # reading caret; else, if the preview was opened from the editor, the
+      # editor's, put back in the editor (unless the note is now read-only,
+      # where it becomes the reading caret); else there was no caret, and
+      # only the note and the expansion come back.
       record MergePlace, note_id : Int64?, expanded : Array(Int64),
-        line_id : String?, col : Int32, screen : Int32?
+        line_id : String?, col : Int32, screen : Int32?, editing : Bool
+
+      # The mode the preview was opened from (`#preview_copy!`).
+      @merge_preview_from : Mode = Mode::Tree
 
       private def merge_place : MergePlace
         expanded = @notes.all.compact_map { |n| @tree.expanded?(n.id) ? n.id : nil }
@@ -186,13 +192,16 @@ module Burl
         if (offset = read_caret) && (at = read_line_of(offset))
           line_id, col = at
           screen = caret_screen_row
-        elsif @body_note_id
+        elsif @body_note_id && @merge_preview_from == Mode::EditBody
+          # The editor's caret only if you were in the editor: its cursor
+          # sits at the top of every note, and restoring it otherwise drew a
+          # caret you never placed (the first full render, 12 scenarios).
           cursor = @body_editor.cursor
           line_id = @body_editor.line_id(cursor.row)
           col = cursor.col
           screen = editor_caret_screen_row
         end
-        MergePlace.new(@body_note_id, expanded, line_id, col, screen)
+        MergePlace.new(@body_note_id, expanded, line_id, col, screen, @merge_preview_from == Mode::EditBody)
       end
 
       private def restore_merge_place!(place : MergePlace) : Nil
@@ -205,12 +214,19 @@ module Burl
         @tree.reveal(note_id)
         sync_body_to_selection!
         line = place.line_id.try { |id| annotation_buffer_row(id) } || return
-        col = place.col.clamp(0, @body_editor.line(line).size)
-        read_focus_at!(body_offset_of(RaylibWidgets::TextEditor::Pos.new(line, col)))
-        # Kept at its old row on screen at the next draw (C3's deferred keep,
-        # which lays nothing out here); a caret that was off screen comes
-        # back one row below the top, as `#scroll_to_remarked_line!` puts one.
-        defer_caret_screen_row!(@body_note_id, place.screen || 1)
+        pos = RaylibWidgets::TextEditor::Pos.new(line, place.col.clamp(0, @body_editor.line(line).size))
+        # A caret that was off screen comes back one row below the top, as
+        # `#scroll_to_remarked_line!` puts one.
+        screen = place.screen || 1
+        if place.editing && !editor_refused?
+          @mode = Mode::EditBody
+          @body_editor.move_to(pos)
+          keep_caret_screen_row!(screen)
+        else
+          read_focus_at!(body_offset_of(pos))
+          # At the next draw: C3's deferred keep, which lays nothing out here.
+          defer_caret_screen_row!(@body_note_id, screen)
+        end
       end
 
       # Two of the three fields `Import::Result` and `Import::Report`

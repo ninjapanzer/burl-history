@@ -123,7 +123,7 @@ describe "N3: the merge preview's Apply keeps your place" do
     end
   end
 
-  it "puts the editor's caret line back as the reading caret" do
+  it "puts you back in the editor, its caret on the same line, when the preview was opened from it" do
     ak_fork do |home, copy_path, long, _folder|
       ak_write_above_in_copy(copy_path, "Long")
       app = Burl::UI::App.new(Burl::Notes.new(home.db), home)
@@ -133,8 +133,24 @@ describe "N3: the merge preview's Apply keeps your place" do
       line = app.ak_editor_line_id.not_nil!
       ak_apply(app, copy_path)
       app.ak_note_id.should eq long.id
+      app.ak_mode.should eq Burl::UI::App::Mode::EditBody
+      app.ak_editor_line_id.should eq line
+    end
+  end
+
+  # The first full render on ebdb9a22 found this: the editor's cursor sits at
+  # the top of every note, and restoring it whenever there was no reading
+  # caret drew a caret nobody had placed (12 scenarios moved by it).
+  it "draws no caret when none was placed, and keeps the note" do
+    ak_fork do |home, copy_path, long, _folder|
+      ak_write_above_in_copy(copy_path, "Long")
+      app = Burl::UI::App.new(Burl::Notes.new(home.db), home)
+      app.ak_open!("burl://note/#{long.stable_id}")
+      app.ak_read_line_id.should be_nil # the fixture fired: no caret placed
+      ak_apply(app, copy_path)
+      app.ak_note_id.should eq long.id
       app.ak_mode.should eq Burl::UI::App::Mode::Tree
-      app.ak_read_line_id.should eq line
+      app.ak_read_line_id.should be_nil
     end
   end
 

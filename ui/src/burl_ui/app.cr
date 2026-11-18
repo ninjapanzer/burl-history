@@ -4223,6 +4223,9 @@ module Burl
 
       private def reload_body_from_tree! : Nil
         @body_loads &+= 1
+        # The reading caret by line, put back after the rebuild below
+        # (CARETBOUNCE C1, `#restore_read_line_anchor!`).
+        read_at = read_line_anchor
         row = @tree.selected_row
         @body_note_id = row.try(&.item.id)
         # Seeded with the note's block ids, which is what makes the next
@@ -4301,6 +4304,7 @@ module Burl
         # one of those is an offset into a different string.
         @body_text_at_load = @body_editor.text
         refresh_dangling_links!
+        restore_read_line_anchor!(read_at)
       end
 
       # `#reload_body_from_tree!` for a buffer somebody is *in* (#270):

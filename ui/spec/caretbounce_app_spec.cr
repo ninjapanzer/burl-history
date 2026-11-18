@@ -37,19 +37,27 @@ class Burl::UI::App
   def cb_line_id(row : Int32) : String?
     @body_editor.line_id(row)
   end
+
+  def cb_jump!(line : Int32) : Nil
+    jump_to_line!(line)
+  end
+
+  def cb_read_line_id : String?
+    read_caret.try { |offset| @body_editor.line_id(body_pos_of(offset).row) }
+  end
 end
 
 private CB_LINES = 60
 
-private def cb_app(&)
+private def cb_app(format = "markdown", body : String? = nil, &)
   previous = ENV["BURL_UI_SETTINGS"]?
   with_test_dir do |dir|
     ENV["BURL_UI_SETTINGS"] = File.join(dir, "settings.json")
     begin
       with_test_db do |db|
         notes = Burl::Notes.new(db.db)
-        body = (1..CB_LINES).map { |i| "- Line #{i}." }.join('\n')
-        note = notes.create(nil, "Lines", body: body)
+        body ||= (1..CB_LINES).map { |i| "- Line #{i}." }.join('\n')
+        note = notes.create(nil, "Lines", body: body, format: format)
         db.save
         app = Burl::UI::App.new(notes, db)
         app.cb_open!("burl://note/#{note.stable_id}")
@@ -103,6 +111,46 @@ describe "CARETBOUNCE C2: the editor's caret keeps its LINE across an outside wr
       app.run_script("remote-remove:29:")
       notes.find(note.id).not_nil!.body.lines.size.should eq CB_LINES - 1 # the fixture fired
       app.cb_editor_row.should eq 29
+    end
+  end
+end
+
+describe "CARETBOUNCE C1: the reading caret keeps its LINE across an outside write" do
+  it "stays on its line when lines are written above it" do
+    cb_app do |app, _notes, _note|
+      app.cb_jump!(30)
+      line = app.cb_read_line_id.not_nil!
+      cb_insert_above(app)
+      app.cb_read_line_id.should eq line
+    end
+  end
+
+  it "stays on its line when ONE line above it is made longer" do
+    cb_app do |app, notes, note|
+      app.cb_jump!(30)
+      line = app.cb_read_line_id.not_nil!
+      app.run_script("remote-set:4:- Line 5 now rewritten by an agent with a good deal more text than before")
+      notes.find(note.id).not_nil!.body.should contain("a good deal more text") # the fixture fired
+      app.cb_read_line_id.should eq line
+    end
+  end
+
+  it "stays on its line in a rich-text note" do
+    cb_app("richtext") do |app, _notes, _note|
+      app.cb_jump!(30)
+      line = app.cb_read_line_id.not_nil!
+      app.run_script("remote-set:4:- Line 5 now rewritten by an agent with a good deal more text than before")
+      app.cb_read_line_id.should eq line
+    end
+  end
+
+  it "stays on its line when a table cell above it is made longer" do
+    body = (["| Name | Value |", "| --- | --- |", "| alpha | one |"] + (4..CB_LINES).map { |i| "- Line #{i}." }).join('\n')
+    cb_app(body: body) do |app, _notes, _note|
+      app.cb_jump!(30)
+      line = app.cb_read_line_id.not_nil!
+      app.run_script("remote-set:2:| alpha | one now rewritten much longer than before by an agent |")
+      app.cb_read_line_id.should eq line
     end
   end
 end

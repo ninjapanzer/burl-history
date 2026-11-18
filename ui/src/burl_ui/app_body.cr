@@ -3206,7 +3206,12 @@ module Burl
 
       # --- drawing ----------------------------------------------------
 
+      # The primary editor caret's painted row y this frame, nil when none
+      # was painted: read by the CARETBOUNCE trace (`app_caret_trace.cr`).
+      @drawn_body_caret_y : Int32? = nil
+
       private def draw_body_pane : Nil
+        @drawn_body_caret_y = nil # CARETBOUNCE trace (app_caret_trace.cr)
         # #525's guidance section, above everything this pane draws and
         # before either dispatch below -- a virtual note shows it too,
         # because a smart view is a `notes` row (#500) and can carry
@@ -3579,6 +3584,7 @@ module Burl
               # half-working that looks like a shader bug rather than a
               # binding bug.
               record_region("body.caret", caret_x, y - 2, 2, ROW_HEIGHT)
+              @drawn_body_caret_y ||= y # CARETBOUNCE trace: the primary caret's row y
             end
           end
           runs.each do |(from, to, color, kind, face)|

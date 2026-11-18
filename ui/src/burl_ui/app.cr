@@ -4308,6 +4308,14 @@ module Burl
       # `TextEditor#move_to` clamps, so a caret past the new text's end
       # lands on the nearest position that exists.
       #
+      # "Where it was" is the caret's LINE, by its stable id, not its row
+      # number (CARETBOUNCE, C2, measured in note 1523). This reload is how
+      # an outside write reaches the open note (`#adopt_database_rows!`),
+      # and the row number survived it while the lines under it moved: ten
+      # lines written above the caret left it on row 29, now ten lines
+      # earlier in the note, and the next keystroke went there. Only when
+      # the line itself is gone does the old row stand in.
+      #
       # The guards are the method's other half. It rebuilds nothing when
       # the selection has moved off the loaded note (that reload belongs
       # to `#sync_body_to_selection!`, which is mid-flight in exactly
@@ -4319,8 +4327,10 @@ module Burl
         return unless row && row.item.id == @body_note_id
         return if @body_editor.text == row.item.body
         cursor = @body_editor.cursor
+        line_id = @body_editor.line_id(cursor.row)
         reload_body_from_tree!
-        @body_editor.move_to(cursor)
+        line = line_id.try { |id| annotation_buffer_row(id) } || cursor.row
+        @body_editor.move_to(RaylibWidgets::TextEditor::Pos.new(line, cursor.col))
       end
 
       # --- text: one pair of primitives, not seven raw raylib calls ---

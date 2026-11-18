@@ -611,7 +611,11 @@ module Burl
       end
 
       # A click on a card's header title: the source line in the editor,
-      # or, when the line is gone, the note its title names (frame T4).
+      # or, when the line is gone, the note its title names (frame T4), and
+      # the footer says the line is gone, as a `burl://` link to a gone line
+      # does (BELLCARET; burl-coordinator, 2026-11-18: "An embed header is a
+      # link to a line"). The hover had already said `line missing`; this is
+      # what is left once the pointer is no longer on the card.
       #
       # **Only a header that is on screen now** -- `#tick_embed!`'s "no back
       # door", for its reason: the name has to be on a span of the body as
@@ -623,7 +627,7 @@ module Burl
         if (id = follow.line_id) && (block = @notes.blocks.find(id))
           follow_to_line!(block.note_id, @notes.blocks.of(block.note_id).index { |b| b.stable_id == id })
         elsif note_id = @notes.resolve_title(follow.target)
-          follow_to_line!(note_id, nil)
+          follow_to_line!(note_id, nil, line_gone: !follow.line_id.nil?)
         end
       end
 

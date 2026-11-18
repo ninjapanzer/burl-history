@@ -480,13 +480,15 @@ module Burl
       # A row: the note opened, in the reading view, with its changes
       # shown when its lines are marked (U4: "click a row: open the note").
       #
-      # A Questions row opens where a `burl://note/<note>#<line>` link to
-      # its question would land, by the same `#follow_to_line!`
-      # (BELLCARET, Paul 2026-11-18: "when i click a question from the
-      # bell the caret should move to that quetion in thate note"). The
-      # heading is found by its stable id as the note is now, so a line
-      # moved since the bell counted it is still found, and one that is
-      # gone opens the note at the top and says so.
+      # A Questions row opens its question where a search result or an
+      # Updates row does: `#open_results_question!`, the reading view at
+      # the heading with the reading caret on it (BELLCARET, Paul
+      # 2026-11-18: "when i click a question from the bell the caret
+      # should move to that quetion in thate note"; plan 369's Q6 for the
+      # view). The heading is found by its stable id as the note is now,
+      # so a line moved since the bell counted it is still found, and one
+      # that is gone opens the note at the top and says so, as a
+      # `burl://` link to a gone line does.
       private def open_bell_row!(note_id : Int64?) : Nil
         close_bell!
         id = note_id || return
@@ -501,12 +503,17 @@ module Burl
       # The link's own guidance leave first, as `#follow_burl_link!` does.
       private def open_bell_question!(note_id : Int64, line_id : String?) : Nil
         return unless guidance_editor_left?(arrival: true)
-        unless line_id
-          follow_to_line!(note_id, nil)
+        line = line_id.try { |id| @notes.blocks.of(note_id).index { |b| b.stable_id == id } }
+        unless line
+          follow_to_line!(note_id, nil, line_gone: !line_id.nil?)
           return
         end
-        line = @notes.blocks.of(note_id).index { |b| b.stable_id == line_id }
-        follow_to_line!(note_id, line, line_gone: line.nil?)
+        navigate_to!(note_id)
+        # Unconditional, for `#follow_to_line!`'s reason: `#navigate_to!`
+        # returns early when the pane already shows this note.
+        sync_body_to_selection!
+        return unless @tree.selected_row
+        open_results_question!(line.clamp(0, {@body_editor.line_count - 1, 0}.max))
       end
 
       # --- the manifest -----------------------------------------------------

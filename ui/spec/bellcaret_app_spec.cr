@@ -3,9 +3,10 @@ require "../src/burl_ui/*"
 
 # BUG BELLCARET (plan 285, note 1494; Paul, 2026-11-18: "when i click a
 # question from the bell the caret should move to that quetion in thate
-# note"). A Questions row click lands where a `burl://note/<note>#<line>`
-# link to the question's heading would: `#follow_to_line!`, the line found
-# by stable id as the note is at the click.
+# note"). A Questions row click lands where a search result or an Updates
+# row for the question does (`#open_results_question!`, plan 369's Q6,
+# ruling (B)): the reading view, the reading caret on the heading. The line
+# is found by stable id as the note is at the click.
 #
 # The bell lists only open questions in live notes (`Bell#open_questions`,
 # `WHERE n.archived = 0`), so an answered question, an archived note, a
@@ -53,12 +54,8 @@ class Burl::UI::App
     @body_note_id
   end
 
-  def bc_editor_row : Int32
-    @body_editor.cursor.row
-  end
-
-  def bc_editor_caret_line : String
-    @body_editor.line(@body_editor.cursor.row)
+  def bc_tint : {Int64?, String}?
+    @asked_tint
   end
 
   # The reading caret's source line, or nil for none.
@@ -119,15 +116,27 @@ end
 
 BC_HEADING = "## Ship below the fold? {single}"
 
+
+# Where every question landing puts you (plan 369's Q6, ruling (B)): the
+# reading view, the reading caret on the heading with the keys, and the
+# heading tinted.
+private def bc_landed_on_heading(app, notes : Burl::Notes, id : Int64) : Nil
+  heading = notes.blocks.of(id).find! { |b| b.text == BC_HEADING }
+  app.bc_mode.should eq Burl::UI::App::Mode::Tree
+  app.bc_read_caret_row.should eq bc_heading_row(notes, id, BC_HEADING)
+  app.bc_read_focus?.should be_true
+  app.bc_tint.should eq({id, heading.stable_id})
+end
+
 describe "BELLCARET: a bell question row puts the caret on its question" do
-  it "opens the note with the editor's caret on the heading, below the fold" do
+  it "opens the note in the reading view with the reading caret on the heading, scrolled down to it" do
     bc_app do |app, notes, id|
       app.bc_click_question_row!(id)
       app.bc_note_id.should eq id
-      app.bc_mode.should eq Burl::UI::App::Mode::EditBody
-      app.bc_editor_caret_line.should eq BC_HEADING
-      app.bc_editor_row.should eq BC_FILLER + 1
-      app.bc_editor_row.should eq bc_heading_row(notes, id, BC_HEADING)
+      bc_landed_on_heading(app, notes, id)
+      # Below the fold: the heading is line 61, so the view had to move.
+      bc_heading_row(notes, id, BC_HEADING).should eq BC_FILLER + 1
+      app.bc_scroll.should be > 0
       app.bc_status.should be_nil
     end
   end
@@ -139,9 +148,7 @@ describe "BELLCARET: a bell question row puts the caret on its question" do
       app.bc_external_write_seen!
       notes.find(id).not_nil!.body.should contain("- [x] Yes") # the fixture fired
       app.bc_click_question_row!(id)
-      app.bc_mode.should eq Burl::UI::App::Mode::EditBody
-      app.bc_editor_caret_line.should eq BC_HEADING
-      app.bc_editor_row.should eq bc_heading_row(notes, id, BC_HEADING)
+      bc_landed_on_heading(app, notes, id)
     end
   end
 
@@ -156,9 +163,7 @@ describe "BELLCARET: a bell question row puts the caret on its question" do
       app.bc_external_write_seen!
       bc_heading_row(notes, id, BC_HEADING).should eq 1 # the fixture fired
       app.bc_click_question_row!(id)
-      app.bc_mode.should eq Burl::UI::App::Mode::EditBody
-      app.bc_editor_caret_line.should eq BC_HEADING
-      app.bc_editor_row.should eq 1
+      bc_landed_on_heading(app, notes, id)
     end
   end
 
@@ -168,9 +173,7 @@ describe "BELLCARET: a bell question row puts the caret on its question" do
       app.bc_external_write_seen!
       app.bc_click_question_row!(id)
       app.bc_note_id.should eq id
-      app.bc_mode.should_not eq Burl::UI::App::Mode::EditBody
-      app.bc_read_caret_row.should eq bc_heading_row(notes, id, BC_HEADING)
-      app.bc_read_focus?.should be_true
+      bc_landed_on_heading(app, notes, id)
     end
   end
 
@@ -189,6 +192,7 @@ describe "BELLCARET: a bell question row puts the caret on its question" do
     end
   end
 end
+
 
 describe "BELLCARET's ruling (A): a burl:// line link shares the bell's landing" do
   it "puts the reading caret on the line in an archived note" do

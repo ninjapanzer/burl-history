@@ -8206,3 +8206,19 @@ keep-place-tasks-mode	down,down,down,down,down,down,down,down,down,down,frame:2,
 composition-view	expand-all,down,frame-view-fixture:animating,frame-view-toggle,composition-fixture,composition-view	4	1280x800
 composition-view-preflip	expand-all,down,frame-view-fixture:idle,frame-view-toggle,composition-view	4	1280x800
 composition-view-escape	expand-all,down,frame-view-fixture:idle,frame-view-toggle,composition-view,escape	4	1280x800
+
+
+
+# Plan 285 N1 (note 1523, part two): a re-layout without a reload keeps the
+# caret's line at its height. Each world wraps every line above the caret,
+# the caret is placed on line 20 by Ctrl+G with the view scrolled to line
+# 30 first (so it stands mid-pane, at y 318), and the change lands at frame
+# 5. Before N1, each of these left the caret's line lower on screen (the
+# divider: y 318 to 736) or off it (nine font steps, the image). In each
+# golden, look for the caret on "Line 20" at the same height as before the
+# change; `body_scroll` says the view scrolled to hold it there.
+relayout-divider-read	expand-all,down,find,type::30,find-open,find,type::20,find-open,frame:5,split-drag:600	9	1280x800
+relayout-divider-src	expand-all,down,find,type::30,find-open,find,type::20,find-open,edit-body,frame:5,split-drag:600	9	1280x800
+relayout-font-read	expand-all,down,find,type::30,find-open,find,type::20,find-open,frame:5,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease	9	1280x800
+# The picture's file attached at frame 5, above the caret on line 30.
+relayout-image-arrives	expand-all,down,find,type::30,find-open,frame:5,attach:%IMAGE%	9	1280x800

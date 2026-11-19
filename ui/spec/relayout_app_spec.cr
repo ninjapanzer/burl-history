@@ -124,6 +124,15 @@ class Burl::UI::App
     @body_view
   end
 
+  # The reading view's line whose spans carry `action`, or nil.
+  def rl_action_row(action : String) : Int32?
+    (structured_body_lines || [] of StyledLine).index { |line| line.spans.any? { |span| span.action == action } }
+  end
+
+  def rl_table_filter : Int32?
+    @table_filter
+  end
+
   # Another process's write, adopted the way the poll adopts it.
   def rl_reload! : Nil
     reload_from_disk!
@@ -262,9 +271,16 @@ describe "plan 285 N1: each re-layout without a reload keeps the caret's row" do
     app.rl_settings.image_scale_percent_clamped.should_not eq before
   end
 
-  rl_trigger("an image attached") do |app|
+  # A file the example writes itself: the ui-spec derivation's source has
+  # no render fixtures, and the keep reads only that the list changed.
+  rl_trigger("a file attached") do |app|
     count = app.rl_attachment_count
-    app.attach_file!(File.join(__DIR__, "render", "fixtures", "test-card.png")).should_not be_nil
+    file = File.tempfile("relayout-attach", ".txt", &.print("attached"))
+    begin
+      app.attach_file!(file.path).should_not be_nil
+    ensure
+      file.delete
+    end
     app.rl_attachment_count.should eq count + 1
   end
 
@@ -382,6 +398,40 @@ describe "plan 285 N1: a view toggle keeps the caret's row (reading view)" do
       app.rl_body_view.should be_nil
       app.rl_frame!
       app.rl_screen_row.should eq 10
+    end
+  end
+end
+
+# What holds the keys is your place (burl-coordinator, 2026-11-18,
+# recorded on note 1523 for Paul's review). A table's filter is drawn on
+# the strip over the table, so the rows it hides lie between the field
+# and a caret below the table. Typing in it keeps the FIELD still. Kept
+# by the caret, the field would slide down by the rows each keystroke
+# hides (burl-support2's re-read of 959f30d0).
+describe "plan 285 N1: a focused field is held, not the caret" do
+  it "keeps a table's filter field still while you type in it, with the caret below the table" do
+    pre = (1..20).map { |i| "- Before #{i}. #{RL_TEXT}" }
+    post = (1..40).map { |i| "- After #{i}. #{RL_TEXT}" }
+    rl_app(pre + [""] + RL_TABLE + post) do |app, _notes, _note|
+      filter = Burl::UI::App.table_filter_action(0)
+      app.rl_jump!(pre.size + 1 + RL_TABLE.size + 10)
+      app.rl_frame!
+      field = app.rl_action_row(filter).not_nil!
+      app.rl_scroll_to!(field - 3)
+      app.rl_frame!
+      app.rl_screen_row.should_not be_nil # the fixture fired: the caret is on screen below the field
+      app.run_script(filter)
+      app.rl_geometry!(1280) # `run_script` lays the window out again: headless, one row
+      app.rl_frame!
+      app.rl_table_filter.should eq 0 # the filter has the keys
+      scroll = app.rl_scroll
+      caret_before = app.rl_visual_row.not_nil!
+      app.run_script("type:open")
+      app.rl_geometry!(1280)
+      app.rl_frame!
+      app.rl_visual_row.not_nil!.should be < caret_before # the fixture fired: rows above the caret were hidden
+      (app.rl_action_row(filter).not_nil! - app.rl_scroll).should eq 3
+      app.rl_scroll.should eq scroll
     end
   end
 end

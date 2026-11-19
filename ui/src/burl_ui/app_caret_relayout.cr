@@ -55,17 +55,77 @@ module Burl
 
       @relayout_anchor : RelayoutAnchor? = nil
 
-      # Where the caret is in the note's text: the editor's (row, column),
-      # or the reading caret's source offset. nil when neither is placed.
-      # It is compared between two frames, so any caret move, a reload's
-      # re-anchoring included, reads as "the caret moved".
+      # What the keep holds still, as a key compared between two frames:
+      # the inline field that has the keys, or else the caret (the
+      # editor's row and column, or the reading caret's source offset).
+      # nil when there is neither. Any caret move, a reload's re-anchoring
+      # included, or focus moving to or between fields, reads as "it
+      # moved".
+      #
+      # The field first (burl-coordinator, 2026-11-18, recorded on note
+      # 1523 for Paul's review): "the thing holding the keys is your
+      # place". burl-support2 found that typing in a table's filter, with
+      # the reading caret below the table, held the caret's line still,
+      # so the field being typed into slid down the screen by the rows
+      # each keystroke hid.
       private def relayout_caret_key : {Int32, Int32}?
-        if editing_body?
+        if field = focused_field_key
+          field
+        elsif editing_body?
           cursor = @body_editor.cursor
           {cursor.row, cursor.col}
         elsif offset = read_caret
           {-1, offset}
         end
+      end
+
+      # The reading view's inline field that has the keys, as {kind,
+      # index}, or nil: a question's answer field, a table cell, a
+      # table's filter, a board's new-column name. Kinds are negative so
+      # no field key equals a caret key.
+      private def focused_field_key : {Int32, Int32}?
+        return nil if editing_body?
+        if index = @question_field
+          {-2, index}
+        elsif index = @table_cell
+          {-3, index}
+        elsif index = @table_filter
+          {-4, index}
+        elsif @board_naming
+          {-5, 0}
+        end
+      end
+
+      # That field's row in the reading view's laid-out lines, or nil. The
+      # question field and the table cell record their row as they are
+      # laid out; the filter box and the board-name box carry their action.
+      private def focused_field_row(lines : Array(StyledLine)) : Int32?
+        key = focused_field_key || return nil
+        case key[0]
+        when -2 then @question_field_caret_line
+        when -3 then @table_cell_line
+        else
+          action = key[0] == -4 ? App.table_filter_action(key[1]) : BOARD_NAME_FIELD_ACTION
+          lines.index { |line| line.spans.any? { |span| span.action == action } }
+        end
+      end
+
+      # The held thing's visual row and the layout's row count: the
+      # focused field's in the reading view, or the caret's
+      # (`#caret_visual_row`).
+      private def relayout_visual_row : {Int32, Int32}?
+        return caret_visual_row unless focused_field_key
+        lines = structured_body_lines || return nil
+        row = focused_field_row(lines) || return nil
+        {row, lines.size}
+      end
+
+      # Where the held thing is on screen, in rows from the pane's top, or
+      # nil when it is off screen or not placed.
+      private def relayout_screen_row : Int32?
+        visual = relayout_visual_row || return nil
+        screen = visual[0] - @body_scroll.offset
+        screen >= 0 && screen < body_visible_rows ? screen : nil
       end
 
       # A digest of everything the body's layout depends on except its
@@ -131,16 +191,18 @@ module Burl
       end
 
       # At the body's layout point, before anything follows the caret:
-      # when only the layout changed since the last frame, put the
-      # caret's line back on the row it was on. The row is clamped to the
-      # pane, so a pane that got shorter keeps the caret at its last row
-      # rather than below it.
+      # when only the layout changed since the last frame, put the held
+      # thing (the focused field, or the caret's line) back on the row it
+      # was on. The row is clamped to the pane, so a pane that got shorter
+      # keeps it on the last row rather than below it.
       private def keep_caret_across_relayout! : Nil
         anchor = @relayout_anchor || return
         return unless anchor.note == @body_note_id && anchor.editing == editing_body?
         return unless anchor.scroll == @body_scroll.offset && anchor.caret == relayout_caret_key
         return if anchor.layout == relayout_layout_key
-        keep_caret_screen_row!({anchor.screen, body_visible_rows - 1}.min)
+        visual = relayout_visual_row || return
+        @body_scroll.update(visual[1], body_visible_rows)
+        @body_scroll.scroll_to(visual[0] - {anchor.screen, body_visible_rows - 1}.min)
       end
 
       # The reading view's layout point (`#draw_body_pane`), before any row
@@ -156,7 +218,7 @@ module Burl
       private def record_caret_for_relayout! : Nil
         @relayout_anchor = nil
         caret = relayout_caret_key || return
-        screen = caret_screen_row || return
+        screen = relayout_screen_row || return
         @relayout_anchor = RelayoutAnchor.new(@body_note_id, editing_body?, caret,
           @body_scroll.offset, screen, relayout_layout_key)
       end

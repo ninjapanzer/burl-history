@@ -28,7 +28,8 @@
 #         someone is logged in, it never suspends: the desktop's own power
 #         settings are left to do that (Paul: "If I am logged in just leave
 #         it running and it will suspend itself"). A live wrapper lease
-#         makes a tick busy too.
+#         makes a tick busy too, and so does an open builder connection,
+#         counted twice over (connections_open, daemons_running).
 #   stat  Run by the user's kwike watch every 30 s: the box's stat.sh
 #         object plus "login", so the fleet pane can show the desktop's
 #         state from its kwike stream with no ssh.
@@ -82,7 +83,8 @@
 # INHIBIT_LIST (the command listing inhibitors, for idle), HOLD_SECONDS (60),
 # SLEEP (the command the hold runs), DESK_NOW (the time, in seconds),
 # LEASE_FILE and LEASE_SECONDS (300), SLEEP_METHOD (suspend, poweroff or
-# none) and POWEROFF (the command poweroff runs).
+# none), POWEROFF (the command poweroff runs) and PROC_DIR (/proc, where
+# idle looks for builder connections' daemons).
 #
 # SLEEP_METHOD is how idle puts the desktop to sleep once it has been idle
 # for IDLE_MINUTES ticks. It is a setting because whether the desktop
@@ -107,6 +109,7 @@ sleep_cmd=${SLEEP:-sleep}
 now=${DESK_NOW:-$(date +%s)}
 lease_file=${LEASE_FILE:-/home/samuraipanzer/.local/state/burl-deskbox/lease}
 lease_secs=${LEASE_SECONDS:-300}
+proc_dir=${PROC_DIR:-/proc}
 
 # Prints why someone counts as logged in, and succeeds, when anyone does.
 # Also succeeds, saying so, when loginctl cannot be read (fails closed).
@@ -208,6 +211,29 @@ connections_open() {
   { $inhibit_list_cmd 2>/dev/null || true; } | awk '$1 == "burl"' | wc -l
 }
 
+# Open builder connections again, from the processes rather than from
+# logind: every ssh-ng connection runs `nix-daemon --stdio` (the gate
+# execs it), and nothing else on the desktop does. The nix daemon's own
+# per-client children carry no --stdio. A second count, because the
+# first fails open: an inhibitor list that cannot be read counts no
+# connections, and the desktop would then suspend under a connection
+# still copying a build's output back (plan 281, DESKIDLE; three checks
+# froze on deskbox transfers on 2026-11-19, cause not yet read off the
+# desktop's journal). argv[0]'s base name must be nix-daemon, so the
+# systemd-inhibit wrapping it is not counted as a second connection.
+daemons_running() {
+  local d a n=0
+  local -a argv
+  for d in "$proc_dir"/[0-9]*; do
+    mapfile -d '' -t argv <"$d/cmdline" 2>/dev/null || continue
+    [ "${#argv[@]}" -gt 1 ] && [ "${argv[0]##*/}" = nix-daemon ] || continue
+    for a in "${argv[@]:1}"; do
+      if [ "$a" = --stdio ]; then n=$((n + 1)); break; fi
+    done
+  done
+  echo "$n"
+}
+
 mode=${1:-}
 if [ -z "$mode" ]; then
   # Run as the forced command: the client's command picks the mode.
@@ -281,6 +307,10 @@ case $mode in
     n=$(builds_running)
     c=$(connections_open)
     if [ "$n" -gt 0 ] || [ "$c" -gt 0 ]; then
+      echo 0 >"$state"
+      exit 0
+    fi
+    if [ "$(daemons_running)" -gt 0 ]; then
       echo 0 >"$state"
       exit 0
     fi

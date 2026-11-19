@@ -60,6 +60,8 @@ exec127	internal/boxd/gate.go	s/return 127/return 126/
 idlelogin	internal/boxd/idle.go	s/LoggedIn\(d\.Loginctl\); busy \{/LoggedIn(d.Loginctl); busy \&\& false {/	boxd
 idlelease	internal/boxd/idle.go	s/d\.leaseAge\(\); live \{/d.leaseAge(); live \&\& false {/	boxd
 idlebusy	internal/boxd/idle.go	s/d\.buildsRunning\(\) > 0 \|\| d\.connectionsOpen\(\) > 0/d.buildsRunning() > 0/	boxd
+# Plan 281 DESKIDLE: the builder connections counted from /proc too.
+idlestdio	internal/boxd/idle.go	s/d\.daemonsRunning\(\) > 0/false/	boxd
 idlelimit	internal/boxd/idle.go	s/ticks < d\.Limit/ticks <= d.Limit/	boxd
 idlereset	internal/boxd/idle.go	s/d\.write\(0\)/d.write(ticks)/	boxd
 poweroff	internal/boxd/idle.go	s/!run\(d\.Poweroff\)/!run(d.Suspend)/	boxd

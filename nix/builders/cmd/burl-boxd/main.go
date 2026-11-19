@@ -103,6 +103,7 @@ func main() {
 			SleepMethod: env("SLEEP_METHOD", "suspend"),
 			Suspend:     env("SUSPEND", "/usr/bin/systemctl suspend"),
 			Poweroff:    env("POWEROFF", "/usr/bin/systemctl poweroff"),
+			Proc:        env("PROC_DIR", "/proc"),
 			Stdout:      os.Stdout,
 		}
 		os.Exit(d.Run())

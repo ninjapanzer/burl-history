@@ -13,8 +13,8 @@ import (
 // Idle is deskbox.sh's idle mode (plan 1352, slice S3): run once a minute
 // by root's burl-deskbox-idle.timer, it puts the desktop to sleep after
 // Limit idle ticks in a row. A tick is idle when nobody is logged in, no
-// wrapper lease is live, no build dir exists and no builder connection
-// holds a `burl` inhibitor.
+// wrapper lease is live, no build dir exists, no builder connection
+// holds a `burl` inhibitor and no `nix-daemon --stdio` is running.
 //
 // IDLE COUNTS TICKS, NOT TIME. /proc/uptime runs on through suspend, so a
 // clock-based window would read the hours asleep as idle and sleep again
@@ -41,6 +41,7 @@ type Idle struct {
 	SleepMethod string
 	Suspend     string // SUSPEND, a command line
 	Poweroff    string // POWEROFF, a command line
+	Proc        string // PROC_DIR, /proc
 	Stdout      io.Writer
 }
 
@@ -62,6 +63,10 @@ func (d *Idle) Run() int {
 		return 0
 	}
 	if d.buildsRunning() > 0 || d.connectionsOpen() > 0 { // rule:idlebusy
+		d.write(0)
+		return 0
+	}
+	if d.daemonsRunning() > 0 { // rule:idlestdio
 		d.write(0)
 		return 0
 	}
@@ -160,6 +165,45 @@ func (d *Idle) connectionsOpen() int {
 	for _, line := range strings.Split(string(out), "\n") {
 		if f := strings.Fields(line); len(f) > 0 && f[0] == "burl" {
 			n++
+		}
+	}
+	return n
+}
+
+// daemonsRunning is deskbox.sh's daemons_running: the builder
+// connections counted again, from the processes rather than from logind.
+// Every ssh-ng connection runs `nix-daemon --stdio` (the gate execs it);
+// the nix daemon's own per-client children carry no --stdio. The second
+// count is there because connectionsOpen fails open: an inhibitor list
+// that cannot be read counts none, and the desktop would suspend under a
+// connection still copying a build's output back (plan 281, DESKIDLE).
+// argv[0]'s base name must be nix-daemon, so the systemd-inhibit that
+// wraps it is not a second connection. A /proc that cannot be read
+// counts none, as deskbox.sh's glob does.
+func (d *Idle) daemonsRunning() int {
+	proc := or(d.Proc, "/proc")
+	ents, err := os.ReadDir(proc)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range ents {
+		if !isDigits(e.Name()) {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(proc, e.Name(), "cmdline"))
+		if err != nil {
+			continue // gone
+		}
+		argv := strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
+		if len(argv) < 2 || filepath.Base(argv[0]) != "nix-daemon" {
+			continue
+		}
+		for _, a := range argv[1:] {
+			if a == "--stdio" {
+				n++
+				break
+			}
 		}
 	}
 	return n

@@ -73,15 +73,15 @@ paul_tty="7 user no active"
 paul_closing="3 user no closing"
 
 fresh() {
-  rm -rf "$work/calls" "$work/state" "$work/builds" "$work/inhibitors" "$work/out" "$work/lease"
-  mkdir -p "$work/builds"
+  rm -rf "$work/calls" "$work/state" "$work/builds" "$work/inhibitors" "$work/out" "$work/lease" "$work/proc"
+  mkdir -p "$work/builds" "$work/proc"
   printf '%s\n' "$@" >"$work/sessions"
 }
 run() { # mode-arg-or-empty: runs deskbox.sh with every input stubbed
   env LOGINCTL="$work/loginctl" NIX_DAEMON="$work/daemon" INHIBIT="$work/inhibit" \
     INHIBIT_LIST="$work/inhibit-list" SUSPEND="$work/suspend" POWEROFF="$work/poweroff" \
     BUILDS_DIR="$work/builds" IDLE_STATE="$work/state" IDLE_MINUTES=30 \
-    LEASE_FILE="${LEASE_FILE:-$work/lease}" \
+    LEASE_FILE="${LEASE_FILE:-$work/lease}" PROC_DIR="$work/proc" \
     bash "$deskbox_sh" "$@" >"$work/stdout" 2>"$work/stderr"
   local rc=$?
   # The cases read both streams as one ($work/out). They stay apart in
@@ -272,6 +272,32 @@ fresh "$greeter"; echo 29 >"$work/state"
 echo 'burl 1000 samuraipanzer 4242 nix-daemon sleep:idle nix build for the laptop (burl deskbox) block' >"$work/inhibitors"
 run idle
 if ! called suspend && [ "$(cat "$work/state")" = 0 ]; then ok "idle: an open builder connection (burl inhibitor) resets the count"; else bad "idle: burl inhibitor" "state=$(cat "$work/state")"; fi
+
+# The same connection counted from its processes (plan 281, DESKIDLE):
+# the inhibitor count fails open, since a list that cannot be read counts
+# none. proc PID ARG... writes a fake /proc/PID/cmdline, NUL-separated.
+proc() { local pid=$1; shift; mkdir -p "$work/proc/$pid"; printf '%s\0' "$@" >"$work/proc/$pid/cmdline"; }
+rm -f "$work/inhibit-list-fail"
+printf '#!%s\n[ -e "%s" ] && exit 1\ncat "%s" 2>/dev/null\n' "$stub_bash" "$work/inhibit-list-fail" "$work/inhibitors" >"$work/inhibit-list"
+fresh "$greeter"; echo 29 >"$work/state"
+proc 4242 /nix/var/nix/profiles/default/bin/nix-daemon --stdio
+proc 4241 /usr/bin/systemd-inhibit --what=idle --mode=block --who=burl /nix/var/nix/profiles/default/bin/nix-daemon --stdio
+touch "$work/inhibit-list-fail"; run idle; rm -f "$work/inhibit-list-fail"
+if ! called suspend && [ "$(cat "$work/state")" = 0 ]; then ok "idle: a builder connection's nix-daemon --stdio resets the count while the inhibitor list fails"; else bad "idle: nix-daemon --stdio, list failing" "state=$(cat "$work/state")"; fi
+
+fresh "$greeter"; echo 29 >"$work/state"
+proc 900 /nix/var/nix/profiles/default/bin/nix-daemon --daemon
+proc 901 /nix/var/nix/profiles/default/bin/nix-daemon
+proc 902 sshd: samuraipanzer@notty
+proc 903 /usr/bin/systemd-inhibit --who=burl /nix/var/nix/profiles/default/bin/nix-daemon --stdio
+touch "$work/inhibit-list-fail"; run idle; rm -f "$work/inhibit-list-fail"
+if called suspend; then ok "idle: the daemon's own processes, sshd and a lone systemd-inhibit are not a builder connection"; else bad "idle: no nix-daemon --stdio" "kept, state=$(cat "$work/state")"; fi
+
+fresh "$greeter"; echo 29 >"$work/state"
+proc 4242 /nix/var/nix/profiles/default/bin/nix-daemon --stdio
+run idle; s1=$(cat "$work/state")
+rm -rf "$work/proc/4242"; run idle; s2=$(cat "$work/state")
+if [ "$s1" = 0 ] && [ "$s2" = 1 ] && ! called suspend; then ok "idle: once the connection's daemon exits, the count resumes"; else bad "idle: daemon exits" "states $s1 then $s2"; fi
 
 fresh "$greeter"; echo 29 >"$work/state"
 printf '%s\n' 'ModemManager 0 root 1165 ModemManager sleep ModemManager needs to reset devices delay' \

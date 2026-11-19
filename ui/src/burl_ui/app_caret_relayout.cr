@@ -29,8 +29,9 @@ module Burl
       # for that is N2, a question for Paul (note 1523), so those keep
       # today's behaviour. A strip opening above the text (the guidance
       # box, the find bar) moves the pane's top, not the caret's row in
-      # the pane, so it isn't compensated either; that is the question
-      # on 1523, "N1 review, item 1".
+      # the pane, so it isn't compensated either. Paul ruled that on note
+      # 1523 (2026-11-18, "N1 review, item 1"): "A. It moves down with the
+      # text, as today; only re-wraps are compensated".
 
       # The previous frame's caret on screen, nil when there was no caret
       # or it was off screen.

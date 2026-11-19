@@ -106,11 +106,62 @@
         '';
       };
 
+      # The first real slice (burl-coordinator, 2026-11-18): every C
+      # library as a static archive, all linked into one libburl.so, so
+      # the APK carries a single native file. An APK installs only files
+      # named lib*.so, and openssl's shared sonames are libssl.so.3.
+      pic = o: { configureFlags = (o.configureFlags or [ ]) ++ [ "--with-pic" ]; };
+      sgc = (gc.override { enableStatic = true; }).overrideAttrs pic;
+      spcre2 = pcre2.overrideAttrs (o: (pic o) // { dontDisableStatic = true; });
+      ssqlite = xsqlite.overrideAttrs (o: { dontDisableStatic = true; });
+      sopenssl = c.openssl.override { enableKTLS = false; static = true; };
+      szlib = c.zlib.static;
+      libburl = pkgs.stdenv.mkDerivation {
+        name = "libburl-android";
+        src = lib.fileset.toSource {
+          root = ../../backend;
+          fileset = lib.fileset.unions [
+            ../../backend/src ../../backend/shard.yml ../../backend/shard.lock ../../backend/db/schema.sql
+          ];
+        };
+        nativeBuildInputs = [ pkgs.crystal ];
+        buildPhase = ''
+          export HOME=$TMPDIR CRYSTAL_CACHE_DIR=$TMPDIR/crystal-cache
+          ${(import ../../backend/shards.nix { inherit pkgs lib; }).vendorShards}
+          chmod -R u+w lib/cmark/ext src
+          cp -f ${xcmark}/lib/libcmark-gfm.a ${xcmark}/lib/libcmark-gfm-extensions.a lib/cmark/ext/
+          cp ${./crystal/libburl.cr} src/libburl.cr
+          export BURL_VERSION=android-spike
+          crystal build --cross-compile --target ${crystalTarget} --release src/libburl.cr -o libburl
+          for a in ${lib.getLib ssqlite}/lib/libsqlite3.a ${lib.getLib sopenssl}/lib/libssl.a \
+                   ${lib.getLib sopenssl}/lib/libcrypto.a ${lib.getLib sgc}/lib/libgc.a \
+                   ${lib.getLib spcre2}/lib/libpcre2-8.a ${szlib}/lib/libz.a; do
+            test -f "$a" || { echo "MISSING static archive: $a"; exit 1; }
+          done
+          # --exclude-libs,ALL keeps the archives' symbols out of the
+          # dynamic table: only JNI_OnLoad and the Java_ functions export.
+          ${xcc} -shared -o libburl.so libburl.o -Wl,-soname,libburl.so ${soFlags} \
+            -Wl,--exclude-libs,ALL -Wl,--gc-sections \
+            lib/cmark/ext/libcmark-gfm-extensions.a lib/cmark/ext/libcmark-gfm.a \
+            ${lib.getLib ssqlite}/lib/libsqlite3.a \
+            ${lib.getLib sopenssl}/lib/libssl.a ${lib.getLib sopenssl}/lib/libcrypto.a \
+            ${lib.getLib spcre2}/lib/libpcre2-8.a ${lib.getLib sgc}/lib/libgc.a ${szlib}/lib/libz.a \
+            -ldl -lm -Wl,--error-limit=0
+        '';
+        installPhase = "mkdir -p $out/lib && cp libburl.so $out/lib/";
+      };
+
       # Q4: an APK without gradle: kotlinc, d8, aapt2, zipalign, apksigner.
       sdkRoot = "${android.androidsdk}/libexec/android-sdk";
-      apk = pkgs.stdenv.mkDerivation {
-        name = "burl-spike-apk";
+      apkStatic = mkApk { name = "burl-spike-static"; libdir = "${libburl}/lib"; libName = "burl"; };
+      apk = mkApk { name = "burl-spike"; libdir = "${droidlib}/lib"; libName = "burldroid"; };
+      mkApk = { name, libdir, libName }: pkgs.stdenv.mkDerivation {
+        name = "${name}-apk";
         src = ./app;
+        postPatch = ''
+          substituteInPlace src/co/burl/droid/MainActivity.kt \
+            --replace-fail 'System.loadLibrary("burldroid")' 'System.loadLibrary("${libName}")'
+        '';
         nativeBuildInputs = [ pkgs.kotlin pkgs.jdk17 pkgs.zip pkgs.unzip ];
         buildPhase = ''
           export HOME=$TMPDIR
@@ -123,23 +174,23 @@
           $BT/aapt2 link -o base.apk -I "$JAR" --manifest AndroidManifest.xml \
             --min-sdk-version 35 --target-sdk-version 37 --version-code 1 --version-name 0.0.1
           (cd dex && zip -q ../base.apk classes*.dex)
-          mkdir -p lib/arm64-v8a && cp ${droidlib}/lib/*.so lib/arm64-v8a/
+          mkdir -p lib/arm64-v8a && cp ${libdir}/*.so lib/arm64-v8a/
           zip -q -0 base.apk lib/arm64-v8a/*.so
           $BT/zipalign -P 16 -f 4 base.apk aligned.apk
           # A throwaway key made in the build: it is in the store, readable
           # by anyone on this machine. Fine for a spike, never for release.
           keytool -genkeypair -keystore spike.jks -storepass spikespike -keypass spikespike \
             -alias spike -keyalg RSA -keysize 2048 -validity 365 -dname CN=burl-spike
-          $BT/apksigner sign --ks spike.jks --ks-pass pass:spikespike --out burl-spike.apk aligned.apk
-          $BT/apksigner verify --print-certs burl-spike.apk
+          $BT/apksigner sign --ks spike.jks --ks-pass pass:spikespike --out ${name}.apk aligned.apk
+          $BT/apksigner verify --print-certs ${name}.apk
         '';
-        installPhase = "mkdir -p $out && cp burl-spike.apk $out/";
+        installPhase = "mkdir -p $out && cp ${name}.apk $out/";
       };
     in {
       packages.${system} = {
         sdk = android.androidsdk;
         ndk = android.ndk-bundle;
-        inherit droidlib apk burlMcp;
+        inherit droidlib apk burlMcp libburl apkStatic;
       };
       legacyPackages.${system} = {
         inherit pkgs android;

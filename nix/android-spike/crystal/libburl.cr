@@ -43,7 +43,12 @@ end
 fun jni_on_load = "JNI_OnLoad"(vm : Void*, reserved : Void*) : Int32
   GC.init
   Crystal.init_runtime
-  Crystal.main_user_code(0, Pointer(UInt8*).null)
+  # A real argv: the engine reads PROGRAM_NAME (argv[0]) at startup, and a
+  # null argv crashed it in kernel.cr on the phone (2026-11-18, Test 1b).
+  argv = Pointer(UInt8*).malloc(2)
+  argv[0] = "libburl".to_unsafe
+  argv[1] = Pointer(UInt8).null
+  Crystal.main_user_code(1, argv)
   0x00010006 # JNI_VERSION_1_6
 end
 

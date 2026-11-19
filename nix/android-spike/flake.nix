@@ -12,7 +12,15 @@
         allowUnfreePredicate = p: builtins.trace "UNFREE-ALLOWED ${lib.getName p}" true;
         android_sdk.accept_license = true;
       };
-      pkgs = import nixpkgs { inherit system config; };
+      # burl's own compiler: the same overlay burl's flake.nix applies
+      # (Crystal 1.21.0 from nixpkgs PR 563879, in nix/crystal-pr/). Without
+      # it this flake built with nixpkgs' 1.19.1, not what burl ships.
+      pkgs = import nixpkgs {
+        inherit system config;
+        overlays = [ (final: prev: {
+          crystal = (final.callPackage ../crystal-pr/default.nix { }).crystal_1_21;
+        }) ];
+      };
       android = pkgs.androidenv.composeAndroidPackages {
         # Paul's phone, an SM-S921U, runs Android 17 (API 37): compile
         # against that platform. Native code targets API 35, the highest

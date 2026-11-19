@@ -23,15 +23,20 @@ module Burl
       # reload (C3's own keep) or a jump to a search result is never
       # undone here.
       #
-      # Only layout inputs count, never the note's content. Opening a
-      # remark card above the caret, or hiding done tasks, is your own
-      # change to what the note shows. Whether the view should compensate
-      # for that is N2, a question for Paul (note 1523), so those keep
-      # today's behaviour. A strip opening above the text (the guidance
-      # box, the find bar) moves the pane's top, not the caret's row in
-      # the pane, so it isn't compensated either. Paul ruled that on note
-      # 1523 (2026-11-18, "N1 review, item 1"): "A. It moves down with the
-      # text, as today; only re-wraps are compensated".
+      # Only layout inputs count, never what the note shows. Three kinds of
+      # change are left as they were:
+      # - A remark card you open above the caret. Whether the view should
+      #   compensate is N2, a question for Paul (note 1523).
+      # - A view toggle that shows or hides rows above the caret: a
+      #   table's sort or filter, hiding done tasks, the changes view, the
+      #   body's view, Ctrl+F revealing lines (burl-support2's break
+      #   pass). Item 2 on note 1523, open. Their inputs are in the reading
+      #   view's memo key and deliberately not in `#relayout_layout_key`.
+      # - A strip opening above the text (the guidance box, the find bar),
+      #   which moves the pane's top, not the caret's row in the pane.
+      #   Paul ruled it on note 1523 (2026-11-18, "N1 review, item 1"):
+      #   "A. It moves down with the text, as today; only re-wraps are
+      #   compensated".
 
       # The previous frame's caret on screen, nil when there was no caret
       # or it was off screen.

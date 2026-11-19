@@ -8222,3 +8222,7 @@ relayout-divider-src	expand-all,down,find,type::30,find-open,find,type::20,find-
 relayout-font-read	expand-all,down,find,type::30,find-open,find,type::20,find-open,frame:5,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease,font-decrease	9	1280x800
 # The picture's file attached at frame 5, above the caret on line 30.
 relayout-image-arrives	expand-all,down,find,type::30,find-open,frame:5,attach:%IMAGE%	9	1280x800
+
+# Plan 285 N1, a view toggle: ten done tasks above the caret hidden at
+# frame 5. In the golden, "Line 20" is at the same height as before.
+relayout-hide-done-read	expand-all,down,find,type::40,find-open,find,type::30,find-open,frame:5,toggle-completed-tasks	9	1280x800

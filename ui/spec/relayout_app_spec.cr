@@ -116,6 +116,14 @@ class Burl::UI::App
     @svg_generation += 1
   end
 
+  def rl_changes_view? : Bool
+    changes_view?
+  end
+
+  def rl_body_view : String?
+    @body_view
+  end
+
   # Another process's write, adopted the way the poll adopts it.
   def rl_reload! : Nil
     reload_from_disk!
@@ -127,7 +135,7 @@ private RL_TEXT  = "The quick brown fox jumps over the lazy dog while the long s
 # The remark whose card is the push (see the header). Row 9 is line 10.
 private RL_REMARK_ROW = 9
 
-private def rl_app(lines : Array(String)? = nil, &)
+private def rl_app(lines : Array(String)? = nil, format = "markdown", &)
   previous = ENV["BURL_UI_SETTINGS"]?
   with_test_dir do |dir|
     ENV["BURL_UI_SETTINGS"] = File.join(dir, "settings.json")
@@ -135,7 +143,7 @@ private def rl_app(lines : Array(String)? = nil, &)
       with_test_db do |db|
         notes = Burl::Notes.new(db.db)
         lines ||= (1..RL_LINES).map { |i| "- Line #{i}. #{RL_TEXT}" }
-        note = notes.create(nil, "Lines", body: lines.join('\n'), format: "markdown")
+        note = notes.create(nil, "Lines", body: lines.join('\n'), format: format)
         db.save
         app = Burl::UI::App.new(notes, db)
         app.rl_open!("burl://note/#{note.stable_id}")
@@ -297,6 +305,82 @@ describe "plan 285 N1: each re-layout without a reload keeps the caret's row" do
       app.rl_reload!
       rl_push_and_draw(app)
       app.rl_visual_row.not_nil!.should be > before # the push fired
+      app.rl_screen_row.should eq 10
+    end
+  end
+end
+
+# View toggles (Paul, 2026-11-18, relayed by burl-coordinator; note 1523
+# item 2). Unlike a width change, each of these moves the caret's line
+# headless too: it hides or shows rows above it. So each example toggles,
+# checks that the line really moved in the layout, and that a frame puts
+# it back on row 10. A sort only reorders rows, so it is paired with the
+# remark-card push like the re-wraps above.
+private RL_TABLE = ["| Version | Status |", "| --- | --- |", "| v1 | open |", "| v2 | done |",
+                    "| v3 | open |", "| v4 | done |", "| v5 | open |", ""]
+
+private def rl_toggle_keeps(app, &toggle : -> Nil) : Nil
+  rl_place(app, false)
+  before = app.rl_visual_row.not_nil!
+  toggle.call
+  app.rl_visual_row.not_nil!.should_not eq before # the toggle fired: the line moved in the layout
+  app.rl_frame!
+  app.rl_screen_row.should eq 10
+end
+
+describe "plan 285 N1: a view toggle keeps the caret's row (reading view)" do
+  it "a table filter above the caret" do
+    rl_app(RL_TABLE + (1..RL_LINES).map { |i| "- Line #{i}. #{RL_TEXT}" }) do |app, _notes, _note|
+      rl_toggle_keeps(app) do
+        app.run_script("#{Burl::UI::App.table_filter_action(0)},type:open,table-filter-leave")
+        app.rl_geometry!(1280) # `run_script` lays the window out again: headless, one row
+      end
+    end
+  end
+
+  it "a table sort above the caret" do
+    rl_app(RL_TABLE + (1..RL_LINES).map { |i| "- Line #{i}. #{RL_TEXT}" }) do |app, _notes, _note|
+      rl_place(app, false)
+      before = app.rl_visual_row.not_nil!
+      app.run_script(Burl::UI::App.table_sort_action(1, Burl::UI::TableView::Direction::Rising))
+      app.rl_geometry!(1280)
+      rl_push_and_draw(app)
+      app.rl_visual_row.not_nil!.should be > before # the push fired
+      app.rl_screen_row.should eq 10
+    end
+  end
+
+  it "hiding done tasks above the caret" do
+    done = (1..10).map { |i| "- [x] Done #{i}. #{RL_TEXT}" }
+    rl_app(done + (1..RL_LINES).map { |i| "- Line #{i}. #{RL_TEXT}" }) do |app, _notes, _note|
+      rl_toggle_keeps(app) { app.rl_action!("toggle-completed-tasks") }
+    end
+  end
+
+  it "the changes view, showing a changed line's old version above the caret" do
+    rl_app do |app, _notes, _note|
+      app.run_script("enable-changes,remote-set:4:- Line 5 was changed by another program.")
+      app.rl_geometry!(1280)
+      rl_toggle_keeps(app) do
+        app.rl_action!("toggle-changes")
+        app.rl_changes_view?.should be_true
+      end
+    end
+  end
+
+  # The matrix lays no caret out and scrolls the body to the top, so the
+  # caret's row is kept across the round trip: list, matrix, list again.
+  it "switching a todo.txt note to the matrix view and back" do
+    tasks = (1..RL_LINES).map { |i| "(#{i.even? ? 'A' : 'B'}) Task #{i} #{RL_TEXT}" }
+    rl_app(tasks, format: "todotxt") do |app, _notes, _note|
+      rl_place(app, false)
+      app.rl_action!("toggle-matrix-view")
+      app.rl_frame!
+      app.rl_body_view.should eq "matrix"
+      app.rl_visual_row.should be_nil # the fixture fired: the matrix has no caret
+      app.rl_action!("toggle-matrix-view")
+      app.rl_body_view.should be_nil
+      app.rl_frame!
       app.rl_screen_row.should eq 10
     end
   end

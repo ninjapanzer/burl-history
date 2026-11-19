@@ -23,15 +23,20 @@ module Burl
       # reload (C3's own keep) or a jump to a search result is never
       # undone here.
       #
-      # Only layout inputs count, never what the note shows. Three kinds of
-      # change are left as they were:
-      # - A remark card you open above the caret. Whether the view should
-      #   compensate is N2, a question for Paul (note 1523).
-      # - A view toggle that shows or hides rows above the caret: a
-      #   table's sort or filter, hiding done tasks, the changes view, the
-      #   body's view, Ctrl+F revealing lines (burl-support2's break
-      #   pass). Item 2 on note 1523, open. Their inputs are in the reading
-      #   view's memo key and deliberately not in `#relayout_layout_key`.
+      # View toggles count as a re-layout too: a table's sort or filter,
+      # hiding done tasks, the changes view, switching the body's view.
+      # Paul ruled that in the terminal, 2026-11-18, relayed by
+      # burl-coordinator and recorded on note 1523 (item 2), after
+      # burl-support2's break pass found them uncompensated.
+      #
+      # Left as they were:
+      # - A remark card you open above the caret, or a table row you add
+      #   or drag: your own change to the note's content. Whether the view
+      #   should compensate for the card is N2, a question for Paul (note
+      #   1523).
+      # - Ctrl+F revealing lines it had hidden: find exists to move you
+      #   to the match, so holding the old line would fight it
+      #   (burl-coordinator, 2026-11-18, recorded on note 1523).
       # - A strip opening above the text (the guidance box, the find bar),
       #   which moves the pane's top, not the caret's row in the pane.
       #   Paul ruled it on note 1523 (2026-11-18, "N1 review, item 1"):
@@ -69,7 +74,23 @@ module Burl
       # context pane, conflict gutter), the font size, the editor's
       # wrap-at, the tab size, the image scale, the visible rows, the notes
       # an embedded card or view quotes (`#embed_writes_key`), the note's
-      # attachments, and an SVG raster that has landed.
+      # attachments, an SVG raster that has landed, and the view toggles:
+      # each table's sort and filter (`@table_views`, the open filter field
+      # and its text), hidden done tasks, and the changes view being
+      # shown (`changes_view?`).
+      #
+      # Not the body's view: the matrix and the calendar never lay the
+      # caret out, so no frame could keep it across the switch. See
+      # `#note_caret_before_view_switch!` below.
+      #
+      # Not `@seen_generation`, though the memo has it beside
+      # `changes_view?`: the toggle moves `changes_view?` alone, and what
+      # moves `@seen_generation` (the seen marks being refreshed) is not
+      # a toggle. In, it would be an input no example could fail on.
+      #
+      # Not the rest of `#table_views_key`: the filter field's caret column
+      # moves as you type, and a row being added or dragged is your own
+      # change to the table's content.
       #
       # Not `@embed_generation`, though the reading view's memo uses it:
       # it moves on every write of this note's own body (`#write_body!`),
@@ -79,7 +100,34 @@ module Burl
       private def relayout_layout_key : UInt64
         {body_text_width, @settings.font_size, @settings.wrap_at, @settings.tab_size_clamped,
          @settings.image_scale_percent_clamped, body_visible_rows,
-         embed_writes_key, @attachments, svg_generation}.hash
+         embed_writes_key, @attachments, svg_generation,
+         @table_views.to_a, @table_filter, table_filter_text, hide_completed_tasks?,
+         changes_view?}.hash
+      end
+
+      # Switching the body's view (`#set_selected_view!`): a todo.txt
+      # note's matrix or calendar lays no caret out, and entering one
+      # scrolls the body to the top. Measured on lane-relayout before
+      # this: list, matrix, list again came back at scroll 0 with the
+      # caret's line (line 20, y 318) off screen. So the caret's row is
+      # noted as the list is left, kept with its note while a view
+      # without a caret is shown, and put back when the list returns.
+      @relayout_view_screen : {Int64?, Int32}? = nil
+
+      private def note_caret_before_view_switch! : Nil
+        screen = caret_screen_row || return
+        @relayout_view_screen = {@body_note_id, screen}
+      end
+
+      # After the switch: back in a view that lays the caret out, the
+      # noted row is applied at the next body draw, through CARETBOUNCE
+      # C3's deferred keep (app_caret_anchor.cr), since the new view is
+      # laid out there.
+      private def keep_caret_after_view_switch! : Nil
+        return unless @body_view.nil?
+        pending = @relayout_view_screen || return
+        @relayout_view_screen = nil
+        defer_caret_screen_row!(pending[0], pending[1]) if pending[0] == @body_note_id
       end
 
       # At the body's layout point, before anything follows the caret:

@@ -322,5 +322,4 @@ describe "plan 285 N1: what the keep leaves alone" do
       app.rl_scroll.should eq scroll
     end
   end
-
 end

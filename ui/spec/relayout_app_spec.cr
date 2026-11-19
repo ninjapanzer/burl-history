@@ -1,0 +1,326 @@
+require "./spec_helper"
+require "../src/burl_ui/*"
+
+# Plan 285 N1 (note 1523, part two): when the open note is laid out again
+# with no reload, the caret's line keeps its row on screen
+# (app_caret_relayout.cr). One example per trigger, plus the cases a keep
+# must leave alone.
+#
+# **How a trigger is shown to count, headless.** With no window there is
+# no font, every glyph measures 0 and nothing wraps, so a narrower window
+# does not move the caret's line here the way it does on screen. Each
+# trigger is paired with a push the keep deliberately ignores: line 10's
+# remark card opened above the caret (N2, a question for Paul), which
+# moves the caret's line down with no layout input changing. The control
+# example opens the card alone and the line stays pushed. With the
+# trigger as well, the keep fires and puts the line back on row 10. If the
+# trigger is not in `#relayout_layout_key`, the push stands and its
+# example goes red. That the trigger re-wraps the text on a real display
+# is measured by the trace runs in note 1523 and the render scenarios.
+#
+# Headless geometry: `rl_geometry!` sets what `#recompute_layout!` would
+# read off a window (its width and its rows) and lays the panes and the
+# wrap out through the same methods. `rl_frame!` is one frame's body
+# layout point: `#scroll_body_to_caret!` in the editor, and
+# `#keep_read_caret_across_relayout!` in the reading view.
+class Burl::UI::App
+  def rl_open!(url : String) : Nil
+    follow_burl_link!(url)
+  end
+
+  def rl_action!(name : String) : Nil
+    @actions[name].call
+  end
+
+  def rl_geometry!(window_w : Int32, rows : Int32 = 30, tree : Int32 = 300) : Nil
+    @window_w = window_w
+    @visible_rows = rows
+    apply_pane_row!(tree)
+    recompute_body_wrap!
+  end
+
+  def rl_body_width : Int32
+    body_text_width
+  end
+
+  def rl_context!(width : Int32) : Nil
+    x = @window_w - width
+    drive_context_divider!(@window_w - effective_context_pane_w, true, true)
+    drive_context_divider!(x, false, true)
+    drive_context_divider!(x, false, false)
+    apply_pane_row!(@splitter.position)
+    recompute_body_wrap!
+  end
+
+  def rl_frame! : Nil
+    if editing_body?
+      # What `#draw_body_pane` does before it lays the editor out.
+      refresh_recipe_lint!
+      refresh_remark_cards!
+      layout = body_layout
+      wrapped = layout.wrapped_lines(@body_wrap)
+      scroll_body_to_caret!(body_rows(wrapped), layout.visual_index_of(display_pos(@body_editor.cursor), wrapped) || 0)
+    else
+      apply_deferred_caret_screen_row!
+      structured_body_lines || return
+      keep_read_caret_across_relayout!
+    end
+  end
+
+  def rl_jump!(line : Int32) : Nil
+    jump_to_line!(line)
+  end
+
+  def rl_editor_to!(row : Int32) : Nil
+    @body_editor.move_to(RaylibWidgets::TextEditor::Pos.new(row, 0))
+  end
+
+  def rl_screen_row : Int32?
+    caret_screen_row
+  end
+
+  def rl_visual_row : Int32?
+    caret_visual_row.try(&.[0])
+  end
+
+  def rl_visible_rows : Int32
+    body_visible_rows
+  end
+
+  def rl_scroll : Int32
+    @body_scroll.offset
+  end
+
+  def rl_scroll_to!(offset : Int32) : Nil
+    @body_scroll.scroll_to(offset)
+  end
+
+  def rl_wheel!(delta : Int32) : Nil
+    @body_scroll.scroll(delta)
+  end
+
+  def rl_set_font!(size : Int32) : Nil
+    set_font_size!(size)
+    recompute_body_wrap!
+  end
+
+  def rl_settings : Burl::UI::Settings
+    @settings
+  end
+
+  def rl_attachment_count : Int32
+    @attachments.size
+  end
+
+  def rl_svg_landed! : Nil
+    @svg_generation += 1
+  end
+
+  # Another process's write, adopted the way the poll adopts it.
+  def rl_reload! : Nil
+    reload_from_disk!
+  end
+end
+
+private RL_LINES = 60
+private RL_TEXT  = "The quick brown fox jumps over the lazy dog while the long sentence keeps going."
+# The remark whose card is the push (see the header). Row 9 is line 10.
+private RL_REMARK_ROW = 9
+
+private def rl_app(lines : Array(String)? = nil, &)
+  previous = ENV["BURL_UI_SETTINGS"]?
+  with_test_dir do |dir|
+    ENV["BURL_UI_SETTINGS"] = File.join(dir, "settings.json")
+    begin
+      with_test_db do |db|
+        notes = Burl::Notes.new(db.db)
+        lines ||= (1..RL_LINES).map { |i| "- Line #{i}. #{RL_TEXT}" }
+        note = notes.create(nil, "Lines", body: lines.join('\n'), format: "markdown")
+        db.save
+        app = Burl::UI::App.new(notes, db)
+        app.rl_open!("burl://note/#{note.stable_id}")
+        app.script_annotate!(RL_REMARK_ROW, "A remark on line ten.")
+        app.rl_geometry!(1280)
+        yield app, notes, note
+      end
+    ensure
+      previous ? (ENV["BURL_UI_SETTINGS"] = previous) : ENV.delete("BURL_UI_SETTINGS")
+    end
+  end
+end
+
+# The caret on line 30 (row 29) at screen row 10 in the chosen view, with
+# a frame drawn there, so the next frame has something to keep. Returns
+# the scroll.
+private def rl_place(app, editing : Bool) : Int32
+  if editing
+    app.rl_action!("edit-body")
+    app.rl_editor_to!(29)
+  else
+    app.rl_jump!(30)
+  end
+  app.rl_frame!
+  visual = app.rl_visual_row.not_nil!
+  app.rl_scroll_to!(visual - 10)
+  app.rl_frame!
+  # The fixture fired: on screen, mid-pane.
+  {app.rl_screen_row, app.rl_visible_rows}.should eq({10, 30})
+  app.rl_scroll
+end
+
+# The push, then the frame that lays it out.
+private def rl_push_and_draw(app) : Nil
+  app.script_remark_toggle!(RL_REMARK_ROW)
+  app.rl_frame!
+end
+
+private def rl_view(editing : Bool) : String
+  editing ? "editor" : "reading view"
+end
+
+# One trigger in both views (or the views named): with the trigger and the
+# push together, the caret's line ends where it started.
+private def rl_trigger(name : String, views = [false, true], &change : Burl::UI::App -> Nil)
+  views.each do |editing|
+    it "#{name} keeps the caret's row (#{rl_view(editing)})" do
+      rl_app do |app, _notes, _note|
+        rl_place(app, editing)
+        before = app.rl_visual_row.not_nil!
+        change.call(app)
+        rl_push_and_draw(app)
+        app.rl_visual_row.not_nil!.should be > before # the push fired
+        app.rl_screen_row.should eq 10
+      end
+    end
+  end
+end
+
+describe "plan 285 N1: the control -- a push with no re-layout is not compensated" do
+  [false, true].each do |editing|
+    it "leaves the line pushed down by a remark card opened above (#{rl_view(editing)})" do
+      rl_app do |app, _notes, _note|
+        scroll = rl_place(app, editing)
+        before = app.rl_visual_row.not_nil!
+        rl_push_and_draw(app)
+        app.rl_visual_row.not_nil!.should be > before # the push fired
+        app.rl_scroll.should eq scroll
+        app.rl_screen_row.should eq 10 + app.rl_visual_row.not_nil! - before
+      end
+    end
+  end
+end
+
+describe "plan 285 N1: each re-layout without a reload keeps the caret's row" do
+  rl_trigger("a window made narrower") do |app|
+    width = app.rl_body_width
+    app.rl_geometry!(1000)
+    app.rl_body_width.should be < width # the trigger fired
+  end
+
+  rl_trigger("the tree divider dragged right") do |app|
+    width = app.rl_body_width
+    app.rl_geometry!(1280, tree: 600)
+    app.rl_body_width.should be < width
+  end
+
+  rl_trigger("the context pane widened") do |app|
+    width = app.rl_body_width
+    app.rl_context!(500)
+    app.rl_body_width.should be < width
+  end
+
+  rl_trigger("a smaller font") do |app|
+    size = app.rl_settings.font_size
+    app.rl_set_font!(size - 4)
+    app.rl_settings.font_size.should eq size - 4
+  end
+
+  # The reading view wraps at the pane's width whatever wrap-at says.
+  rl_trigger("a wrap-at change", views: [true]) do |app|
+    before = app.rl_settings.wrap_at
+    app.rl_action!("wrap-at-next")
+    app.rl_settings.wrap_at.should_not eq before
+  end
+
+  rl_trigger("a tab size change") do |app|
+    before = app.rl_settings.tab_size_clamped
+    app.rl_action!("tab-size-increase")
+    app.rl_settings.tab_size_clamped.should eq before + 1
+  end
+
+  rl_trigger("an image scale change") do |app|
+    before = app.rl_settings.image_scale_percent_clamped
+    app.rl_action!("image-scale-decrease")
+    app.rl_settings.image_scale_percent_clamped.should_not eq before
+  end
+
+  rl_trigger("an image attached") do |app|
+    count = app.rl_attachment_count
+    app.attach_file!(File.join(__DIR__, "render", "fixtures", "test-card.png")).should_not be_nil
+    app.rl_attachment_count.should eq count + 1
+  end
+
+  rl_trigger("an SVG's raster landing") { |app| app.rl_svg_landed! }
+
+  # The window made shorter: the caret's row is kept, here row 10 of 25.
+  rl_trigger("a window made shorter") do |app|
+    app.rl_geometry!(1280, rows: 25)
+    app.rl_visible_rows.should eq 25
+  end
+
+  # Shorter than the caret's row: it stays on the pane's last row rather
+  # than below it.
+  [false, true].each do |editing|
+    it "a window shorter than the caret's row keeps it on the last row (#{rl_view(editing)})" do
+      rl_app do |app, _notes, _note|
+        rl_place(app, editing)
+        app.rl_geometry!(1280, rows: 8)
+        rl_push_and_draw(app)
+        app.rl_screen_row.should eq 7
+      end
+    end
+  end
+
+  # A transclusion card above the caret whose quoted line, in another
+  # note, another process rewrites (note 1523: the card grows).
+  it "a quoted line rewritten in another note keeps the caret's row (reading view)" do
+    rl_app do |app, notes, note|
+      source = notes.create(nil, "Quoted", body: "The quoted line, short.", format: "markdown")
+      quoted = notes.blocks.of(source.id).first
+      lines = notes.blocks.of(note.id)
+      notes.blocks.set_text(lines[1].stable_id, "![[Quoted::#{quoted.stable_id}|quoted]]")
+      app.rl_reload!
+      app.rl_geometry!(1280)
+      rl_place(app, false)
+      before = app.rl_visual_row.not_nil!
+      notes.blocks.set_text(quoted.stable_id, "The quoted line, now rewritten longer.")
+      app.rl_reload!
+      rl_push_and_draw(app)
+      app.rl_visual_row.not_nil!.should be > before # the push fired
+      app.rl_screen_row.should eq 10
+    end
+  end
+end
+
+describe "plan 285 N1: what the keep leaves alone" do
+  it "does not undo a wheel turn" do
+    rl_app do |app, _notes, _note|
+      scroll = rl_place(app, false)
+      app.rl_geometry!(1000)
+      app.rl_wheel!(1)
+      rl_push_and_draw(app)
+      app.rl_scroll.should eq scroll + 1
+    end
+  end
+
+  it "does not hold the row when the caret itself moved" do
+    rl_app do |app, _notes, _note|
+      scroll = rl_place(app, true)
+      app.rl_editor_to!(30)
+      app.rl_geometry!(1000)
+      rl_push_and_draw(app)
+      app.rl_scroll.should eq scroll
+    end
+  end
+
+end

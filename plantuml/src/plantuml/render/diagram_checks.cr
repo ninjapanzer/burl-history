@@ -55,10 +55,20 @@ module PlantUML::Render
     PLAIN_LINE_MARKUP = /__.*?__|\A[ \t]*#|&#/
     PLAIN_PAIR        = "\"\""
 
+    # A `[[…]]` link, which `Creole.link_line` and `link_label` judge by
+    # their own rules (an entity in a link's target is refused there, by
+    # name), so the line's check reads the line without it.
+    LINK_SPAN = /\[\[.*?\]\]/
+
+    # Does one line hold a form of `PLAIN_LINE_MARKUP` outside its links?
+    def self.plain_line_markup?(line : String) : Bool
+      line.gsub(LINK_SPAN, "").matches?(PLAIN_LINE_MARKUP)
+    end
+
     # `creole?` for a place that draws `PLAIN`'s characters as written,
     # over a text with no monospace run in it.
     def self.plain_creole?(text : String) : Bool
-      return true if text.each_line.any?(&.matches?(PLAIN_LINE_MARKUP)) || text.includes?(PLAIN_PAIR)
+      return true if text.each_line.any? { |l| plain_line_markup?(l) } || text.includes?(PLAIN_PAIR)
       creole?(text.gsub(PLAIN, ""))
     end
 

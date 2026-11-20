@@ -155,7 +155,7 @@ module PlantUML::Render
                     sprites : Hash(String, String)? = nil, scaled : Bool = false, links : Bool = false, plain_chars : Bool = false,
                     escape : String -> Bool = ->(t : String) { DiagramChecks.creole?(t.gsub(LONE_BRACKET, "")) }) : Array(Piece)
       raise Refused.new("a creole bullet in a #{place}", at) if BULLET.matches?(line) || BULLET_HEADER.matches?(line)
-      raise Refused.new("creole or an escape in a #{place}", at) if plain_chars && line.matches?(DiagramChecks::PLAIN_LINE_MARKUP)
+      raise Refused.new("creole or an escape in a #{place}", at) if plain_chars && DiagramChecks.plain_line_markup?(line)
       link_line(line, place, at) if links
       raise Refused.new("an empty <u></u> in a #{place}", at) if underline && line.matches?(EMPTY_UNDERLINE)
       if m = EMPTY_STYLE.match(line)

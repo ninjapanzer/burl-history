@@ -19,13 +19,16 @@ object AnswerModel {
 
     // What an option's card shows (4-answer.png, B): the words before its
     // cost, buys and fails, a "Recommended" line when the option was
-    // written "(Recommended) …", and the cost, buys and fails folded under
-    // "Cost, buys, fails" (null when the option has none). A field shows
-    // its label without the blank ("Other…").
+    // written with "(Recommended)" first or "(recommended)" last, in either
+    // case (burl's notes use both; S24 run 1, D6), and the cost, buys and
+    // fails folded under "Cost, buys, fails" (null when the option has
+    // none). The marker leaves the words, so a long option's three-line cut
+    // cannot hide it. A field shows its label without the blank ("Other…").
     data class Parts(val head: String, val recommended: Boolean, val detail: String?)
 
-    private const val RECOMMENDED = "(Recommended)"
-    private val DETAIL = Regex("""\s(Cost|Buys|Fails):""")
+    private const val RECOMMENDED = "(recommended)"
+    private val DETAIL = Regex(Patterns.DETAIL)
+    private val MARKER = Regex(Patterns.QUESTION_MARKER)
 
     fun parts(c: Choice): Parts {
         if (c.field) {
@@ -33,12 +36,20 @@ object AnswerModel {
             return Parts("$label…", false, null)
         }
         var body = c.text.trim()
-        val recommended = body.startsWith(RECOMMENDED)
-        if (recommended) body = body.removePrefix(RECOMMENDED).trim()
+        val first = body.startsWith(RECOMMENDED, ignoreCase = true)
+        val last = !first && body.endsWith(RECOMMENDED, ignoreCase = true)
+        if (first) body = body.substring(RECOMMENDED.length).trim()
+        if (last) body = body.substring(0, body.length - RECOMMENDED.length).trim()
+        val recommended = first || last
         val at = DETAIL.find(body)?.range?.first
         return if (at == null) Parts(body, recommended, null)
                else Parts(body.substring(0, at).trim(), recommended, body.substring(at).trim())
     }
+
+    // A question's title as the sheet and the bell show it: without its
+    // `{single}` or `{multi}` marker (S24 run 1, D5), which is the note's
+    // grammar and not the question's words.
+    fun title(t: String): String = t.replace(MARKER, "").trim()
 
     // "Question 1 of 2 · single", over the question's title.
     fun counter(at: Int, of: Int, kind: String): String = "Question ${at + 1} of $of · $kind"

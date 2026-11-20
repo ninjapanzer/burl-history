@@ -21,7 +21,6 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import java.io.File
-import java.util.concurrent.Executors
 
 // burl's engine, in libburl.so. Every call answers "ok:<value>" or
 // "error:<words>". Call these only on MainActivity's engine thread: the
@@ -102,8 +101,9 @@ class MainActivity : Activity() {
     }
 
     // The one thread that loads libburl.so and makes every call into it,
+    // the same for every activity of the process (EngineThread.kt),
     // so Boehm GC only ever sees the thread that ran JNI_OnLoad.
-    private val engine = Executors.newSingleThreadExecutor()
+    private val engine = EngineThread.acquire()
     private lateinit var web: WebView
     private lateinit var pagesDir: String
     @Volatile private var opened = false
@@ -707,7 +707,7 @@ class MainActivity : Activity() {
         column.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val frame = FrameLayout(this)
         frame.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val p = views.pill(onTree = { openDrawer() }, onSearch = { openDrawer(focusSearch = true) }, onAnswer = { openAnswers() })
+        val p = views.pill(onTree = { pillTap(search = false) }, onSearch = { pillTap(search = true) }, onAnswer = { openAnswers() })
         frame.addView(p.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, screens.dp(56),
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = screens.dp(20) })
         pill = p
@@ -852,9 +852,22 @@ class MainActivity : Activity() {
             onOpenLink = { link -> closeDrawer(); openLink(link) },
             onLink = { closeDrawer(); openLinkBox() },
             onClose = { closeDrawer() },
-            focusSearch = focusSearch)
+            focusSearch = focusSearch,
+            // The pill stays over the drawer as its way out (D1), so the
+            // drawer keeps room for it: the pill, its margin, and a gap.
+            bottomRoom = screens.dp(56 + 20 + 8))
         frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         drawerView = view
+    }
+
+    // The pill's Tree and magnifier: open the drawer, or close it when it
+    // is open (Gestures.pillTap; S24 run 1, D1).
+    private fun pillTap(search: Boolean) {
+        when (Gestures.pillTap(drawerView != null, search)) {
+            Gestures.Drawer.OPEN -> openDrawer()
+            Gestures.Drawer.OPEN_SEARCHING -> openDrawer(focusSearch = true)
+            Gestures.Drawer.CLOSE -> closeDrawer()
+        }
     }
 
     private fun closeDrawer() {
@@ -864,7 +877,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         engine.execute { if (opened) Log.i(TAG, "close: ${Engine.close()}") }
-        engine.shutdown()
+        EngineThread.release(engine)
         super.onDestroy()
     }
 

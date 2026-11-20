@@ -13,6 +13,20 @@ import kotlin.math.abs
 // Home. So no gesture here starts inside those zones, which the phone
 // reports as the system gesture insets.
 object Gestures {
+    // What a tap on the pill's Tree or its magnifier does to the drawer:
+    // opens it, the magnifier with its search box focused, and closes it
+    // when it is open. The pill floats over the open drawer as the way out
+    // of it (S24 run 1, D1: Paul reached for these to close it, and
+    // pressed Back when they did not, which by his ruling on 1564 leaves
+    // the app from the drawer).
+    enum class Drawer { OPEN, OPEN_SEARCHING, CLOSE }
+
+    fun pillTap(drawerOpen: Boolean, search: Boolean): Drawer = when {
+        drawerOpen -> Drawer.CLOSE
+        search -> Drawer.OPEN_SEARCHING
+        else -> Drawer.OPEN
+    }
+
     // Pull down at the top to sync: the page is scrolled to its top, the
     // finger moved down at least `threshold`, and mostly down.
     fun pullToSync(atTop: Boolean, dx: Float, dy: Float, threshold: Float): Boolean =

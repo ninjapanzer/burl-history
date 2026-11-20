@@ -234,7 +234,7 @@ class MobileViews(private val a: Activity, private val s: Screens) {
                 row.addView(s.text("?", 12f, Palette.WARN, bold = true, gravity = Gravity.CENTER).apply {
                     background = s.rounded(Palette.WARN_BG, 9f)
                 }, LinearLayout.LayoutParams(s.dp(28), s.dp(18)))
-                row.addView(s.text(q.title, 14f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
+                row.addView(s.text(AnswerModel.title(q.title), 14f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = s.dp(12) })
                 row.addView(s.text("›", 18f, Palette.ACCENT), LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = s.dp(8) })
@@ -254,7 +254,7 @@ class MobileViews(private val a: Activity, private val s: Screens) {
         val q = steps.current ?: return View(a)
         val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(s.dp(12), 0, s.dp(12), s.dp(16)) }
         body.addView(s.text(AnswerModel.counter(steps.at, steps.questions.size, q.kind), 12f, Palette.MUTED), wrap(4, 2, side = 8))
-        body.addView(s.text(q.title, 17f, bold = true), wrap(0, 12, side = 8))
+        body.addView(s.text(AnswerModel.title(q.title), 17f, bold = true), wrap(0, 12, side = 8))
         val save = s.text(if (steps.at == steps.questions.size - 1) "Save" else "Save, next ›", 15f,
             Color.WHITE, bold = true, gravity = Gravity.CENTER)
         val radios = mutableListOf<Icon>()
@@ -441,7 +441,6 @@ class Sheet(private val a: Activity, private val s: Screens, private val host: F
 
     // The top the sheet stops at when pulled up: under the top bar.
     private fun top() = s.dp(64)
-    private fun halfOffset() = ((host.height - top()) * 0.42f)
 
     fun open() {
         host.addView(scrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -453,7 +452,10 @@ class Sheet(private val a: Activity, private val s: Screens, private val host: F
 
     private fun settle(toFull: Boolean) {
         full = toFull
-        panel.animate().translationY(if (toFull) 0f else halfOffset()).setDuration(180).start()
+        // The foot padded by the offset, so the content scrolls to the
+        // screen's foot rather than below it (SheetGeometry; S24 run 1, D4).
+        panel.setPadding(0, 0, 0, SheetGeometry.bottomPad(host.height, top(), toFull))
+        panel.animate().translationY(SheetGeometry.offset(host.height, top(), toFull)).setDuration(180).start()
     }
 
     // Swaps what the sheet shows (the answer sheet's next question).

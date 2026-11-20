@@ -35,6 +35,21 @@ fun main() {
     val rec = AnswerModel.parts(Choice("(Recommended) Beside Pull, in the Serve panel. Cost: none. Buys: reach. Fails: nothing.", false, false, null))
     check("a recommended option is marked and loses its prefix", rec.recommended && rec.head == "Beside Pull, in the Serve panel.")
     check("cost, buys and fails fold under the option", rec.detail == "Cost: none. Buys: reach. Fails: nothing.")
+    // S24 run 1, D6: burl's notes mark a recommended option either way,
+    // leading "(Recommended) …" or trailing "… (recommended)"; note 1605's
+    // trailing one showed no Recommended, and the card's three-line cut
+    // then hid the marker itself.
+    val trailing = AnswerModel.parts(Choice("One amber cell at the row's right end, as drawn (recommended)", false, false, null))
+    check("a trailing (recommended) is marked and loses its suffix", trailing.recommended && trailing.head == "One amber cell at the row's right end, as drawn")
+    val shouted = AnswerModel.parts(Choice("(recommended) Lower case, leading", false, false, null))
+    check("the marker is read ignoring case", shouted.recommended && shouted.head == "Lower case, leading")
+    check("a mention of the word inside an option is not the marker",
+        !AnswerModel.parts(Choice("Take the (recommended) path's opposite, then decide", false, false, null)).recommended)
+    // S24 run 1, D5: the sheet's title and the bell's rows showed the
+    // question's marker ("... with? {single}").
+    check("a question's title loses its marker", AnswerModel.title("What does the board compare a seat's burl-mcp with? {single}") == "What does the board compare a seat's burl-mcp with?")
+    check("a stale multi's marker goes too", AnswerModel.title("Which? {multi stale}") == "Which?")
+    check("a title with no marker is unchanged", AnswerModel.title("Where does {it} go?") == "Where does {it} go?")
     val plain = AnswerModel.parts(Choice("Right", false, false, null))
     check("a plain option has nothing to fold", !plain.recommended && plain.head == "Right" && plain.detail == null)
     check("a field shows its label, not its blank", AnswerModel.parts(Choice("Other: ___", false, true, "Other: ")).head == "Other…")
@@ -99,6 +114,15 @@ fun main() {
     check("nothing waiting, no clause", SyncWords.bannerLine("h:1", 3, 0) == "h:1, 3 s. Nothing was sent.")
     check("no answer is the banner's", SyncWords.unreachable("No answer from http://h:7373: nothing was sent. The host may not be serving."))
     check("a refusal is not", !SyncWords.unreachable("the host answered 403: wrong code") && !SyncWords.unreachable(null))
+
+    // --- The pill's taps (S24 run 1, D1) ---
+    // Tree and the magnifier open the drawer; with it open, either closes
+    // it, as Paul reached for them to do ("the tree button and seach do not
+    // toggle so thats why i hit back to close them").
+    check("Tree opens a closed drawer", Gestures.pillTap(false, false) == Gestures.Drawer.OPEN)
+    check("the magnifier opens it searching", Gestures.pillTap(false, true) == Gestures.Drawer.OPEN_SEARCHING)
+    check("Tree closes an open drawer", Gestures.pillTap(true, false) == Gestures.Drawer.CLOSE)
+    check("the magnifier closes an open drawer", Gestures.pillTap(true, true) == Gestures.Drawer.CLOSE)
 
     // --- The gestures (1588 §3) ---
     check("pull down at the top syncs", Gestures.pullToSync(true, 5f, 200f, 150f))

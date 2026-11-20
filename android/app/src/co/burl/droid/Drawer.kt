@@ -35,7 +35,7 @@ class Drawer(private val a: Activity, private val s: Screens) {
     // search box focused and the keyboard up.
     fun build(model: TreeModel, title: String, subline: String, showing: Long?,
               onOpen: (TreeModel.Row) -> Unit, onOpenLink: (BurlLink) -> Unit,
-              onLink: () -> Unit, onClose: () -> Unit, focusSearch: Boolean = false): View {
+              onLink: () -> Unit, onClose: () -> Unit, focusSearch: Boolean = false, bottomRoom: Int = 0): View {
         showing?.let { expanded += model.ancestors(it) }
         val over = FrameLayout(a)
         over.addView(View(a).apply {
@@ -47,6 +47,9 @@ class Drawer(private val a: Activity, private val s: Screens) {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Palette.BG)
             isClickable = true // a tap on the panel never reaches the scrim
+            // The pill floats over the drawer, as the way to close it (S24 run
+            // 1, D1 and D9), so the panel keeps room for it at its foot.
+            setPadding(0, 0, 0, bottomRoom)
         }
         panel.addView(s.text(title, 18f, bold = true).apply {
             isSingleLine = true; ellipsize = TextUtils.TruncateAt.END

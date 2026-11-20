@@ -564,7 +564,7 @@ module Burl
         @window_closed = true if close_pressed
         # Plan 196 S3-5 (P3b): a quit waits for every export, running and
         # queued, and the save zone says "finishing ..., then quitting".
-        (@quit_requested || @window_closed) && !exports_pending? && ready_to_quit?
+        (@quit_requested || @window_closed) && !exports_pending? && !held_after_exports? && ready_to_quit?
       end
 
       @window_closed = false
@@ -5472,6 +5472,9 @@ module Burl
         # (burl-support2, F1). Closed here, before any draw, whatever left
         # the editor -- Esc, a click, a mode another arm set.
         close_stale_recipe_complete!
+        # Plan 285 GUIDEHELDSWITCH: a switch and copies held behind a refused
+        # guidance leave go on once the box is left (app_export_jobs.cr).
+        resume_held_switch!
         @frame += 1
         @elapsed += frame_seconds
         # Plan 409 slice 4: the open note's dwell runs on the same `dt`.

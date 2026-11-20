@@ -266,19 +266,27 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_UP -> {
                     val dx = e.x - downX; val dy = e.y - downY
                     val edges = systemGestures()
+                    val edge = maxOf(edges.left, edges.right, (24 * density).toInt()).toFloat()
+                    // Each decision's inputs, for the device run: on the S24 a
+                    // thumb's swipe right did nothing while adb's opened the
+                    // tree (S24 run 1, D7), and only these numbers can say why.
+                    Log.d(TAG, "gesture page: down=($downX,$downY) d=($dx,$dy) top=$atTop edge=$edge width=${web.width} density=$density")
                     if (Gestures.pullToSync(atTop, dx, dy, 120 * density)) startSync()
-                    else if (dx > 0 && Gestures.swipeForTree(downX, web.width.toFloat(), maxOf(edges.left, edges.right, (24 * density).toInt()).toFloat(),
-                            false, dx, dy, 110 * density)) {
+                    else if (dx > 0 && Gestures.swipeForTree(downX, web.width.toFloat(), edge, false, dx, dy, 110 * density)) {
                         // Whether the finger went down on something that scrolls
                         // sideways (a wide table, a code block): asked of the page,
                         // which knows, then decided with that answer.
                         val x = downX / web.scale; val y = downY / web.scale
                         web.evaluateJavascript(SIDE_SCROLL_JS.replace("__X__", x.toString()).replace("__Y__", y.toString())) { side ->
-                            if (Gestures.swipeForTree(downX, web.width.toFloat(), maxOf(edges.left, edges.right, (24 * density).toInt()).toFloat(),
-                                    side == "true", dx, dy, 110 * density)) openDrawer()
+                            val open = Gestures.swipeForTree(downX, web.width.toFloat(), edge, side == "true", dx, dy, 110 * density)
+                            Log.d(TAG, "gesture tree: side-scroller=$side open=$open")
+                            if (open) openDrawer()
                         }
                     }
                 }
+                // Something above the page took the gesture: the listener sees
+                // no lift at all, which a device run cannot tell from a refusal.
+                MotionEvent.ACTION_CANCEL -> Log.d(TAG, "gesture page: cancelled at (${e.x},${e.y})")
             }
             false
         }
@@ -327,10 +335,20 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY }
                 MotionEvent.ACTION_UP -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
-                    val height = resources.displayMetrics.heightPixels.toFloat()
-                    if (Gestures.swipeToAnswer(true, downY, height, systemGestures().bottom.toFloat(), dx, dy, 48 * density)) openAnswers()
+                    // The window's own height, in the screen coordinates rawY is
+                    // in. displayMetrics.heightPixels leaves out the navigation
+                    // bar, and the home zone below is that bar again under
+                    // three-button navigation, so the Answer target sat on the
+                    // line it was refused at (S24 run 1, D7; to confirm by
+                    // this log on the next run).
+                    val height = windowManager.currentWindowMetrics.bounds.height().toFloat()
+                    val home = systemGestures().bottom.toFloat()
+                    val swipe = Gestures.swipeToAnswer(true, downY, height, home, dx, dy, 48 * density)
+                    Log.d(TAG, "gesture answer: down=($downX,$downY) d=($dx,$dy) height=$height metrics=${resources.displayMetrics.heightPixels} home=$home swipe=$swipe")
+                    if (swipe) openAnswers()
                     else if (kotlin.math.abs(dx) < 12 * density && kotlin.math.abs(dy) < 12 * density) v.performClick()
                 }
+                MotionEvent.ACTION_CANCEL -> Log.d(TAG, "gesture answer: cancelled")
             }
             true
         }

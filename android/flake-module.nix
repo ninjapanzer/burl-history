@@ -186,6 +186,12 @@
           java -cp syncoutcome-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar SyncOutcomeTestKt
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/LocalNetwork.kt test/LocalNetworkTest.kt -d localnet-test.jar
           java -cp localnet-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar LocalNetworkTestKt
+          # REVIEW 1588's screens: the bell, the answer sheet, sync's words and
+          # the four gestures (DROID-SCREENS).
+          kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/BellModel.kt app/src/co/burl/droid/AnswerModel.kt \
+            app/src/co/burl/droid/SyncWords.kt app/src/co/burl/droid/Gestures.kt app/src/co/burl/droid/TreeModel.kt \
+            app/src/co/burl/droid/BurlLink.kt test/MobileTest.kt -d mobile-test.jar
+          java -cp mobile-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar MobileTestKt
           cd app
           kotlinc -no-reflect -jvm-target 17 -cp "$JAR" src -d classes.jar
           mkdir dex

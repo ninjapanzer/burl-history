@@ -46,7 +46,7 @@ end
 
 describe "a lone _, a # inside a line, a lone \" and a > in a sequence text" do
   it "has the fixtures it was measured on" do
-    PlainCharsSpec.names.size.should eq(46)
+    PlainCharsSpec.names.size.should eq(48)
     PlainCharsSpec.designs.should eq(%w(announce-mcp-to-ui-proposed announce-ui-peers-proposed concurrent-line-writing-observed event-bus-in-process-proposed))
   end
 

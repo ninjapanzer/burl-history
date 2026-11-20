@@ -1222,9 +1222,11 @@
           # build has been exercised, but the render goldens are pinned to
           # llvmpipe and cannot run there (ui/spec/render/README.md), so
           # `nix run .#verify-render` on a real Mac is the only coverage
-          # that path has. x86_64-darwin stays out for the separate
-          # nixpkgs reason the root flake gives.
-          platforms = lib.platforms.linux ++ [ "aarch64-darwin" ];
+          # that path has. x86_64-darwin is listed so the Intel trial
+          # (plan 282) can build at all; nothing has run on an Intel Mac,
+          # so that is not a promise, and the root flake says why that
+          # system takes a different nixpkgs.
+          platforms = lib.platforms.linux ++ [ "aarch64-darwin" "x86_64-darwin" ];
         };
       } // lib.optionalAttrs isDarwin {
         # A mkDerivation ARGUMENT, inside the parens, so it reaches the builder

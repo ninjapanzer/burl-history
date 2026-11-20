@@ -55,14 +55,18 @@ end
 
 describe "a lone _, a # inside a line, a lone \" and a > in the other places" do
   it "has the fixtures it was measured on" do
-    PlainPlacesSpec.names.size.should eq(109)
+    PlainPlacesSpec.names.size.should eq(110)
   end
 
   PlainPlacesSpec.names.each do |name|
     it "draws #{name} as the oracle does" do
       o = File.read(PlainPlacesSpec::DIR / "plain2-#{name}.svg")
       s = PlainPlacesSpec.svg(File.read(PlainPlacesSpec::DIR / "plain2-#{name}.puml"))
-      (SvgGeometry.difference(o, s) || SvgGeometry.size_difference(o, s)).should be_nil
+      # 1.2026.10 draws a group's border twice; a group page drops the
+      # copy, as render_monospace_spec's do (plan 1354).
+      group = name.starts_with?("group-") || name.starts_with?("alt-") || name.starts_with?("else-")
+      SvgGeometry.difference(o, s, drop_body_frames: group).should be_nil
+      SvgGeometry.size_difference(o, s, drop_body_frames: group).should be_nil
       PlainPlacesSpec.styles(s).should eq(PlainPlacesSpec.styles(o))
     end
   end

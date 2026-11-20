@@ -73,6 +73,7 @@ must be true of the frame, such as which row is selected.
 | `burl-region-check-selftest` | The two region checks can find a promised region that is not drawn, and the reverse. | A region check stopped detecting, so `burl-region-promises` cannot be trusted. |
 | `burl-action-names` | Every action a control or key binding names is one the app defines. | A name is misspelled or its action was removed; clicking that control would raise. |
 | `burl-help-keys` | The chords on the `Keys:` line of `burl --help` have rows in the keymap. | `--help` advertises a key that moved or is gone. |
+| `burl-cli-help` | `burl-mcp` and `burl-ui`, as built, answer `--help` and `-h` with their usage on stdout and exit 0. | A help flag is refused or read as a file name, or the help names a menu the window does not show. |
 | `burl-merge-input` | The merge editor's Resolution pane stays wired to typed characters, copy, cut and select-all. | One of those wirings was removed or its method renamed. |
 | `burl-tree-press` | A press on the tree is dispatched from one place, so a modal overlay keeps swallowing presses on the tree behind it. | A second caller appeared, or the one caller is gone. |
 | `burl-gl-primitives` | No raylib line or triangle call is used outside an allowlist. Those draw differently into a texture than into the window. | A new call was added; use an allowlisted primitive, or add the call to the list with its reason. |

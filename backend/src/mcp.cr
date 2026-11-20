@@ -46,15 +46,16 @@ Log.setup do |c|
   c.bind "burl-otel.*", :warn, stderr
 end
 
-def usage
-  STDERR.puts "usage: burl-mcp PATH.burl [--as NAME]"
-  STDERR.puts "       burl-mcp --version"
-  STDERR.puts
-  STDERR.puts "Serves the Model Context Protocol over stdin/stdout against"
-  STDERR.puts "an existing burl database. Launched by an MCP client, not by hand."
-  STDERR.puts "--as names this agent's writes and remarks; without it they are \"burl-mcp on <host>\"."
-  STDERR.puts "A name of 32 hex characters is refused: that is how a person's device id reads."
-  exit 1
+def usage(io : IO = STDERR, status : Int32 = 1)
+  io.puts "usage: burl-mcp PATH.burl [--as NAME]"
+  io.puts "       burl-mcp (--version|-v)"
+  io.puts "       burl-mcp (--help|-h)"
+  io.puts
+  io.puts "Serves the Model Context Protocol over stdin/stdout against"
+  io.puts "an existing burl database. Launched by an MCP client, not by hand."
+  io.puts "--as names this agent's writes and remarks; without it they are \"burl-mcp on <host>\"."
+  io.puts "A name of 32 hex characters is refused: that is how a person's device id reads."
+  exit status
 end
 
 # Plan 282 slice A: "which version is installed" must answer without a
@@ -65,6 +66,11 @@ if ARGV == ["--version"] || ARGV == ["-v"]
   puts "burl-mcp #{Burl::VERSION}"
   exit 0
 end
+
+# Asked for, the usage is the answer: stdout and exit 0, as burl-ui's
+# --help. Before this, `--help` was taken for a PATH and refused as "no
+# such database: --help" (burl-docs' man-page pass).
+usage(STDOUT, 0) if ARGV == ["--help"] || ARGV == ["-h"]
 
 as_name, rest = Burl::Attribution.split_as(ARGV) || usage
 path = rest[0]?

@@ -1855,6 +1855,33 @@
           touch $out
         '';
 
+        # `checks.burl-cli-help`: `--help` and `-h` on the built burl-mcp and
+        # burl-ui print the usage on stdout and exit 0, with nothing on
+        # stderr. burl-mcp took `--help` for a database path and refused it,
+        # exit 1; burl-ui's help named a `☰` menu, a glyph the font cannot
+        # draw, which is why the footer's button says "menu". Read off the
+        # binaries, not the source, because what was wrong was the
+        # behaviour a person runs into (burl-docs' man-page pass).
+        burl-cli-help = pkgs.runCommand "burl-cli-help" { } ''
+          fail() { echo "burl-cli-help: $*" >&2; exit 1; }
+          asks() { # NAME BINARY FLAG: runs it, and requires rc 0 and a quiet stderr
+            rc=0
+            "$2" "$3" >out 2>err || rc=$?
+            [ "$rc" = 0 ] || fail "$1 $3 exited $rc; stderr: $(cat err)"
+            [ ! -s err ] || fail "$1 $3 wrote to stderr: $(cat err)"
+          }
+          for flag in --help -h; do
+            asks burl-mcp ${config.packages.burl-mcp}/bin/burl-mcp "$flag"
+            grep -q '^usage: burl-mcp PATH.burl' out || fail "burl-mcp $flag printed no usage: $(cat out)"
+            asks burl-ui ${config.packages.burl-ui}/bin/burl-ui "$flag"
+            grep -q '^Usage: burl-ui' out || fail "burl-ui $flag printed no usage: $(cat out)"
+            if grep -qF '☰' out; then fail "burl-ui $flag names the ☰ menu, which is drawn as \"menu\""; fi
+            grep -qF 'Save as... in the menu (F10' out || fail "burl-ui $flag does not say where Save as... is"
+          done
+          echo "burl-cli-help: burl-mcp and burl-ui answer --help and -h with their usage, exit 0"
+          touch $out
+        '';
+
         # `checks.burl-action-names`: every action name the UI spells as
         # a string literal is a key `App#build_actions` defines (#561).
         #

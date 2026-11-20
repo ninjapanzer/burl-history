@@ -156,6 +156,10 @@ module Burl
     # repair-guidance found a doubled guidance, and wrote nothing.
     DOUBLED = 3
 
+    # The verbs `guidance PATH NOTE VERB` takes, in the order the usage
+    # lists them.
+    GUIDANCE_VERBS = %w[show accept unaccept stop unstop enable disable]
+
     USAGE = <<-TEXT
       usage: burl-backend (create|open) PATH
              burl-backend (report|merge) PATH COPY
@@ -182,6 +186,8 @@ module Burl
                                      [--links-out=true|false] [--backlinks=true|false]
                                      [--guidance=true|false]
              burl-backend serve PATH [--bind=ADDRESS] [--port=N]
+                                     [--receive=true|false] [--forks=true|false]
+                                     [--no-migrate=true|false]
              burl-backend roots URL --code=NNNNNN [--fingerprint=SHA256:...]
              burl-backend fetch URL DESTINATION --code=NNNNNN
                                                 [--fingerprint=SHA256:...]
@@ -197,7 +203,7 @@ module Burl
              burl-backend rehydrate PATH URL --code=NNNNNN
                                              [--fingerprint=SHA256:...]
                                              [--resume=true|false]
-             burl-backend --version
+             burl-backend (--version|-v)
 
       NOTE is a note id or a 32-character stable id.
       stats, tasks, export, snapshot and absent write one JSON object per
@@ -227,7 +233,11 @@ module Burl
 
       serve listens until interrupted and prints the code a client needs.
       It binds 127.0.0.1 unless --bind names something else -- reaching
-      the LAN is a second, explicit decision (ADR-0034).
+      the LAN is a second, explicit decision (ADR-0034). Each of these is
+      off unless set to true: --receive lets a device holding the code
+      send a .burl back to be merged, --forks lets it ask for a fork of a
+      note, and --no-migrate refuses a notebook in another format,
+      unchanged, rather than migrating it.
 
       fetch resumes an interrupted transfer from .DESTINATION.part unless
       --resume=false, which discards it and starts over.
@@ -328,6 +338,12 @@ module Burl
         # authorisation and must not be read as any.
       when "guidance"
         return usage(stderr) unless rest.size == 3
+        # Checked before anything opens the file: an unknown verb is a
+        # usage error, and opening is what migrates (REVIEW 1586).
+        unless GUIDANCE_VERBS.includes?(rest[2])
+          stderr.puts "unknown guidance verb #{rest[2].inspect} (#{GUIDANCE_VERBS.join("|")})"
+          return REFUSED
+        end
         guidance_verb(rest[0], rest[1], rest[2], stdout, stderr)
         0
       else
@@ -1103,8 +1119,7 @@ module Burl
         when "show"
           guidance_show(guidance, note, path, stdout)
         else
-          stderr.puts "unknown guidance verb #{verb.inspect} " \
-                      "(show|accept|unaccept|stop|unstop|enable|disable)"
+          raise "guidance verb #{verb.inspect} passed the dispatch's check but has no arm"
         end
       end
     end

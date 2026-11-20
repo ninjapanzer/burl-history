@@ -123,6 +123,47 @@ describe Burl::CLI do
       cli("--version", "x.burl").status.should eq(Burl::CLI::REFUSED)
     end
 
+    it "names -v beside --version in the usage" do
+      Burl::CLI::USAGE.should contain("burl-backend (--version|-v)")
+    end
+
+    # Every flag a verb parses is spelled out in the usage as `--name=`.
+    # The flag lists are read from the source, so a flag added to a verb
+    # and not to the usage fails here. `serve`'s `--receive`, `--forks`
+    # and `--no-migrate` were the gap (burl-docs' man-page pass).
+    it "spells out every flag the verbs parse" do
+      source = File.read(File.join(__DIR__, "..", "src", "burl", "cli.cr"))
+      flags = source.scan(/options\(argv, %w\[([^\]]*)\]\)/).flat_map(&.[1].split)
+      flags.should contain("no-migrate")
+      flags.uniq.reject { |flag| Burl::CLI::USAGE.includes?("--#{flag}=") }.should be_empty
+    end
+
+    describe "guidance with a verb it does not have" do
+      it "refuses with a usage error and nothing on stdout" do
+        with_scratch_path do |path|
+          db = Burl::Database.create(path)
+          note = Burl::Notes.new(db.db).create(nil, "Guided", "body")
+          db.save
+          db.close
+          run = cli("guidance", path, note.id.to_s, "frob")
+          run.status.should eq(Burl::CLI::REFUSED)
+          run.stdout.should be_empty
+          run.stderr.should eq("unknown guidance verb \"frob\" " \
+                               "(show|accept|unaccept|stop|unstop|enable|disable)\n")
+          # The control: the same note and file take a verb it has.
+          cli("guidance", path, note.id.to_s, "show").status.should eq(Burl::CLI::OK)
+        end
+      end
+
+      it "refuses before opening the file" do
+        with_scratch_path do |path|
+          run = cli("guidance", path, "1", "frob")
+          run.stderr.should contain("unknown guidance verb \"frob\"")
+          File.exists?(path).should be_false
+        end
+      end
+    end
+
     it "refuses no arguments at all rather than indexing past the end" do
       Burl::CLI.run([] of String, IO::Memory.new, IO::Memory.new)
         .should eq(Burl::CLI::REFUSED)

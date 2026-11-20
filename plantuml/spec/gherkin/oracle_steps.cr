@@ -290,9 +290,13 @@ module OracleSteps
   end
 
   # Where pipe mode's ERROR report starts in `stderr`: the index of its
-  # `ERROR` line, or nil when there is none.
+  # `ERROR` line, the first one a position follows, or nil when there is
+  # none. Not the first line by rule: the JVM can write before it, and
+  # did in batch 22, a java.util.prefs warning (plan 1354's backlog,
+  # ORACLEPREFS; `oracle_error_report_spec.cr`).
   def self.error_report_start(stderr : String) : Int32?
-    stderr.lines.first? == "ERROR" ? 0 : nil
+    lines = stderr.lines
+    lines.each_index.find { |i| lines[i] == "ERROR" && lines[i + 1]?.try(&.to_i?) }
   end
 
   # An ERROR report's message: every line after its position.

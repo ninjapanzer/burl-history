@@ -311,6 +311,9 @@ class Manifest
   # predates #572, and the overlay invariant has nothing honest to compare
   # against, so the parse fails rather than falling back to the footer.
   getter content_h : Int32
+  # Raylib's pointer on the photographed frame (plan 285 HARNESSPOINTER);
+  # nil from a binary that did not write it.
+  getter pointer : {Int32, Int32}?
   getter panel : Array(Int32)
   getter background : RGB, highlight : RGB
   # The selected tree row's fill: `highlight`, except while the reading
@@ -956,6 +959,7 @@ class Manifest
     @window_w = j["window"]["w"].as_i
     @window_h = j["window"]["h"].as_i
     @content_h = j["content_h"].as_i
+    @pointer = j["pointer"]?.try { |p| {p["x"].as_i, p["y"].as_i} }
     @panel = ["x", "y", "w", "h"].map { |k| j["panel"][k].as_i }
     @background = RGB.from_json_array(j["colors"]["background"])
     @highlight = RGB.from_json_array(j["colors"]["highlight"])
@@ -2589,6 +2593,14 @@ class Rules
         want = parts[1].to_i
         check "expected #{want} rows, got #{@manifest.rows.size}" do
           @manifest.rows.size == want
+        end
+      when "pointer"
+        # `pointer X Y`: where raylib's pointer was on the photographed
+        # frame (plan 285 HARNESSPOINTER). A harness run pins it off the
+        # window (-1 -1) unless a `mouse-at:` step placed it.
+        pointer_want = {parts[1].to_i, parts[2].to_i}
+        check "expected pointer #{pointer_want}, got #{@manifest.pointer.inspect}" do
+          @manifest.pointer == pointer_want
         end
       when "mode"
         want = parts[1]

@@ -1366,6 +1366,9 @@ until app.leave_frame_loop?(Raylib.close_window?)
   # master; this change did not enumerate them. Since the per-action
   # rescue, those that come from an action are survived and named in the
   # footer.
+  # Plan 285 HARNESSPOINTER: a harness frame reads the pointer the script
+  # put there, or none, never Xvfb's (app_harness_pointer.cr).
+  app.pin_harness_pointer! if harness_run
   begin
     app.update
   rescue Burl::NewerFileRefused | Burl::UnknownSchemaRefused
@@ -1467,7 +1470,7 @@ until app.leave_frame_loop?(Raylib.close_window?)
     # Basename only, and after end_drawing: see the chdir note above for
     # the first, and the frame-count note for the second.
     Raylib.take_screenshot(File.basename(screenshot_path))
-    app.record_photographed_body!
+    app.record_photographed!
     break
   end
 end

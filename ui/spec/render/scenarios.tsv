@@ -7447,7 +7447,7 @@ decorate-hint-control	expand-all,down,pointer:507:498	4	1280x800
 decorate-shader-deleted	expand-all,down,decorate,decorate-pointer:383:300,decorate-pick,bind-down,remote-shader-delete:grain,bind-commit	4	1280x800
 # Entry (coordinator, 2026-10-07): `decorate` is accepted from Tree,
 # EditBody and Search. From the editor it leaves through leave_body_editor!...
-decorate-from-editor	expand-all,down,edit-body,decorate	4	1280x800
+decorate-from-editor	expand-all,down,edit-body,mouse-at:640:512,decorate	4	1280x800
 # ...and is ignored from Rename, EditGuidance and EditRemark, whose
 # drafts it would otherwise strand.
 decorate-refused-rename	expand-all,down,rename,type:Draft,decorate	4	1280x800
@@ -7508,7 +7508,7 @@ decorate-frozen-off	expand-all,down,decorate,decorate-panels,decorate-panels-dow
 # and only the script step's copy of it can answer the second, because a
 # script runs every step before the first `#update`.
 decorate-left-by-link	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-choose,follow-link:burl://note/0de00000000000000000000000000006#L3	4	1280x800
-decorate-left-reenter	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-choose,follow-link:burl://note/0de00000000000000000000000000006#L3,escape,decorate	4	1280x800
+decorate-left-reenter	expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-down,decorate-panels-choose,follow-link:burl://note/0de00000000000000000000000000006#L3,escape,mouse-at:640:512,decorate	4	1280x800
 
 # burl-3a's re-review of D1: the invariant released a frozen file browser
 # by closing it -- including the REAL one a scripted `open-database` had

@@ -644,6 +644,10 @@ module Burl
           # mouse, and the hover, the climb and the pick all read this.
           x_s, y_s = step[17..].split(':')
           script_decorate_pointer!(x_s.to_i, y_s.to_i)
+        elsif step.starts_with?("mouse-at:")
+          # "mouse-at:x:y" -- raylib's own pointer at (x, y) for every frame
+          # after, "mouse-at:off" back to none (plan 285 HARNESSPOINTER).
+          mouse_at_step!(step[9..])
         elsif step.starts_with?("pointer:")
           # "pointer:x:y" -- the body pane's hover at (x, y) for every frame
           # after, the coordinate twin of `body-link-hover:N` for things that

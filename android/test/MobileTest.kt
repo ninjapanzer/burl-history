@@ -150,6 +150,46 @@ fun main() {
     check("not an upward swipe", !Gestures.swipeAwayBanner(10f, -120f, 96f))
     check("not a mostly sideways swipe", !Gestures.swipeAwayBanner(200f, 120f, 96f))
 
+    // FIX B3 (REVIEW 1628, b3-refused-after, Paul: "Yes, as drawn"): a
+    // refused sync says why, and only "not paired" leads to pairing.
+    val b3Off = SyncWords.refusalBanner("receive-off", "the host answered 403: receiving is disabled on this host",
+        "Nixos Dev Box", "http://192.168.1.42:7373", 0, 1)
+    check("receiving off: what home is not doing", b3Off.title == "Nixos Dev Box is not taking changes")
+    check("receiving off: why, and what waits",
+        b3Off.line == "Its Serve panel lets no device send changes back. 1 answer waits on this phone.")
+    check("receiving off: Try again, and what to change there",
+        b3Off.act == SyncWords.Act.TRY_AGAIN && b3Off.why == SyncWords.Why.RECEIVE_OFF)
+    check("receiving off's sheet names B4's box", SyncWords.receiveHelp("Nixos Dev Box").any {
+        it.contains("“Let other devices send changes back”") })
+    val b3Other = SyncWords.refusalBanner("no-common-root", "the host answered 409: the drain was refused: no common root",
+        "Nixos Dev Box", "http://192.168.1.42:7373", 0, 1)
+    check("no shared history: home holds another copy", b3Other.title == "Nixos Dev Box holds another copy")
+    check("no shared history: why, and that the answer cannot reach it",
+        b3Other.line == "They share no history, so nothing can merge. 1 answer waits; it cannot reach this home.")
+    check("no shared history: offers a fresh copy, not pairing",
+        b3Other.act == SyncWords.Act.ADD_FRESH_COPY && b3Other.why == SyncWords.Why.NONE)
+    check("no shared history, two answers", SyncWords.refusalBanner("no-common-root", null, "h", "a", 0, 2).line
+        .endsWith("2 answers wait; they cannot reach this home."))
+    val b3Unlinked = SyncWords.refusalBanner("unlinked", "the host answered 401: not linked", "Nixos Dev Box", "a", 0, 1)
+    check("not paired: says so", b3Unlinked.title == "Not paired with Nixos Dev Box")
+    check("not paired: why, and the remedy",
+        b3Unlinked.line == "Home does not know this phone’s key now. Pair again to sync without a code.")
+    check("only not paired leads to pairing", b3Unlinked.act == SyncWords.Act.PAIR_AGAIN)
+    val b3Gone = SyncWords.refusalBanner(null, "No answer from http://192.168.1.42:7373: nothing was sent.",
+        "Nixos Dev Box", "http://192.168.1.42:7373", 0, 0)
+    check("no answer: as today", b3Gone.title == "No answer from Nixos Dev Box" &&
+        b3Gone.line == "http://192.168.1.42:7373, 0 s. Nothing was sent." && b3Gone.why == SyncWords.Why.UNREACHABLE)
+    val b3Plain = SyncWords.refusalBanner(null, "the host answered 500: the host could not answer that", "Nixos Dev Box", "a", 0, 0)
+    check("a refusal with no kind says home's words and never leads to pairing",
+        b3Plain.line.contains("the host could not answer that") && b3Plain.act == SyncWords.Act.TRY_AGAIN)
+    check("the buttons read as b3 draws them", SyncWords.actLabel(SyncWords.Act.TRY_AGAIN) == "Try again" &&
+        SyncWords.actLabel(SyncWords.Act.PAIR_AGAIN) == "Pair again" &&
+        SyncWords.actLabel(SyncWords.Act.ADD_FRESH_COPY) == "Add a fresh copy")
+    check("the why links read as b3 draws them", SyncWords.whyLabel(SyncWords.Why.UNREACHABLE) == "Why it might not answer ›" &&
+        SyncWords.whyLabel(SyncWords.Why.RECEIVE_OFF) == "What to change there ›")
+    check("no banner leads to pairing but not paired", listOf("receive-off", "no-common-root", null, "stopped", "something-new")
+        .none { SyncWords.refusalBanner(it, "x", "h", "a", 0, 0).act == SyncWords.Act.PAIR_AGAIN })
+
     if (failures > 0) {
         println("$failures check(s) failed")
         kotlin.system.exitProcess(1)

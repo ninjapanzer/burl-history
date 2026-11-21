@@ -605,9 +605,10 @@ class MainActivity : Activity() {
 
     // On the engine thread: what the person sees after a sync (REVIEW 1588
     // §6). It worked: the snackbar, with "See what" for the notes it brought
-    // in. Home did not answer: the banner at the foot, Try again under the
-    // thumb. Anything else (a wrong code, a different home) is the connect
-    // screen's to explain, as before.
+    // in. Home did not answer, or refused a paired phone's sync: a banner at
+    // the foot that says why (FIX B3, REVIEW 1628), and only "not paired"
+    // leads to pairing. A sync with a code that home refused (a wrong code,
+    // a different home) is the connect screen's to explain, as before.
     private fun onSyncOutcome(o: SyncOutcome, note: String, addr: String, seconds: Long, signed: Boolean = false) {
         syncing = false
         chipState = when {
@@ -618,7 +619,7 @@ class MainActivity : Activity() {
         if (!o.ok) {
             runOnUiThread {
                 showNotebook()
-                if (SyncWords.unreachable(o.problem)) showBanner(note, addr, seconds, o.pending)
+                if (signed || SyncWords.unreachable(o.problem)) showRefusal(o, note, addr, seconds)
                 else {
                     val waiting = when (o.pending) {
                         0 -> ""
@@ -626,8 +627,7 @@ class MainActivity : Activity() {
                         -1 -> " Your answers wait on this phone."
                         else -> " ${o.pending} answers wait on this phone."
                     }
-                    if (signed) pairScreen(PairFrom.Sync(note), "Nothing was sent: ${o.problem}.$waiting")
-                    else connect(Purpose.Sync(note), "Nothing was sent: ${o.problem}.$waiting")
+                    connect(Purpose.Sync(note), "Nothing was sent: ${o.problem}.$waiting")
                 }
             }
             return
@@ -644,13 +644,25 @@ class MainActivity : Activity() {
         }
     }
 
-    // The unreachable banner at the foot (6-sync.png C).
-    private fun showBanner(note: String, addr: String, seconds: Long, pending: Int) {
+    // The banner at the foot for a sync that failed: unreachable
+    // (6-sync.png C) or refused (b3-refused-after), as SyncWords says.
+    private fun showRefusal(o: SyncOutcome, note: String, addr: String, seconds: Long) {
         val home = CopyAge.homeName(prefs.getString("home", null), address())
-        showFoot(views.banner(SyncWords.bannerTitle(home), SyncWords.bannerLine(addr, seconds, pending),
-            onTryAgain = { clearFoot(); startSync() },
-            onWhy = { openSheet(views.helpBody(home, addr)) },
-            onClose = { clearFoot() }), hideAfterMs = SyncWords.BANNER_HIDE_MS)
+        val b = SyncWords.refusalBanner(o.refusal, o.problem, home, addr, seconds, o.pending)
+        val onAction: (() -> Unit)? = when (b.act) {
+            SyncWords.Act.TRY_AGAIN -> { { clearFoot(); startSync() } }
+            SyncWords.Act.PAIR_AGAIN -> { { clearFoot(); pairScreen(PairFrom.Sync(note), null) } }
+            // "Add a fresh copy" opens m3, which DROID-MULTI builds. Until
+            // then this banner says why and offers nothing.
+            SyncWords.Act.ADD_FRESH_COPY -> null
+        }
+        val onWhy: (() -> Unit)? = when (b.why) {
+            SyncWords.Why.UNREACHABLE -> { { openSheet(views.helpBody(home, addr)) } }
+            SyncWords.Why.RECEIVE_OFF -> { { openSheet(views.receiveHelpBody(home)) } }
+            SyncWords.Why.NONE -> null
+        }
+        showFoot(views.banner(b.title, b.line, onAction, onWhy, onClose = { clearFoot() },
+            whyLabel = SyncWords.whyLabel(b.why), actionLabel = SyncWords.actLabel(b.act)), hideAfterMs = SyncWords.BANNER_HIDE_MS)
     }
 
     // On the engine thread: open the copy held and show it.
@@ -995,7 +1007,7 @@ class MainActivity : Activity() {
     private fun showStopped(name: String, pending: Int) {
         val home = CopyAge.homeName(prefs.getString("home", null), address())
         showFoot(views.banner(KeyWords.stoppedTitle(home), KeyWords.stoppedLine(home, pending),
-            onTryAgain = { clearFoot(); startSync() },
+            onAction = { clearFoot(); startSync() },
             onWhy = { openSheet(keyScreens.stoppedHelp(home, name)) },
             onClose = { clearFoot() },
             whyLabel = "What does stopped mean? ›"), hideAfterMs = SyncWords.BANNER_HIDE_MS)

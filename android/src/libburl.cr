@@ -190,14 +190,19 @@ module BurlJni
 
   # Runs `block`, and answers `ok:<its value>` or `error:<message>`, or
   # `stopped:<message>` when home refused this phone because it was
-  # stopped there (REVIEW 1625 Q3, frame k8). On the wrong thread it
-  # answers a literal, which allocates nothing.
-  def self.answer(env : LibJNI::JNIEnv, & : -> String) : Void*
+  # stopped there (REVIEW 1625 Q3, frame k8). With `kinds`, a refusal home
+  # named a kind for answers `refused:<kind>\t<message>` (FIX B3, REVIEW
+  # 1628: unlinked, receive-off, no-common-root). Only the signed sync asks:
+  # every other caller reads "error:", so it keeps getting that. On the
+  # wrong thread it answers a literal, which allocates nothing.
+  def self.answer(env : LibJNI::JNIEnv, kinds : Bool = false, & : -> String) : Void*
     return to_jstring(env, "error:called off the engine thread; nothing was done") unless owner?
     result = begin
       "ok:#{yield}"
     rescue ex : Burl::Serve::Client::Stopped
       "stopped:#{ex.detail || ex.message}"
+    rescue ex : Burl::Serve::Client::Refused
+      (kind = ex.refusal) && kinds ? "refused:#{kind}\t#{ex.message}" : "error:#{ex.message}"
     rescue ex
       "error:#{ex.message || ex.class.name}"
     end
@@ -547,7 +552,7 @@ end
 # key over the host key it pinned then. Answers as Engine.sync does, or
 # "stopped:" when home has stopped this phone (k8).
 fun jni_sync_signed = "Java_co_burl_droid_Engine_syncSigned"(env : LibJNI::JNIEnv, this : Void*, app_dir : Void*, note : Void*, listener : Void*, key : Void*, raw : Void*, name : Void*) : Void*
-  BurlJni.answer(env) do
+  BurlJni.answer(env, kinds: true) do
     dir = BurlJni.from_jstring(env, app_dir)
     paired = Burl::PhoneEngine.paired(dir) || raise Burl::PhoneEngine::Refused.new("this phone is not paired with home yet")
     credential = Burl::PhoneEngine.credential(dir, BurlJni.signer(env, key, raw, name))

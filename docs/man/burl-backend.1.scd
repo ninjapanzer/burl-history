@@ -23,6 +23,7 @@ burl-backend - headless CLI against a .burl notes database
 *burl-backend* *snapshot* _PATH_ _DESTINATION_ [--without-attachments=true|false]++
 *burl-backend* *fork* _PATH_ _NOTE_ _DESTINATION_ [--children=true|false] [--depth=_N_|--depth=all] [--links-out=true|false] [--backlinks=true|false] [--guidance=true|false]++
 *burl-backend* *serve* _PATH_ [--bind=_ADDRESS_] [--port=_N_] [--receive=true|false] [--forks=true|false] [--no-migrate=true|false]++
+*burl-backend* *router* (attach _PATH_[=_NAME_]|detach _NAME_|pause _NAME_|resume _NAME_|list)++
 *burl-backend* *roots* _URL_ --code=_NNNNNN_ [--fingerprint=_SHA256:..._]++
 *burl-backend* *fetch* _URL_ _DESTINATION_ --code=_NNNNNN_ [--fingerprint=_SHA256:..._] [--resume=true|false]++
 *burl-backend* *related* _PATH_ _URL_ --code=_NNNNNN_ [--fingerprint=_SHA256:..._]++
@@ -291,6 +292,28 @@ assistant: *burl-mcp*(1) offers no tool that merges or resolves.
 	MCP tools, on purpose: an assistant that could accept or stop
 	guidance could lift its own constraints. An assistant with a shell
 	can still run them, so this is a speed bump and not authorization.
+
+*router* (*attach* _PATH_[*=*_NAME_]|*detach* _NAME_|*pause* _NAME_|*resume* _NAME_|*list*)
+	Change the notebooks a router serves, and list them. A router is one
+	machine serving several notebooks, each answered under
+	*/n/*_NAME_*/*. *attach* saves _PATH_ in *router.json* beside
+	*identity.json* under _NAME_, which defaults to the file name in
+	lowercase letters, digits and hyphens: *My Recipes.burl* becomes
+	*my-recipes*. It refuses a file that is not a notebook in this
+	build's format, as *serve --no-migrate=true* does, a name or a file
+	that is already attached, and a name that is not 1 to 63 lowercase
+	letters, digits and hyphens. *detach* forgets the notebook and leaves
+	its file, and the keys paired with it, as they were. *pause* keeps it
+	attached and stops answering for it; *resume* undoes that. *list*
+	prints each notebook's name, state, address and file. The states are
+	*serving*, *paused*, *missing* (the file is gone), *failed* and, with
+	no router service running, *not serving*.
+
+	Each verb goes to a running router service over its control socket,
+	which only your user can open: *$XDG_RUNTIME_DIR/burl-router.sock*,
+	or *burl-router.sock* in the burl config directory; set
+	*BURL_ROUTER_SOCKET* to use another path. With no service running,
+	the verbs change the saved list instead.
 
 *roots* _URL_ *--code=*_NNNNNN_ [*--fingerprint=*_SHA256:..._]
 	Ask a running *serve* what it is related to, without downloading

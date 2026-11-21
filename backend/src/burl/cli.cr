@@ -15,6 +15,7 @@ require "./guidance_repair"
 # (ADR-0034 §6, amended 2026-09-06 for #394). `serve_spec.cr` asserts
 # both requires.
 require "./serve"
+require "./router"
 
 module Burl
   # The command surface of `burl-backend` — reintegration (#149) driven
@@ -182,6 +183,8 @@ module Burl
                                      [--links-out=true|false] [--backlinks=true|false]
                                      [--guidance=true|false]
              burl-backend serve PATH [--bind=ADDRESS] [--port=N]
+             burl-backend router attach PATH[=NAME] | detach NAME | pause NAME
+                                 | resume NAME | list
              burl-backend roots URL --code=NNNNNN [--fingerprint=SHA256:...]
              burl-backend fetch URL DESTINATION --code=NNNNNN
                                                 [--fingerprint=SHA256:...]
@@ -228,6 +231,10 @@ module Burl
       serve listens until interrupted and prints the code a client needs.
       It binds 127.0.0.1 unless --bind names something else -- reaching
       the LAN is a second, explicit decision (ADR-0034).
+
+      router attach, detach, pause, resume and list change the notebooks a
+      router serves. With no router service running they change the saved
+      list, which the service serves when it starts.
 
       fetch resumes an interrupted transfer from .DESTINATION.part unless
       --resume=false, which discards it and starts over.
@@ -437,6 +444,7 @@ module Burl
         # `rest` whole: their arity is only knowable after the flags are
         # lifted out.
       when "serve"     then serve(rest, stdout, stderr)
+      when "router"    then Router::CLI.run(rest, stdout, stderr)
       when "roots"     then peer_roots(rest, stdout, stderr)
       when "fetch"     then fetch(rest, stdout, stderr)
       when "related"   then related(rest, stdout, stderr)

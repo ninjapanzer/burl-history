@@ -167,6 +167,9 @@
           export HOME=$TMPDIR
           BT=$(echo ${sdkRoot}/build-tools/*)
           JAR=$(echo ${sdkRoot}/platforms/*/android.jar)
+          # The phone key's two byte formats (DROID-KEY, note 1624).
+          kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/KeyFormats.kt test/KeyFormatsTest.kt -d keyformats-test.jar
+          java -cp keyformats-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar KeyFormatsTestKt
           # The chip's and the tree header's words (DROID-SCREENS).
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/CopyAge.kt test/CopyAgeTest.kt -d copyage-test.jar
           java -cp copyage-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar CopyAgeTestKt
@@ -293,18 +296,25 @@
       };
       # A throwaway Keystore probe (SLICE DROID-KEY, step 1): package
       # co.burl.keyprobe, so it installs beside the app and never touches it.
-      # Test-signed with a throwaway key; uninstall it after the run.
+      # Test-signed with a throwaway key; uninstall it after the run. It
+      # compiles the app's own PhoneKey.kt and KeyFormats.kt, so a device
+      # run checks the class the app uses, in a package that holds none of
+      # Paul's data.
       keyprobe = pkgs.stdenv.mkDerivation {
         pname = "burl-android-keyprobe";
         version = "0.1.0";
-        src = lib.fileset.toSource { root = ./.; fileset = ./keyprobe; };
+        src = lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions [ ./keyprobe ./app/src/co/burl/droid/PhoneKey.kt ./app/src/co/burl/droid/KeyFormats.kt ];
+        };
         nativeBuildInputs = [ pkgs.kotlin pkgs.jdk17 pkgs.zip ];
         buildPhase = ''
           export HOME=$TMPDIR
           BT=$(echo ${sdkRoot}/build-tools/*)
           JAR=$(echo ${sdkRoot}/platforms/*/android.jar)
           cd keyprobe
-          kotlinc -no-reflect -jvm-target 17 -cp "$JAR" Probe.kt -d classes.jar
+          kotlinc -no-reflect -jvm-target 17 -cp "$JAR" Probe.kt ../app/src/co/burl/droid/PhoneKey.kt \
+            ../app/src/co/burl/droid/KeyFormats.kt -d classes.jar
           mkdir dex
           java -cp $BT/lib/d8.jar com.android.tools.r8.D8 --release --min-api 35 --lib "$JAR" \
             --output dex classes.jar ${pkgs.kotlin}/lib/kotlin-stdlib.jar

@@ -42,6 +42,13 @@ class Probe : Activity() {
         val msg = intent.getStringExtra("msg")?.let(::unhex) ?: "burl keyprobe".toByteArray()
         say("device ${android.os.Build.MODEL} sdk ${android.os.Build.VERSION.SDK_INT}")
         say("msg ${hex(msg)}")
+        if (intent.getStringExtra("only") == "phonekey") {
+            phoneKey(msg)
+            File(filesDir, "results.txt").writeText(out.toString())
+            say("done")
+            setContentView(ScrollView(this).apply { addView(TextView(this@Probe).apply { text = out }) })
+            return
+        }
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val variants: List<Triple<String, String, AlgorithmParameterSpec?>> = listOf(
             Triple("v1", "EC", ECGenParameterSpec("ed25519")),
@@ -93,6 +100,25 @@ class Probe : Activity() {
         } catch (e: Throwable) {
             say("$tag $alg spec=${spec?.javaClass?.simpleName} strongbox=$strongBox gen FAIL ${e.javaClass.name}: ${e.message}")
             e.cause?.let { say("$tag   cause ${it.javaClass.name}: ${it.message}") }
+        }
+    }
+
+    // The app's own PhoneKey (co.burl.droid.PhoneKey), run in this package:
+    // a read-only load before any key exists, then make, reload, and sign.
+    private fun phoneKey(msg: ByteArray) {
+        val before = co.burl.droid.PhoneKey.load(create = false)
+        say("pk read-only before: ${if (before == null) "none" else before.javaClass.simpleName}")
+        val first = co.burl.droid.PhoneKey.load()
+        val second = co.burl.droid.PhoneKey.load()
+        for ((tag, loaded) in listOf("pk1" to first, "pk2" to second)) {
+            when (loaded) {
+                is co.burl.droid.PhoneKey.Loaded.Ok -> {
+                    val sig = loaded.key.sign(msg)
+                    say("$tag ok raw ${hex(loaded.key.publicKey)} level ${loaded.key.level} sig ${sig.size} ${hex(sig)}")
+                }
+                is co.burl.droid.PhoneKey.Loaded.Refused -> say("$tag refused: ${loaded.reason}")
+                null -> say("$tag null")
+            }
         }
     }
 

@@ -547,7 +547,10 @@ class MainActivity : Activity() {
         busy("Pulling $label…")
         engine.execute {
             if (opened) { Log.i(TAG, "close: ${Engine.close()}"); opened = false }
-            val target = copyFile()
+            // An added notebook's directory is cleared by startAdd and made here,
+            // where the pull first writes into it (desk test 1639, 17:08: "No such
+            // file or directory" for nb1/phone.burl.pulling.part).
+            val target = copyFile().also { it.parentFile?.mkdirs() }
             cancelRequested = false; loggedAt = 0L
             val answer = Engine.pull(baseUrl(addr), code, note, target.path, applicationInfo.dataDir, pullProgress)
             Log.i(TAG, "pull $note from $addr: $answer")

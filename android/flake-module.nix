@@ -170,6 +170,10 @@
           # The phone key's two byte formats (DROID-KEY, note 1624).
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/KeyFormats.kt test/KeyFormatsTest.kt -d keyformats-test.jar
           java -cp keyformats-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar KeyFormatsTestKt
+          # The words and decisions behind frames k1-k9 (REVIEW 1625).
+          kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/KeyWords.kt app/src/co/burl/droid/KeyFormats.kt \
+            test/KeyWordsTest.kt -d keywords-test.jar
+          java -cp keywords-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar KeyWordsTestKt
           # The chip's and the tree header's words (DROID-SCREENS).
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/CopyAge.kt test/CopyAgeTest.kt -d copyage-test.jar
           java -cp copyage-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar CopyAgeTestKt
@@ -246,7 +250,10 @@
           # libburl looks up PullProgress.onProgress(long, long) by name.
           awk '/Class descriptor/ { inside = /Lco\/burl\/droid\/PullProgress;/ } inside && /name *: \x27onProgress\x27/ { found = 1 } END { exit !found }' dex.txt \
             || { echo "R8 dropped PullProgress.onProgress, which libburl calls by name"; exit 1; }
-          echo "dex keeps the bridge's annotation, Engine's $n JNI methods ("$ms") and PullProgress.onProgress"
+          # And PhoneKey.sign(byte[]) (DROID-KEY).
+          awk '/Class descriptor/ { inside = /Lco\/burl\/droid\/PhoneKey;/ } inside && /name *: \x27sign\x27/ { found = 1 } END { exit !found }' dex.txt \
+            || { echo "R8 dropped PhoneKey.sign, which libburl calls by name"; exit 1; }
+          echo "dex keeps the bridge's annotation, Engine's $n JNI methods ("$ms"), PullProgress.onProgress and PhoneKey.sign"
           $BT/aapt2 link -o base.apk -I "$JAR" --manifest AndroidManifest.xml \
             --min-sdk-version 35 --target-sdk-version 37 --version-code 1 --version-name 0.1.0
           (cd dex && zip -q ../base.apk classes*.dex)

@@ -199,7 +199,7 @@ module Burl
       # both sides once it writes them. Raises `ArgumentError` when the
       # request has expired or was answered, and `Identity::SignRefused`
       # as `Link.sign_half!` does.
-      def accept_pair!(id : String, signer : Identity::Signer) : Nil
+      def accept_pair!(id : String, signer : Identity::Signs) : Nil
         request = @pair_requests.waiting_request(id) || raise ArgumentError.new("that request is gone: it expired, or was answered")
         home = signer.root
         asker = request.root

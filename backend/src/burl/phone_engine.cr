@@ -192,7 +192,7 @@ module Burl
     #
     # `progress` is Client.fork's listener: a pull it stops leaves the copy
     # at `path` as it was.
-    def self.pull_first(base_url : String, code : String, stable_id : String, path : String,
+    def self.pull_first(base_url : String, code : Serve::Client::Credential, stable_id : String, path : String,
                         progress : Proc(Int64, Int64, Bool)? = nil) : Serve::Client::Forked
       waiting = pending_at(path)
       raise Waiting.new(waiting) if waiting > 0
@@ -273,7 +273,7 @@ module Burl
     # home older than 2026-11-19).
     record Offer, fingerprint : String, titles : Array(Serve::Client::Title), name : String? = nil
 
-    def self.offer(base_url : String, code : String) : Offer
+    def self.offer(base_url : String, code : Serve::Client::Credential) : Offer
       identity, _ = reach(base_url) { Serve::Client.authenticate(base_url, code) }
       Offer.new(identity.fingerprint, Serve::Client.titles(base_url, code, identity), identity.name)
     end
@@ -309,7 +309,7 @@ module Burl
     # `progress` watches the pull, the half that takes the time. A pull it
     # stops raises Client::Cancelled after the send: the answers are home
     # and confirmed, and the copy here is the one the sync started with.
-    def sync(base_url : String, code : String, stable_id : String,
+    def sync(base_url : String, code : Serve::Client::Credential, stable_id : String,
              progress : Proc(Int64, Int64, Bool)? = nil) : Synced
       held = held_copy_id || raise Refused.new("this copy did not come from home, so it cannot sync")
       reach(base_url) { Serve::Client.authenticate(base_url, code) }

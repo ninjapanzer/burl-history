@@ -316,8 +316,10 @@ describe "Burl::Router::Hosts discovery" do
       events.size.should eq(2)
 
       # A notebook attached afterwards is advertised too, and one detached says goodbye.
-      hosts.serve(settings.attach(make_notebook(dir, "gamma.burl", "Gamma")))
+      hosts.serve(settings.attach(make_notebook(dir, "gamma.burl", "Gamma"), "third"))
       hosts.adverts.size.should eq(3)
+      # Named by the attached name the router keeps unique, not the file.
+      hosts.adverts.map(&.display_name).should contain("third on #{Burl::Machine.name(System.hostname)}")
       hosts.unserve("alpha")
       events.last.should contain("close alpha on")
       events.last.should contain("goodbye=true")

@@ -1030,4 +1030,33 @@ describe "Serve::Host's refusal kinds (FIX B3)" do
       response.headers[Burl::Serve::Host::REFUSAL_HEADER]?.should be_nil
     end
   end
+
+  # The refusal the desk test met (note 1639, 15:39): a file that names no
+  # tree home names, not even the empty one every database starts at,
+  # which is what two real notebooks share once checkpoints have thinned.
+  # The example above reaches the empty-tree sentence instead, so this one
+  # removes the stray's rows for every tree home also names, and checks
+  # the sentence, so it is this raise site that carries the kind.
+  it "names a push that shares no named tree at all as no-common-root" do
+    with_signed_home do |s|
+      home_trees = [] of Bytes
+      s.db.db.query("SELECT hash FROM merkle_roots") { |rs| rs.each { home_trees << rs.read(Bytes) } }
+      stray = with_test_db do |other|
+        Burl::Notes.new(other.db).create(title: "Elsewhere", body: "never forked from home", parent_id: nil)
+        other.save
+        home_trees.each { |hash| other.db.exec("DELETE FROM merkle_roots WHERE hash = ? AND kind != 'live'", hash) }
+        with_scratch_path do |path|
+          other.publish_snapshot_to(path)
+          File.open(path, "rb", &.gets_to_end).to_slice
+        end
+      end
+      before = s.notes
+      headers = s.signed(s.phone, "POST", "/receive", s.nonce, body: stray)
+      response = HTTP::Client.post("#{s.host.base_url}/receive", headers: headers, body: stray)
+      response.status_code.should eq(409)
+      response.body.should contain("names no tree that file also names")
+      response.headers[Burl::Serve::Host::REFUSAL_HEADER]?.should eq("no-common-root")
+      s.notes.should eq(before)
+    end
+  end
 end

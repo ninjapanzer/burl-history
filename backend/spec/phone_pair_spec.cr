@@ -21,7 +21,7 @@ private class PairHome
   getter host : Burl::Serve::Host
   getter gate : Burl::Serve::Gate
   getter signer : Burl::Identity::DeviceSigner
-  getter active : Burl::Notes::Note
+  getter active : Burl::Note
   property stopped = Set(String).new
 
   def initialize(@db, @host, @gate, @signer, @active)

@@ -213,3 +213,77 @@ describe "Burl::PhoneEngine pairing with home (plan 1507, DROID-KEY)" do
     end
   end
 end
+
+# Plan 1507, SLICE DROID-KEY, AC 3's second half: "the answer's line
+# carries the phone's key as its signer". Once paired (Paul, REVIEW 1512
+# item 2a: "After that it signs each sync"), the phone signs each answer it
+# writes with its own key, as a desktop signs through its agent, and home
+# reads that write as the phone's, verified against the key it holds.
+private def ppair_signed_writes(db : Burl::Database, fingerprint : String) : Array(String)
+  db.db.query_all("SELECT write_id FROM attribution_writes WHERE key_fingerprint = ?", fingerprint, as: String)
+end
+
+describe "Burl::PhoneEngine signing its own answers (plan 1507, DROID-KEY AC 3)" do
+  it "signs an answer with the phone's key, and home verifies the line as the phone's after a sync" do
+    ppair_env do |app|
+      ppair_home do |home|
+        phone = ppair_signer("Galaxy S24")
+        engine = ppair_paired(home, app, phone)
+        begin
+          engine.answer(ppair_question(engine.db), 0, 0, true, signer: phone)
+          on_phone = ppair_signed_writes(engine.db, phone.root.fingerprint)
+          on_phone.size.should eq(1)
+          Burl::Attribution.verified_author(engine.db.db, on_phone.first).should eq("Galaxy S24")
+          engine.sync(home.host.base_url, Burl::PhoneEngine.credential(app, phone), home.active.stable_id)
+        ensure
+          engine.close
+        end
+        at_home = ppair_signed_writes(home.db, phone.root.fingerprint)
+        at_home.size.should eq(1)
+        Burl::Attribution.verified_author(home.db.db, at_home.first).should eq("Galaxy S24")
+        q = Burl::Notes.new(home.db.db).all.find { |n| n.title == "Question" }.not_nil!
+        line = Burl::Notes.new(home.db.db).blocks.of(q.id).find { |b| b.text.includes?("[x] Yes") }.not_nil!
+        author = Burl::Attribution.line_author(home.db.db, line.stable_id.not_nil!, line.text, line.rich_spans).not_nil!
+        author.signed.should be_true
+      end
+    end
+  end
+
+  it "writes an answer unsigned when no signer is given, as before pairing" do
+    ppair_env do |app|
+      ppair_home do |home|
+        phone = ppair_signer("Galaxy S24")
+        engine = ppair_paired(home, app, phone)
+        begin
+          engine.answer(ppair_question(engine.db), 0, 0, true)
+          ppair_signed_writes(engine.db, phone.root.fingerprint).should be_empty
+        ensure
+          engine.close
+        end
+      end
+    end
+  end
+
+  it "writes nothing when the phone's key refuses to sign, and leaves no signer behind" do
+    ppair_env do |app|
+      ppair_home do |home|
+        phone = ppair_signer("Galaxy S24")
+        engine = ppair_paired(home, app, phone)
+        begin
+          refusing = Burl::Identity::DeviceSigner.new(phone.root, ->(_d : Bytes) : Bytes { raise "Keystore locked" })
+          expect_raises(Burl::Identity::SignRefused) do
+            engine.answer(ppair_question(engine.db), 0, 0, true, signer: refusing)
+          end
+          engine.pending.should eq(0)
+          Burl::Attribution.device_signer.should be_nil
+          # Control: the same tap with the working key writes.
+          engine.answer(ppair_question(engine.db), 0, 0, true, signer: phone)
+          engine.pending.should eq(1)
+          Burl::Attribution.device_signer.should be_nil
+        ensure
+          engine.close
+        end
+      end
+    end
+  end
+end

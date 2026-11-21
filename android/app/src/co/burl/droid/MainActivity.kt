@@ -28,7 +28,7 @@ import java.io.File
 object Engine {
     external fun open(path: String, host: String, appDir: String): String
     external fun publish(directory: String): String
-    external fun answer(note: Long, question: Int, option: Int, want: Boolean): String
+    external fun answer(note: Long, question: Int, option: Int, want: Boolean, key: PhoneKey?, raw: ByteArray?, name: String?): String
     external fun close(): String
     external fun pull(baseUrl: String, code: String, note: String, path: String, appDir: String, progress: PullProgress?): String
     external fun sync(baseUrl: String, code: String, note: String, progress: PullProgress?): String
@@ -41,7 +41,7 @@ object Engine {
     // questions for the answer sheet, and an Other field's text answer.
     external fun bell(): String
     external fun questions(note: Long): String
-    external fun answerText(note: Long, question: Int, option: Int, text: String): String
+    external fun answerText(note: Long, question: Int, option: Int, text: String, key: PhoneKey?, raw: ByteArray?, name: String?): String
     // DROID-KEY (REVIEW 1625): this phone's key and pairing. `key` signs
     // through the Keystore; `raw` is its public half and `name` the phone's
     // own name. syncSigned can also answer "stopped:<words>" (k8).
@@ -805,6 +805,17 @@ class MainActivity : Activity() {
         return loaded
     }
 
+    // On the engine thread: the key that signs an answer, and the phone's
+    // name, once this phone is paired (DROID-KEY AC 3; Paul, REVIEW 1512
+    // item 2a: "After that it signs each sync"). Before pairing, no key:
+    // the answer is written unsigned, as it always was. The key is read,
+    // never made, here: pairing made it.
+    private fun answerSigner(): Pair<PhoneKey?, String?> {
+        if (pairedHome == null) return null to null
+        val key = (PhoneKey.load(create = false) as? PhoneKey.Loaded.Ok)?.key ?: return null to null
+        return key to deviceName()
+    }
+
     // On the engine thread: this phone's pairing, or null; kept for k1.
     private fun readPaired(): org.json.JSONObject? {
         val answer = Engine.paired(applicationInfo.dataDir)
@@ -1113,8 +1124,8 @@ class MainActivity : Activity() {
             var page: String? = null
             for (w in writes) {
                 val result = when (w) {
-                    is AnswerModel.Write.Tap -> Engine.answer(note, q.index, w.option, w.want)
-                    is AnswerModel.Write.Fill -> Engine.answerText(note, q.index, w.option, w.text)
+                    is AnswerModel.Write.Tap -> answerSigner().let { (k, n) -> Engine.answer(note, q.index, w.option, w.want, k, k?.publicKey, n) }
+                    is AnswerModel.Write.Fill -> answerSigner().let { (k, n) -> Engine.answerText(note, q.index, w.option, w.text, k, k?.publicKey, n) }
                 }
                 Log.i(TAG, "sheet answer note=$note question=${q.index} $w: ${result.take(80)}")
                 if (!result.startsWith("ok:")) {
@@ -1200,7 +1211,7 @@ class MainActivity : Activity() {
 
     // On the engine thread.
     private fun answer(generation: Int, note: Long, question: Int, option: Int, want: Boolean) {
-        val result = Engine.answer(note, question, option, want)
+        val result = answerSigner().let { (k, n) -> Engine.answer(note, question, option, want, k, k?.publicKey, n) }
         Log.i(TAG, "answer note=$note question=$question option=$option want=$want: $result")
         if (result.startsWith("ok:")) runOnUiThread {
             restoreScroll = web.scrollY

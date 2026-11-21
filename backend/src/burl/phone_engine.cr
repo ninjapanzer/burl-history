@@ -110,8 +110,9 @@ module Burl
     # break pass, 2026-11-19). A `{single}` choice is never taken back by a
     # tap, here as in burl-ui: `BurlMd.answer` makes no edit for a tap on
     # the chosen option, and another option is how the choice changes.
-    def answer(note_id : Int64, question : Int32, option : Int32, want : Bool = true) : String
-      write_answer(note_id, question, option) do |body, found, item|
+    def answer(note_id : Int64, question : Int32, option : Int32, want : Bool = true,
+               signer : Identity::Signs? = nil) : String
+      write_answer(note_id, question, option, signer) do |body, found, item|
         next [] of BurlMd::Edit if item.checked? == want
         begin
           BurlMd.answer(body, found, option)
@@ -128,8 +129,9 @@ module Burl
     # two lines, or one that would read back as a different question) is
     # refused in `BurlMd`'s words, and nothing is written. Returns the
     # page's path, as `#answer` does.
-    def answer_text(note_id : Int64, question : Int32, option : Int32, text : String) : String
-      write_answer(note_id, question, option) do |body, found, _item|
+    def answer_text(note_id : Int64, question : Int32, option : Int32, text : String,
+                    signer : Identity::Signs? = nil) : String
+      write_answer(note_id, question, option, signer) do |body, found, _item|
         begin
           BurlMd.answer(body, found, option, text)
         rescue ex : BurlMd::Error
@@ -141,8 +143,12 @@ module Burl
     # `#answer` and `#answer_text`'s one write: finds the note, the
     # question and the option, refuses a stale question, applies the edits
     # the block returns against the lines as stored, saves, and writes the
-    # note's page again.
-    private def write_answer(note_id : Int64, question : Int32, option : Int32, & : String, BurlMd::Question, BurlMd::Item -> Array(BurlMd::Edit)) : String
+    # note's page again. `signer`, when given, is the phone's own key
+    # (plan 1507, SLICE DROID-KEY AC 3): the write is signed by it, and it
+    # is set for this write only, since on the phone it reaches the
+    # Keystore through a JNI call that ends with this one.
+    private def write_answer(note_id : Int64, question : Int32, option : Int32, signer : Identity::Signs?,
+                             & : String, BurlMd::Question, BurlMd::Item -> Array(BurlMd::Edit)) : String
       notes = Notes.new(@db.db)
       note = notes.find(note_id) || raise Refused.new("note #{note_id} is not in this copy")
       body = note.body
@@ -157,7 +163,13 @@ module Burl
           raise Refused.new("the note changed under the answer") unless lines[edit.line]?.try(&.[1]) == edit.before
           lines[edit.line] = {lines[edit.line][0], edit.after}
         end
-        notes.set_body_lines(note_id, lines)
+        previous = Attribution.device_signer
+        Attribution.device_signer = signer
+        begin
+          notes.set_body_lines(note_id, lines)
+        ensure
+          Attribution.device_signer = previous
+        end
         # Saved at once (`Database#save` checkpoints the WAL into the
         # file): Android can kill the app at any moment after a tap, and
         # a copy taken off the phone must already hold the answer.

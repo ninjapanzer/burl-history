@@ -46,8 +46,8 @@ class PhoneKey private constructor(
         const val SIGNATURE = "Ed25519"
 
         // The key under ALIAS, made first if there is none. `create` false
-        // only reads: k2 before pairing shows "not paired" without making
-        // a key just to look.
+        // only reads, and answers null when there is none: an answer signs
+        // with the key pairing made, and never makes one itself.
         fun load(create: Boolean = true): Loaded? {
             val store = try {
                 KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

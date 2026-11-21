@@ -16,6 +16,18 @@ module Burl
       # a change at every poll.
       @followed : String? = nil
 
+      # For a host a router mounts, which never binds: the router tells it
+      # what it bound, and it advertises as `listen` would, at its own
+      # path. The router's `Hosts` is the only caller, and it is reached
+      # only by a person starting `router` on an address that is not
+      # loopback (ADR-0034 §6, amended for plan 1629).
+      def announce(bound : Socket::IPAddress) : Nil
+        @address = bound
+        @advert = advert_for(bound)
+        advertise
+        follow_addresses
+      end
+
       # Re-reads the address every `address_poll` until the host closes.
       # A serve that had no route at bind, and so started with no advert,
       # follows too.

@@ -44,10 +44,13 @@ object Found {
     }
 
     // The row's second line: where it is served, and whether it is
-    // already on this phone (a row on the phone opens it).
+    // already on this phone. A row always adds a new notebook, even from a
+    // home one already came from (F7, Paul at the desk, 1639: "When mdns is
+    // setup we can just always prompt for a new notebook if adding"):
+    // opening one you have is the Notebooks list's job.
     fun line(row: Row, onPhoneAs: String?): String {
         val where = if (row.machine.isEmpty()) "" else "on ${row.machine} · "
-        return if (onPhoneAs != null) "${where}on this phone as $onPhoneAs" else "${where}not on this phone yet"
+        return if (onPhoneAs != null) "${where}$onPhoneAs is on this phone · tap to add another part" else "${where}not on this phone yet"
     }
 
     // Which notebook on the phone a row is, by the address it pulled from.

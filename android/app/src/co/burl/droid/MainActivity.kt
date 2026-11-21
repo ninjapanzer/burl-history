@@ -853,7 +853,7 @@ class MainActivity : Activity() {
                 for (row in rows.values) {
                     val there = Found.onPhone(row, others)
                     list.rows.addView(multi.foundRow(row, Found.line(row, there?.label)) {
-                        if (there != null) { cancelAdd(); switchTo(there.id) } else pickFound(row)
+                        pickFound(row)
                     }, screens.lp(top = 10, side = 0))
                 }
             }.also { it.start() }

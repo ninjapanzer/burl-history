@@ -90,7 +90,7 @@ fun main() {
         Found.row("x on y", "fe80::1%wlan0", 7373, emptyMap())?.baseUrl, "http://[fe80::1%25wlan0]:7373")
     check("a row not on the phone says so", Found.line(routed!!, null), "on desk · not on this phone yet")
     check("a row on the phone names it", Found.line(routed, Found.onPhone(routed, listOf(plans, recipes))?.label),
-        "on desk · on this phone as Recipes")
+        "on desk · Recipes is on this phone · tap to add another part")
     check("a row matches its notebook by address, a trailing slash aside",
         Found.onPhone(Found.row("burl on nixos", "192.168.1.42", 7373, emptyMap())!!, listOf(recipes, plans)), plans)
 

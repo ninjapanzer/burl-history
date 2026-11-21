@@ -377,14 +377,7 @@ module Burl
         return if @serve_host
         @serve_error = nil
         begin
-          host_key = Burl::Serve::HostKey.load
-          gate = Burl::Serve::Gate.new
-          host = Burl::Serve::Host.new(@db, gate, host_key: host_key,
-            receive_enabled: @serve_receive,
-            # Pairing and signed requests (plan 411, SLICE ID1-PAIR): this
-            # file's root, read again per request, and home's Stop list.
-            home_root: -> { link_home },
-            stopped: ->(fingerprint : String) { serve_stopped_list.stopped?(fingerprint) })
+          host = serve_host_for(Burl::Serve::Gate.new, Burl::Serve::HostKey.load)
           bind = @serve_lan ? "0.0.0.0" : Burl::Serve::Host::DEFAULT_BIND
           host.bind(bind, Burl::Serve::Host::DEFAULT_PORT)
           spawn { host.listen }
@@ -392,6 +385,29 @@ module Burl
         rescue ex
           @serve_error = "could not start: #{ex.class}: #{ex.message}"
         end
+      end
+
+      # The host `#start_serving!` runs, built apart so a spec can build
+      # the same one without binding `DEFAULT_PORT`. Pairing and signed
+      # requests (plan 411, SLICE ID1-PAIR): this file's root, read again
+      # per request, and home's Stop list.
+      #
+      # `forks_enabled` (plan 1507, FIX F3, desk test 1639): a phone adds a
+      # notebook by listing titles (`/titles`) and pulling a fork of one
+      # note (`/fork`). Both were refused here, so a phone could add a
+      # notebook only from `burl-backend serve --forks`. It is on whenever
+      # the panel serves, with no box of its own, because neither route
+      # admits anyone the gate does not: a caller holding the code or a
+      # linked key can already fetch the whole file at `/burl`, so the
+      # titles show it nothing new. What a fork leaves at home is a fork
+      # record, pinned until that phone's next pull retires it
+      # (`burl-backend forks` lists them).
+      def serve_host_for(gate : Burl::Serve::Gate, host_key : Burl::Serve::HostKey) : Burl::Serve::Host
+        Burl::Serve::Host.new(@db, gate, host_key: host_key,
+          receive_enabled: @serve_receive,
+          forks_enabled: true,
+          home_root: -> { link_home },
+          stopped: ->(fingerprint : String) { serve_stopped_list.stopped?(fingerprint) })
       end
 
       # Stops the server -- the panel's "Stop" button, a script's

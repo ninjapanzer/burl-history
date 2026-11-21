@@ -69,12 +69,16 @@ module Burl
       end
 
       private def advert_at(address : String, port : Int32) : Discovery::Advert?
+        # Under a router's mount the notebook is named by its attached
+        # name, which the router keeps unique, and the advert carries the
+        # path so a list row reaches `/n/<name>/` (plan 1629, ROUTER-6).
         Discovery::Advert.serving(
-          notebook: File.basename(@database.path, ".burl"),
+          notebook: @mount.empty? ? File.basename(@database.path, ".burl") : File.basename(@mount),
           hostname: System.hostname,
           fingerprint: @host_key.fingerprint,
           port: port.to_u16,
-          address: address)
+          address: address,
+          path: @mount.empty? ? nil : "#{@mount}/")
       rescue ex : Discovery::Refused
         log("not advertising: #{ex.message}")
         nil

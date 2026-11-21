@@ -389,6 +389,18 @@ module Burl
         bound
       end
 
+      # For a host a router mounts, which never binds: the router tells it
+      # what it bound, and it advertises as `listen` would, at its own
+      # path. The router's `Hosts` is the only caller, and it is reached
+      # only by a person starting `router` on an address that is not
+      # loopback (ADR-0034 §6, amended for plan 1629).
+      def announce(bound : Socket::IPAddress) : Nil
+        @address = bound
+        @advert = advert_for(bound)
+        advertise
+        follow_addresses
+      end
+
       # The `_burl._tcp` advert this host publishes while it listens, or
       # nil: a loopback bind advertises nothing, since nobody on the LAN
       # could reach it, and neither does a stack with no multicast route.

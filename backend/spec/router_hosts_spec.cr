@@ -311,8 +311,8 @@ describe "Burl::Router::Hosts discovery" do
       hosts.announce(Socket::IPAddress.new("0.0.0.0", 7374))
       adverts = hosts.adverts
       adverts.map(&.base_url).sort.should eq(["http://10.0.0.7:7374/n/alpha/", "http://10.0.0.7:7374/n/beta/"])
-      adverts.map(&.display_name).sort.should eq(["alpha on #{Burl::Discovery::Machine.name(System.hostname)}",
-                                                  "beta on #{Burl::Discovery::Machine.name(System.hostname)}"])
+      adverts.map(&.display_name).sort.should eq(["alpha on #{Burl::Machine.name(System.hostname)}",
+                                                  "beta on #{Burl::Machine.name(System.hostname)}"])
       events.size.should eq(2)
 
       # A notebook attached afterwards is advertised too, and one detached says goodbye.

@@ -179,15 +179,37 @@ class MobileViews(private val a: Activity, private val s: Screens) {
 
     // --- The unreachable banner, at the foot (6-sync.png C) ---
 
-    fun banner(title: String, line: String, onTryAgain: () -> Unit, onWhy: () -> Unit,
+    // FIX B2 (REVIEW 1628, b2-banner-after, Paul: A): the × at the end of
+    // the title and a swipe down both call onClose. A swipe that starts on
+    // Try again or on the why link belongs to that control, so the × is the
+    // way that always works.
+    @SuppressLint("ClickableViewAccessibility")
+    fun banner(title: String, line: String, onTryAgain: () -> Unit, onWhy: () -> Unit, onClose: () -> Unit,
                whyLabel: String = "Why it might not answer ›"): View {
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             background = s.rounded(Palette.WARN_BG, 12f, Palette.WARN_RULE)
-            setPadding(s.dp(16), s.dp(12), s.dp(16), s.dp(12))
+            setPadding(s.dp(16), s.dp(12), s.dp(8), s.dp(12))
             isClickable = true
         }
-        box.addView(s.text(title, 15f, Palette.WARN, bold = true))
+        val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(s.text(title, 15f, Palette.WARN, bold = true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(s.text("×", 22f, Palette.WARN, bold = true, gravity = Gravity.CENTER).apply {
+            contentDescription = "Close"
+            setOnClickListener { onClose() }
+        }, LinearLayout.LayoutParams(s.dp(40), s.dp(40)))
+        box.addView(head)
+        var downX = 0f
+        var downY = 0f
+        box.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY }
+                MotionEvent.ACTION_UP ->
+                    if (Gestures.swipeAwayBanner(e.rawX - downX, e.rawY - downY, s.dp(48).toFloat())) onClose()
+            }
+            true
+        }
         box.addView(s.text(line, 13f), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = s.dp(2) })
         val actions = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

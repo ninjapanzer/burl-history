@@ -187,6 +187,10 @@ class MainActivity : Activity() {
     // rows from before, for the snackbar's "See what".
     private var syncStrip: MobileViews.Strip? = null
     @Volatile private var syncing = false
+    // What the chip says between syncs (FIX B2, REVIEW 1628): HELD, or what
+    // the last sync's banner said, kept after the banner closes and until a
+    // sync gets through.
+    @Volatile private var chipState = CopyAge.State.HELD
     @Volatile private var syncWaiting = 0
     @Volatile private var syncGot: Long? = null
     @Volatile private var syncTotal = 0L
@@ -606,6 +610,11 @@ class MainActivity : Activity() {
     // screen's to explain, as before.
     private fun onSyncOutcome(o: SyncOutcome, note: String, addr: String, seconds: Long, signed: Boolean = false) {
         syncing = false
+        chipState = when {
+            o.ok -> CopyAge.State.HELD
+            SyncWords.unreachable(o.problem) -> CopyAge.State.NO_ANSWER
+            else -> CopyAge.State.NOT_SENT
+        }
         if (!o.ok) {
             runOnUiThread {
                 showNotebook()
@@ -640,7 +649,8 @@ class MainActivity : Activity() {
         val home = CopyAge.homeName(prefs.getString("home", null), address())
         showFoot(views.banner(SyncWords.bannerTitle(home), SyncWords.bannerLine(addr, seconds, pending),
             onTryAgain = { clearFoot(); startSync() },
-            onWhy = { openSheet(views.helpBody(home, addr)) }), hideAfterMs = 0)
+            onWhy = { openSheet(views.helpBody(home, addr)) },
+            onClose = { clearFoot() }), hideAfterMs = SyncWords.BANNER_HIDE_MS)
     }
 
     // On the engine thread: open the copy held and show it.
@@ -749,7 +759,7 @@ class MainActivity : Activity() {
     // The chip's words now: home's name and the copy's age (android-note.svg).
     private fun chipWords(): Pair<String, Boolean> = CopyAge.chip(
         CopyAge.homeName(prefs.getString("home", null), address()), pulledAt,
-        CopyAge.State.HELD, java.time.Instant.now(), java.time.ZoneId.systemDefault())
+        chipState, java.time.Instant.now(), java.time.ZoneId.systemDefault())
 
     // Sync, from the chip, the pull-down or Try again. A paired phone signs
     // and asks for nothing (k7). An unpaired one is asked to pair first (k3,
@@ -971,6 +981,7 @@ class MainActivity : Activity() {
             if (KeyWords.stopped(answer)) {
                 prefs.edit().putBoolean("stopped", true).apply()
                 syncing = false
+                chipState = CopyAge.State.NOT_SENT
                 runOnUiThread { showNotebook(); showStopped(name, pending) }
                 return@execute
             }
@@ -986,7 +997,8 @@ class MainActivity : Activity() {
         showFoot(views.banner(KeyWords.stoppedTitle(home), KeyWords.stoppedLine(home, pending),
             onTryAgain = { clearFoot(); startSync() },
             onWhy = { openSheet(keyScreens.stoppedHelp(home, name)) },
-            whyLabel = "What does stopped mean? ›"), hideAfterMs = 0)
+            onClose = { clearFoot() },
+            whyLabel = "What does stopped mean? ›"), hideAfterMs = SyncWords.BANNER_HIDE_MS)
     }
 
     // The page under REVIEW 1588 §2 C's chrome: the top bar as ruled (the

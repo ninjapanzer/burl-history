@@ -142,6 +142,14 @@ fun main() {
     check("not from the home-swipe zone at the very bottom", !Gestures.swipeToAnswer(true, 2300f, 2340f, 60f, 10f, -200f, 150f))
     check("not a downward swipe", !Gestures.swipeToAnswer(true, 2000f, 2340f, 60f, 10f, 200f, 150f))
 
+    // FIX B2 (REVIEW 1628, Paul: A): a banner at the foot closes with ×,
+    // with a swipe down, or by itself after 10 s; the chip keeps the state.
+    check("a foot banner hides itself after 10 s", SyncWords.BANNER_HIDE_MS == 10_000L)
+    check("swipe down on a banner closes it", Gestures.swipeAwayBanner(10f, 120f, 96f))
+    check("not a short drag", !Gestures.swipeAwayBanner(10f, 60f, 96f))
+    check("not an upward swipe", !Gestures.swipeAwayBanner(10f, -120f, 96f))
+    check("not a mostly sideways swipe", !Gestures.swipeAwayBanner(200f, 120f, 96f))
+
     if (failures > 0) {
         println("$failures check(s) failed")
         kotlin.system.exitProcess(1)

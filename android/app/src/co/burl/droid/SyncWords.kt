@@ -75,6 +75,11 @@ object SyncWords {
         return out
     }
 
+    // How long a banner at the foot stays before it slides away by itself
+    // (FIX B2, REVIEW 1628, Paul: A). It also closes with its × or a swipe
+    // down, and the chip keeps what it said until a sync gets through.
+    const val BANNER_HIDE_MS = 10_000L
+
     // The unreachable banner, at the foot (6-sync.png, C), in
     // android-unreachable's approved words: "No answer from nixos", then
     // where it tried and for how long, that nothing was sent, and what

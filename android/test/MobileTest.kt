@@ -89,8 +89,21 @@ fun main() {
     check("small sizes keep one decimal", SyncWords.mb(3 * mb + mb / 2) == "3.5")
     check("an unknown total shows the bytes alone", SyncWords.strip(0, 12 * mb, 0) == "bringing in changes, 12 MB…")
     check("the bar's share", SyncWords.fraction(36 * mb, 72 * mb) == 0.5f && SyncWords.fraction(null, 72 * mb) == 0f)
+    // FIX F1 (desk test 1639): while the send reports, the strip says it is
+    // sending and how far, not "Asking home what changed…".
+    check("during the send, nothing waiting", SyncWords.sending(0, 31 * mb, 83 * mb) == "Sending to home, 31 of 83 MB…")
+    check("during the send, answers waiting", SyncWords.sending(2, 3 * mb, 0) == "Sending 2 answers, 3.0 MB…")
+    check("a cancelled send is its own banner, not home refusing",
+        SyncWords.refusalBanner(null, "the sync was cancelled while it was sending, so home merged nothing; your answers still wait on this phone",
+            "nixos", "a", 0, 1).let { it.title == "Sync cancelled" && it.line == "nixos merged nothing. 1 answer waits on this phone." && it.act == SyncWords.Act.TRY_AGAIN })
+    check("a cancelled pull says the answers went home",
+        SyncWords.refusalBanner(null, "the pull was cancelled; nothing was kept", "nixos", "a", 0, 0).line ==
+            "Your answers reached nixos; this copy stays as it was.")
+    check("cancelled is neither unreachable nor a refusal kind",
+        SyncWords.cancelled("the pull was cancelled; nothing was kept") && !SyncWords.cancelled("No answer from x") &&
+            !SyncWords.cancelled(null))
     check("no strip word says upload or replace",
-        listOf(SyncWords.strip(2, null, 0), SyncWords.strip(2, mb, 2 * mb)).none {
+        listOf(SyncWords.strip(2, null, 0), SyncWords.strip(2, mb, 2 * mb), SyncWords.sending(0, mb, 2 * mb)).none {
             it.contains("upload", true) || it.contains("replac", true) || it.contains("notebook", true)
         })
     check("the snackbar's title", SyncWords.snackTitle("nixos", "14:31") == "Synced with nixos at 14:31")

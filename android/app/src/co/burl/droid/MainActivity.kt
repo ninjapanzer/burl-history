@@ -154,7 +154,10 @@ class MainActivity : Activity() {
     @Volatile private var cancelRequested = false
     // The bytes logged last, so the log gets a line per 4 MB, not per 256 KB.
     private var loggedAt = 0L
-    private val pullProgress = PullProgress { got, total -> onPullProgress(got, total) }
+    private val pullProgress = object : PullProgress {
+        override fun onProgress(got: Long, total: Long) = onPullProgress(got, total)
+        override fun onSend(got: Long, total: Long) = onSendProgress(got, total)
+    }
     // Asks for the local-network permission before a call home (DROID-LANNET).
     private val localNetwork = LocalNetwork(
         granted = { checkSelfPermission(LocalNetwork.PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED },
@@ -213,6 +216,9 @@ class MainActivity : Activity() {
     @Volatile private var syncWaiting = 0
     @Volatile private var syncGot: Long? = null
     @Volatile private var syncTotal = 0L
+    // How far the send has got, before the pull reports (FIX F1).
+    @Volatile private var syncSent: Long? = null
+    @Volatile private var syncSendTotal = 0L
     private var treeBefore: TreeModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -586,7 +592,7 @@ class MainActivity : Activity() {
     private fun sync(addr: String, code: String, note: String) {
         clearFoot()
         treeBefore = tree
-        syncing = true; syncWaiting = 0; syncGot = null; syncTotal = 0L
+        syncing = true; syncWaiting = 0; syncGot = null; syncTotal = 0L; syncSent = null; syncSendTotal = 0L
         showNotebook()
         val started = System.nanoTime()
         engine.execute {
@@ -604,7 +610,25 @@ class MainActivity : Activity() {
     // The strip's words and bar, and the chip's "syncing…".
     private fun paintSync() {
         val st = syncStrip ?: return
+        val sent = syncSent
+        if (syncGot == null && sent != null) {
+            views.paintStrip(st, SyncWords.sending(syncWaiting, sent, syncSendTotal), SyncWords.fraction(sent, syncSendTotal))
+            return
+        }
         views.paintStrip(st, SyncWords.strip(syncWaiting, syncGot, syncTotal), SyncWords.fraction(syncGot, syncTotal))
+    }
+
+    // On the engine thread, called by libburl as a sync's send goes out
+    // (FIX F1): `got` of `total` bytes of the copy. Cancel stops it here,
+    // before home has the whole body, so home merges nothing. The strip
+    // repaints on the first report and about every 1 MB, as the pull's.
+    private fun onSendProgress(got: Long, total: Long): Boolean {
+        val first = syncSent == null
+        val before = syncSent ?: 0L
+        syncSent = got; syncSendTotal = total
+        if (got / (4L * 1024 * 1024) != before / (4L * 1024 * 1024) || got == total) Log.i(TAG, "send: $got of $total bytes")
+        if (syncing && (first || got / (1024L * 1024) != before / (1024L * 1024) || got == total)) runOnUiThread { paintSync() }
+        return !cancelRequested
     }
 
     // On the engine thread, called by libburl during a pull: `got` of
@@ -644,7 +668,7 @@ class MainActivity : Activity() {
         if (!o.ok) {
             runOnUiThread {
                 showNotebook()
-                if (signed || SyncWords.unreachable(o.problem)) showRefusal(o, note, addr, seconds)
+                if (signed || SyncWords.unreachable(o.problem) || SyncWords.cancelled(o.problem)) showRefusal(o, note, addr, seconds)
                 else {
                     val waiting = when (o.pending) {
                         0 -> ""
@@ -1269,7 +1293,7 @@ class MainActivity : Activity() {
     private fun signedSync(note: String, key: PhoneKey) {
         clearFoot()
         treeBefore = tree
-        syncing = true; syncWaiting = 0; syncGot = null; syncTotal = 0L
+        syncing = true; syncWaiting = 0; syncGot = null; syncTotal = 0L; syncSent = null; syncSendTotal = 0L
         showNotebook()
         val started = System.nanoTime()
         val name = deviceName()

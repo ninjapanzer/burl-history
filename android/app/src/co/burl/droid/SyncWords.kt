@@ -24,6 +24,16 @@ object SyncWords {
         return "${sent}bringing in changes, $so…"
     }
 
+    // The strip while the send reports (FIX F1, desk test 1639): before,
+    // a sync with nothing waiting said "Asking home what changed…" for the
+    // 27 s its 83 MB copy took to go out. Still names changes, not files:
+    // what goes out is "to home", and the bar is `fraction(done, total)`.
+    fun sending(waiting: Int, done: Long, total: Long): String {
+        val what = if (waiting > 0) answers(waiting) else "to home"
+        val so = if (total > 0) "${mb(done)} of ${mb(total)} MB" else "${mb(done)} MB"
+        return "Sending $what, $so…"
+    }
+
     // How far the strip's bar is: 0 before the pull reports, and the share
     // pulled after, with a total home did not say read as unknown (0).
     fun fraction(got: Long?, total: Long): Float =
@@ -102,6 +112,14 @@ object SyncWords {
     // connection that could not be made (Serve::Client.unreachable_sentence).
     fun unreachable(problem: String?): Boolean = problem?.startsWith("No answer from") == true
 
+    // A sync the person cancelled (FIX F1), by the engine's own sentences:
+    // PhoneEngine::SEND_CANCELLED during the send, and Client::Cancelled's
+    // "the pull was cancelled" during the pull. Neither is home refusing.
+    const val SEND_CANCELLED = "the sync was cancelled while it was sending"
+    const val PULL_CANCELLED = "the pull was cancelled"
+    fun cancelled(problem: String?): Boolean =
+        problem != null && (problem.startsWith(SEND_CANCELLED) || problem.startsWith(PULL_CANCELLED))
+
     // FIX B3 (REVIEW 1628, b3-refused-after, Paul: "Yes, as drawn"): a
     // paired phone's sync that failed gets a banner that says why, by the
     // kind home named (SyncOutcome.refusal). Only "not paired" leads to
@@ -115,6 +133,10 @@ object SyncWords {
     fun refusalBanner(kind: String?, problem: String?, home: String, address: String, seconds: Long, pending: Int): Banner =
         when {
             unreachable(problem) -> Banner(bannerTitle(home), bannerLine(address, seconds, pending), Act.TRY_AGAIN, Why.UNREACHABLE)
+            problem?.startsWith(SEND_CANCELLED) == true -> Banner("Sync cancelled",
+                "$home merged nothing.${waits(pending)}", Act.TRY_AGAIN, Why.NONE)
+            problem?.startsWith(PULL_CANCELLED) == true -> Banner("Sync cancelled",
+                "Your answers reached $home; this copy stays as it was.", Act.TRY_AGAIN, Why.NONE)
             kind == "receive-off" -> Banner("$home is not taking changes",
                 "Its Serve panel lets no device send changes back.${waits(pending)}", Act.TRY_AGAIN, Why.RECEIVE_OFF)
             kind == "no-common-root" -> Banner("$home holds another copy",

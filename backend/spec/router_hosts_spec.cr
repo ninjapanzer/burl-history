@@ -339,3 +339,22 @@ describe "Burl::Router::Hosts discovery" do
     end
   end
 end
+
+describe "Burl::Router::Run on the LAN (plan 1629, ROUTER-6)" do
+  it "advertises the attached notebooks once it is bound to an address that is not loopback" do
+    with_dir do |dir|
+      events = [] of String
+      settings = Burl::Router::Settings.new(File.join(dir, "config"))
+      settings.attach(make_notebook(dir, "alpha.burl", "Alpha"))
+      hosts = advertising_hosts(dir, events)
+      service = Burl::Router::Service.new(settings, hosts, File.join(dir, "r.sock"), log: nil)
+      running = Burl::Router::Run.start("0.0.0.0", 0, IO::Memory.new, hosts, service)
+      begin
+        hosts.adverts.map(&.base_url).should eq(["http://10.0.0.7:#{running.address.port}/n/alpha/"])
+        events.size.should eq(1)
+      ensure
+        running.close
+      end
+    end
+  end
+end

@@ -11,7 +11,7 @@ require "./spec_helper"
 module PhoneKeySpec
   # The public key as the Keystore hands it back: an X.509
   # SubjectPublicKeyInfo, 12 bytes of header and then the raw 32.
-  SPKI = "302a300506032b65700321009a2f14470fc38f881f9563fc2205722feaea0016b06e2d8b42b6bcb4b79f3db9".hexbytes
+  SPKI      = "302a300506032b65700321009a2f14470fc38f881f9563fc2205722feaea0016b06e2d8b42b6bcb4b79f3db9".hexbytes
   STATEMENT = "burl droidkey probe 2026-11-20".to_slice
   SIGNATURE = "71561d258233b1bc49c2af18f8a96da2e11308135b8580d4b1c69bda9c65b88a" \
               "0314edb6a2287491312a710f71c283b1ec215be9761503c12ab57a2c1c4e3300".hexbytes

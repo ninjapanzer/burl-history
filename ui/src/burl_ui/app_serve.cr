@@ -92,6 +92,13 @@ module Burl
       # rather than a status.
       SERVE_WARNING = Raylib::RED
 
+      # The receive box and the running line under it while it is ticked
+      # (FIX B4, plan 1507, REVIEW 1628, Paul: B). "Other devices", because a
+      # phone paired with this host sends changes back with no code.
+      # `#send_refusal_text` quotes the label to the person on the far end.
+      SERVE_RECEIVE_LABEL   = "Let other devices send changes back"
+      SERVE_RECEIVE_RUNNING = "other devices can send changes back into this database"
+
       # The live server, or `nil` for "not serving". Declared here with
       # its default, on `@browse_purpose`'s own precedent (Crystal
       # accepts a declaration-with-default from any file reopening the
@@ -901,7 +908,7 @@ module Burl
         if receive != @serve_receive
           @serve_receive = receive
         end
-        draw_text("Let a device with the code send changes back",
+        draw_text(SERVE_RECEIVE_LABEL,
           x + SERVE_PANEL_PAD + SERVE_CONTROL_H + 6, row + 2,
           MENU_FONT_SIZE, Palette.text)
         row += SERVE_LINE_H + SERVE_PANEL_PAD
@@ -945,7 +952,7 @@ module Burl
           # about it than the terminal is.
           if host.receive_enabled?
             draw_text(Footer.truncate(
-              "a device with the code can send changes back into this database",
+              SERVE_RECEIVE_RUNNING,
               text_w) { |s| measure_text(s, MENU_FONT_SIZE) },
               x + SERVE_PANEL_PAD, row, MENU_FONT_SIZE, SERVE_WARNING)
             row += SERVE_LINE_H

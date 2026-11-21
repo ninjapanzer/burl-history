@@ -5,12 +5,12 @@
 <text x="14" y="20" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" fill="#222" font-weight="bold" text-anchor="start">burl router</text>
 <rect x="0" y="778" width="1280" height="22" rx="0" fill="#ececec"/>
 <line x1="0" y1="778" x2="1280" y2="778" stroke="#8a8a8a" stroke-width="1"/>
-<text x="10" y="793" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12" fill="#222" text-anchor="start">service running on 0.0.0.0:7373 - Recipes</text>
+<text x="10" y="793" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12" fill="#222" text-anchor="start">service running on 0.0.0.0:7374 - Recipes</text>
 <text x="40" y="60" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#888" text-anchor="start">&lt; Notebooks</text>
 <text x="40" y="94" font-family="DejaVu Sans, Verdana, sans-serif" font-size="22" fill="#222" font-weight="bold" text-anchor="start">Recipes</text>
 <rect x="150" y="78" width="72" height="20" rx="3" fill="#fff" stroke="#2e7d32" stroke-width="1"/>
 <text x="158" y="93" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12" fill="#2e7d32" text-anchor="start">serving</text>
-<text x="40" y="116" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#888" text-anchor="start">http://nixos:7373/n/recipes/    ~/notes/recipes.burl</text>
+<text x="40" y="116" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#888" text-anchor="start">http://nixos:7374/n/recipes/    ~/notes/recipes.burl</text>
 <text x="40" y="156" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" fill="#222" font-weight="bold" text-anchor="start">Code to pair a new device</text>
 <rect x="40" y="166" width="360" height="60" rx="0" fill="#fff" stroke="#8a8a8a" stroke-width="1"/>
 <text x="56" y="204" font-family="DejaVu Sans Mono, monospace" font-size="26" fill="#222" text-anchor="start">482 913</text>
@@ -59,8 +59,8 @@
 <text x="840" y="264" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start">    it to the service, which holds no key (decision D2).</text>
 <text x="840" y="280" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start">    A request not answered in 2 minutes is dropped</text>
 <text x="840" y="297" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start">    (pair_requests.cr:17).</text>
-<text x="840" y="440" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start">3  Stop and Start as the main app has them. Whether</text>
-<text x="840" y="457" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start">    Stop is for this notebook or every notebook is</text>
-<text x="840" y="474" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start">    decision D7. There is no Remove link here (D8).</text>
+<text x="840" y="440" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start">3  Stop and Start as the main app has them; Stop is</text>
+<text x="840" y="457" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start">    for this notebook only (D7 A).</text>
+<text x="840" y="474" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start"></text>
 <text x="840" y="530" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#222" text-anchor="start">4  Receive is off until ticked, per notebook.</text>
 </svg>

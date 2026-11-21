@@ -130,7 +130,7 @@ def frame0(d):
 LEFT, TOP, CW = 40, 60, 760
 
 
-def head(f, running=True, port="7373"):
+def head(f, running=True, port="7374"):
     f.t(LEFT, TOP, "Notebooks this router serves", 20, TEXT, True)
     if running:
         f.pill(LEFT + 400, TOP - 16, "service running", OK)
@@ -141,7 +141,7 @@ def head(f, running=True, port="7373"):
 
 def frame1(d):
     f = F("Router window, no notebook attached")
-    f.chrome("burl router", "service running on 0.0.0.0:7373 - 0 notebooks")
+    f.chrome("burl router", "service running on 0.0.0.0:7374 - 0 notebooks")
     head(f)
     f.r(LEFT, TOP + 20, CW, 300, "#fff", LINE, 1)
     f.t(LEFT + CW / 2, TOP + 120, "No notebook is attached.", 18, TEXT, True, "middle")
@@ -159,7 +159,7 @@ def frame1(d):
 
 def frame2(d):
     f = F("Router window, attaching a notebook")
-    f.chrome("burl router", "service running on 0.0.0.0:7373 - 2 notebooks")
+    f.chrome("burl router", "service running on 0.0.0.0:7374 - 2 notebooks")
     head(f)
     y = TOP + 20
     y = notebook_row(f, LEFT, y, CW, "Recipes", "/n/recipes/", "~/notes/recipes.burl", "serving", OK, "code 482 913 (21s)")
@@ -170,7 +170,7 @@ def frame2(d):
     f.t(LEFT + 16, ay + 56, "File", 13, MUTED); f.field(LEFT + 16, ay + 62, 600, 28, "/home/paul/notes/garden.burl")
     f.btn(LEFT + 630, ay + 62, 110, 28, "Choose...")
     f.t(LEFT + 16, ay + 112, "Name on the address", 13, MUTED); f.field(LEFT + 16, ay + 118, 300, 28, "garden")
-    f.t(LEFT + 330, ay + 138, "http://nixos:7373/n/garden/", 13, MUTED, mono=True)
+    f.t(LEFT + 330, ay + 138, "http://nixos:7374/n/garden/", 13, MUTED, mono=True)
     f.t(LEFT + 16, ay + 170, "Attaching opens the file read-only to check it is a burl notebook and read its root.", 12, MUTED)
     f.t(LEFT + 16, ay + 187, "Receiving is off: this notebook can be fetched, and nothing can be sent back into it.", 12, MUTED)
     f.btn(LEFT + 16, ay + 202, 110, 30, "Attach", True); f.btn(LEFT + 136, ay + 202, 110, 30, "Cancel")
@@ -186,7 +186,7 @@ def frame2(d):
 
 def frame3(d):
     f = F("Router window, the list of attached notebooks and their state")
-    f.chrome("burl router", "service running on 0.0.0.0:7373 - 5 notebooks - 1 needs you")
+    f.chrome("burl router", "service running on 0.0.0.0:7374 - 5 notebooks - 1 needs you")
     head(f)
     y = TOP + 20
     rows = [
@@ -212,13 +212,13 @@ def frame3(d):
     f.save(d, "router-3-attached-list.svg")
 
 
-def frame4(d):
+def frame4(d, remove=False):
     f = F("Router window, one notebook's pairings")
-    f.chrome("burl router", "service running on 0.0.0.0:7373 - Recipes")
+    f.chrome("burl router", "service running on 0.0.0.0:7374 - Recipes")
     f.t(LEFT, TOP, "< Notebooks", 13, MUTED)
     f.t(LEFT, TOP + 34, "Recipes", 22, TEXT, True)
     f.pill(LEFT + 110, TOP + 18, "serving", OK)
-    f.t(LEFT, TOP + 56, "http://nixos:7373/n/recipes/    ~/notes/recipes.burl", 12, MUTED, mono=True)
+    f.t(LEFT, TOP + 56, "http://nixos:7374/n/recipes/    ~/notes/recipes.burl", 12, MUTED, mono=True)
     f.t(LEFT, TOP + 96, "Code to pair a new device", 14, TEXT, True)
     f.r(LEFT, TOP + 106, 360, 60, "#fff", LINE, 1)
     f.t(LEFT + 16, TOP + 144, "482 913", 26, TEXT, mono=True); f.t(LEFT + 150, TOP + 142, "changes in 21 s", 12, MUTED)
@@ -235,7 +235,9 @@ def frame4(d):
         yy = TOP + 384 + i * 58
         if i: f.line(LEFT + 1, yy, LEFT + CW - 1, yy)
         f.t(LEFT + 14, yy + 24, n, 14); f.t(LEFT + 14, yy + 44, d1, 12, BAD if st else MUTED)
-        f.btn(LEFT + CW - 130, yy + 14, 110, 28, "Start" if st else "Stop")
+        f.btn(LEFT + CW - (270 if remove else 130), yy + 14, 110, 28, "Start" if st else "Stop")
+        if remove:
+            f.btn(LEFT + CW - 150, yy + 14, 130, 28, "Remove link...")
     f.t(LEFT, TOP + 530, "Receiving", 14, TEXT, True)
     f.r(LEFT, TOP + 542, 22, 22, "#fff", LINE, 1); f.t(LEFT + 30, TOP + 558, "Let other devices send changes back: one with the code, or one paired with this host", 13)
     f.r(LEFT, TOP + 570, 22, 22, "#fff", LINE, 1); f.t(LEFT + 30, TOP + 586, "Let a phone ask for a fork (DROID-PULL)", 13)
@@ -245,15 +247,18 @@ def frame4(d):
     f.t(840, 230, "2  Accept is pressed here, in the window. The window", 13); f.t(840, 247, "    signs home's half with this user's agent and sends", 13)
     f.t(840, 264, "    it to the service, which holds no key (decision D2).", 13)
     f.t(840, 280, "    A request not answered in 2 minutes is dropped", 13); f.t(840, 297, "    (pair_requests.cr:17).", 13)
-    f.t(840, 440, "3  Stop and Start as the main app has them. Whether", 13); f.t(840, 457, "    Stop is for this notebook or every notebook is", 13)
-    f.t(840, 474, "    decision D7. There is no Remove link here (D8).", 13)
+    f.t(840, 440, "3  Stop and Start as the main app has them; Stop is", 13); f.t(840, 457, "    for this notebook only (D7 A).", 13)
+    f.t(840, 474, "", 13)
     f.t(840, 530, "4  Receive is off until ticked, per notebook.", 13)
-    f.save(d, "router-4-pairings.svg")
+    if remove:
+        f.mark(LEFT + CW + 14, TOP + 384 + 28, 5)
+        f.t(840, 560, "5  Remove link... (D8 B): deletes this key's two link", 13); f.t(840, 577, "    rows from Recipes. router-7 says what it does not do.", 13)
+    f.save(d, "router-4r-pairings-remove-link.svg" if remove else "router-4-pairings.svg")
 
 
 def frame5(d):
     f = F("Router window, detaching a notebook")
-    f.chrome("burl router", "service running on 0.0.0.0:7373 - 5 notebooks")
+    f.chrome("burl router", "service running on 0.0.0.0:7374 - 5 notebooks")
     frame3_body = F("x")
     # dim the list behind
     head(f)
@@ -302,8 +307,34 @@ def frame6(d):
     f.save(d, "router-6-service-down.svg")
 
 
+def frame7(d):
+    f = F("Router window, removing a paired key's link from one notebook")
+    f.chrome("burl router", "service running on 0.0.0.0:7374 - Recipes")
+    f.t(LEFT, TOP, "< Notebooks", 13, MUTED)
+    f.t(LEFT, TOP + 34, "Recipes", 22, TEXT, True)
+    f.r(0, 30, W, H - 52, "#000000", None)
+    f.o[-1] = f.o[-1].replace('fill="#000000"', 'fill="#000000" fill-opacity="0.35"')
+    f.r(300, 170, 680, 440, BG, LINE, 2)
+    f.t(324, 206, "Remove pauls-mbp's link from Recipes?", 17, TEXT, True)
+    f.t(324, 236, "What happens:", 13, TEXT, True)
+    f.t(324, 258, "- The two link rows for pauls-mbp are deleted from ~/notes/recipes.burl.", 13)
+    f.t(324, 278, "- pauls-mbp can no longer sign in to Recipes without a code.", 13)
+    f.t(324, 306, "What does not:", 13, TEXT, True)
+    f.t(324, 328, "- Copies of Recipes already made, on pauls-mbp or a phone, keep the link.", 13)
+    f.t(324, 348, "- If one of those copies is sent back to Recipes, the link comes back", 13, BAD)
+    f.t(324, 366, "  with it, and pauls-mbp can sign in again.", 13, BAD)
+    f.t(324, 388, "- Its earlier writes stay in Recipes.", 13)
+    f.t(324, 416, "To keep a key out whatever comes back, Stop it instead: Stop is a", 13, MUTED)
+    f.t(324, 434, "refusal on this router and is not undone by a copy.", 13, MUTED)
+    f.btn(324, 470, 150, 34, "Remove link", True); f.btn(484, 470, 110, 34, "Stop instead"); f.btn(604, 470, 110, 34, "Cancel")
+    f.mark(960, 190, 1)
+    f.t(1000, 206, "1  Plain words, because removing", 13); f.t(1000, 223, "    reads as revoking and is not.", 13)
+    f.save(d, "router-7-remove-link.svg")
+
+
 if __name__ == "__main__":
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    for fn in (frame0, frame1, frame2, frame3, frame4, frame5, frame6):
+    for fn in (frame0, frame1, frame2, frame3, frame4, frame5, frame6, frame7):
         fn(out)
+    frame4(out, remove=True)

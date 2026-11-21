@@ -130,11 +130,11 @@ def frame0(d):
 LEFT, TOP, CW = 40, 60, 760
 
 
-def head(f, running=True, port="7374"):
+def head(f, running=True, port="7374", lan=True):
     f.t(LEFT, TOP, "Notebooks this router serves", 20, TEXT, True)
     if running:
         f.pill(LEFT + 400, TOP - 16, "service running", OK)
-        f.t(LEFT + 540, TOP - 2, f"nixos:{port}  all interfaces  up 3 d 4 h", 12, MUTED)
+        f.t(LEFT + 540, TOP - 2, (f"nixos:{port}  all interfaces  up 3 d 4 h" if lan else f"127.0.0.1:{port}  this machine only  up 3 d 4 h"), 12, MUTED)
     else:
         f.pill(LEFT + 400, TOP - 16, "service not running", BAD)
 
@@ -332,9 +332,36 @@ def frame7(d):
     f.save(d, "router-7-remove-link.svg")
 
 
+def frame8(d):
+    f = F("Router window, who can reach the router")
+    f.chrome("burl router", "service running on 127.0.0.1:7374 (this machine only) - 2 notebooks")
+    head(f, lan=False)
+    f.pill(LEFT + 400, TOP - 16, "service running", OK)
+    y = TOP + 20
+    y = notebook_row(f, LEFT, y, CW, "Recipes", "/n/recipes/", "~/notes/recipes.burl", "serving", OK, "this machine only")
+    y = notebook_row(f, LEFT, y, CW, "Work", "/n/work/", "~/notes/work.burl", "serving", OK, "this machine only")
+    f.r(LEFT, y + 14, CW, 190, "#fff", ACC, 2)
+    by = y + 14
+    f.t(LEFT + 16, by + 28, "Who can reach this router", 16, TEXT, True)
+    f.r(LEFT + 16, by + 44, 22, 22, "#fff", LINE, 1)
+    f.line(LEFT + 20, by + 56, LEFT + 26, by + 62, TEXT); f.line(LEFT + 26, by + 62, LEFT + 36, by + 48, TEXT)
+    f.t(LEFT + 46, by + 60, "Allow connections from other devices on this network (LAN)", 14)
+    f.t(LEFT + 46, by + 82, "Off, only this machine reaches the router, at 127.0.0.1:7374, and nothing is", 12, MUTED)
+    f.t(LEFT + 46, by + 98, "announced on the network. On, a phone or another computer can find and reach it.", 12, MUTED)
+    f.r(LEFT + 16, by + 116, CW - 32, 58, WARNBG, WARNLN, 1)
+    f.t(LEFT + 28, by + 138, "This takes effect when the service restarts. Notebooks stop answering for a moment.", 13)
+    f.btn(LEFT + 28, by + 146, 150, 22, "Restart the service", True)
+    f.mark(LEFT + CW + 14, by + 56, 1); f.mark(LEFT + CW + 14, by + 146, 2)
+    f.t(840, 100, "Shown with the box ticked and the restart not yet taken:", 13, MUTED)
+    f.t(840, by + 56 - 4, "1  Same words as the main app's Serve panel. Unticked is", 13); f.t(840, by + 56 + 13, "    the default: loopback, as ADR-0034 §6 requires.", 13)
+    f.t(840, by + 146 - 4, "2  The rows above say \"this machine only\" until the restart", 13); f.t(840, by + 146 + 13, "    is taken. router-1 to router-6 show a router that is on.", 13)
+    f.save(d, "router-8-lan-choice.svg")
+
+
 if __name__ == "__main__":
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     for fn in (frame0, frame1, frame2, frame3, frame4, frame5, frame6, frame7):
         fn(out)
+    frame8(out)
     frame4(out, remove=True)

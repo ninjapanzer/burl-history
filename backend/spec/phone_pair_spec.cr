@@ -88,7 +88,8 @@ private def ppair_paired(home : PairHome, app : String, phone : Burl::Identity::
   asking = Burl::PhoneEngine.pair_ask(home.host.base_url, home.gate.code, phone)
   home.host.accept_pair!(asking.ticket.id, home.signer)
   Burl::PhoneEngine.pair_poll(app, asking, phone).should eq("accepted")
-  Burl::PhoneEngine.open(path, "Galaxy S24", app)
+  # Published, as the app does on open: an answer returns its page.
+  Burl::PhoneEngine.open(path, "Galaxy S24", app).tap(&.publish(File.join(app, "pages")))
 end
 
 describe "Burl::PhoneEngine pairing with home (plan 1507, DROID-KEY)" do
@@ -120,6 +121,7 @@ describe "Burl::PhoneEngine pairing with home (plan 1507, DROID-KEY)" do
         Burl::Identity::Link.linked?(home.db.db, home.signer.root.fingerprint, phone.root.fingerprint).should be_true
 
         engine = Burl::PhoneEngine.open(path, "Galaxy S24", app)
+        engine.publish(File.join(app, "pages"))
         begin
           engine.answer(ppair_question(engine.db), 0, 0, true)
           # No code anywhere from here on: the credential is the phone's key.

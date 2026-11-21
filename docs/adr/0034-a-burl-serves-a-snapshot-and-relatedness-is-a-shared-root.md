@@ -554,14 +554,15 @@ answers each at `/n/<name>/`. That makes three things that construct a
 - **Only a person's own act starts one.** The call sites are the
   `serve` verb, `App#start_serving!` and the `router` verb. The `router`
   verb lives in `cli.cr`, which already requires the serve tree, so the
-  two doors from the 2026-09-06 amendment are the same two. The router
-  window is a separate program and does not link the serve tree: it
-  asks the service to list, attach, detach and accept over the socket
-  below, and `ui/spec/serve_require_spec.cr` already fails when a
-  `ui/src` file other than `app_serve.cr` requires the serve tree. A
-  new example in `serve_spec.cr` fails when a file under `backend/src`
-  other than `cli.cr` calls `Host.new`, so a fourth call site cannot
-  open without this section being amended.
+  two doors from the 2026-09-06 amendment are the same two; the `Host`s
+  it builds are constructed in `router/hosts.cr`. The router window is a
+  separate program and does not link the serve tree: it asks the service
+  to list, attach, detach and accept over the socket below, and
+  `ui/spec/serve_require_spec.cr` already fails when a `ui/src` file
+  other than `app_serve.cr` requires the serve tree. A new example in
+  `serve_spec.cr` fails when a file under `backend/src` other than
+  `cli.cr` and `router/hosts.cr` calls `Host.new`, so another call site
+  cannot open without this section being amended.
 - **The bind address is still loopback by default.** Reaching the LAN is
   a separate choice by the person who starts or configures the router,
   as `--bind=ADDRESS` is for `serve`. The mDNS responder rule of

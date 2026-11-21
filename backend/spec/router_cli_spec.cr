@@ -148,7 +148,8 @@ describe Burl::Router::CLI do
         code, printed, err = run_router(argv)
         code.should eq(1)
         printed.should be_empty
-        err.should contain("usage: burl-backend router attach PATH[=NAME]")
+        err.should contain("usage: burl-backend router [--bind=ADDRESS] [--port=N]")
+        err.should contain("burl-backend router attach PATH[=NAME]")
       end
     end
   end

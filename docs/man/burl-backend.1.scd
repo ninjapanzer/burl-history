@@ -23,6 +23,7 @@ burl-backend - headless CLI against a .burl notes database
 *burl-backend* *snapshot* _PATH_ _DESTINATION_ [--without-attachments=true|false]++
 *burl-backend* *fork* _PATH_ _NOTE_ _DESTINATION_ [--children=true|false] [--depth=_N_|--depth=all] [--links-out=true|false] [--backlinks=true|false] [--guidance=true|false]++
 *burl-backend* *serve* _PATH_ [--bind=_ADDRESS_] [--port=_N_] [--receive=true|false] [--forks=true|false] [--no-migrate=true|false]++
+*burl-backend* *router* [--bind=_ADDRESS_] [--port=_N_]++
 *burl-backend* *router* (attach _PATH_[=_NAME_]|detach _NAME_|pause _NAME_|resume _NAME_|list)++
 *burl-backend* *roots* _URL_ --code=_NNNNNN_ [--fingerprint=_SHA256:..._]++
 *burl-backend* *fetch* _URL_ _DESTINATION_ --code=_NNNNNN_ [--fingerprint=_SHA256:..._] [--resume=true|false]++
@@ -38,7 +39,7 @@ burl-backend - headless CLI against a .burl notes database
 *burl-backend* is the second of two convenience binaries over burl's
 data library (ADR-0012) -- headless access to a *.burl* notes database
 for scripting, tests, and anything that does not want the raylib UI.
-It never listens on a socket except for *serve*, and *serve* itself only
+It never listens on a socket except for *serve* and *router*, which each only
 binds 127.0.0.1 unless told otherwise; there is no other daemon and no
 other lifecycle.
 
@@ -292,6 +293,17 @@ assistant: *burl-mcp*(1) offers no tool that merges or resolves.
 	MCP tools, on purpose: an assistant that could accept or stop
 	guidance could lift its own constraints. An assistant with a shell
 	can still run them, so this is a speed bump and not authorization.
+
+*router* [*--bind=*_ADDRESS_] [*--port=*_N_]
+	Serve every notebook attached to the router, each under
+	*/n/*_NAME_*/* on one port (default 7374), until interrupted. Each
+	notebook has its own rotating code, printed beside its name, so the
+	code for one opens no other. A client is given a notebook's whole
+	address: *burl-backend fetch http://host:7374/n/recipes/* _DESTINATION_
+	*--code=*_NNNNNN_. Like *serve*, the router binds 127.0.0.1 unless
+	*--bind* names something else, and it does not receive changes or
+	take a new pairing. A second router on the same control socket is
+	refused.
 
 *router* (*attach* _PATH_[*=*_NAME_]|*detach* _NAME_|*pause* _NAME_|*resume* _NAME_|*list*)
 	Change the notebooks a router serves, and list them. A router is one

@@ -18,7 +18,8 @@ module Burl
       REFUSED = 1
 
       USAGE = <<-TEXT
-        usage: burl-backend router attach PATH[=NAME]
+        usage: burl-backend router [--bind=ADDRESS] [--port=N]
+               burl-backend router attach PATH[=NAME]
                burl-backend router detach NAME
                burl-backend router pause NAME
                burl-backend router resume NAME

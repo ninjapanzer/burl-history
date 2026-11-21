@@ -1050,6 +1050,10 @@
           scdoc < ${../docs/man/burl-ui.1.scd} | mandoc -T utf8 \
             | sed "s/.$bs//g" | expand -t8 > generated/burl-ui-help.txt
           crystal build src/ui.cr -o burl-ui --release
+          # The router window (ADR-0058): a second target of this shard on
+          # the same theme, fonts and widget shards, so it compiles here
+          # with the same baked-in paths.
+          crystal build src/router.cr -o burl-router --release
         '';
         # `--prefix`, not `--set`, for LD_LIBRARY_PATH: on NixOS the
         # wrapper must not shadow a system driver the user actually has,
@@ -1095,6 +1099,10 @@
         '' + lib.optionalString isLinux ''
           cp burl-ui $out/bin/
           wrapProgram $out/bin/burl-ui \
+            --prefix LD_LIBRARY_PATH : "${glLibPath}" \
+            --set LC_ALL C
+          cp burl-router $out/bin/
+          wrapProgram $out/bin/burl-router \
             --prefix LD_LIBRARY_PATH : "${glLibPath}" \
             --set LC_ALL C
 

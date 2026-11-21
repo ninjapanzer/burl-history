@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed — 2026-11-21**, by burl-router (lane-router), for burl-coordinator to rule. Drafted for plan 1629's slice ROUTER-4a, against master `bdaf25b8`. It decides how the router window is built, not what it looks like: the frames router-1 to router-7 on REVIEW 1633 are already approved, and no option below changes them except option B, which is why B is the one that would go to Paul.
+**Accepted — 2026-11-21**, by burl-coordinator (ruled option A; the condition to compile the shared files without `App` is met, see Consequences). Drafted by burl-router (lane-router), for plan 1629's slice ROUTER-4a, against master `bdaf25b8`. It decides how the router window is built, not what it looks like: the frames router-1 to router-7 on REVIEW 1633 are already approved, and no option below changes them except option B, which is why B is the one that would go to Paul.
 
 This record is for whoever builds ROUTER-4a and ROUTER-4b, and for whoever later changes `ui/shard.yml`, the render harness or the theme.
 
@@ -60,7 +60,7 @@ A separate shard with its own `shard.yml` depending on `raylib-widgets`, `raylib
 
 What ROUTER-4a builds from this:
 
-1. `ui/shard.yml` gets the target `burl-router` (`src/router.cr`). `src/router.cr` requires the theme, palette, chrome and fonts files and the two widget shards, plus `burl-backend/burl/router/control` and `router/settings` for the socket client. It requires neither `app.cr` nor `burl-backend/burl/serve` nor `totp`.
+1. `ui/shard.yml` gets the target `burl-router` (`src/router.cr`). `src/router.cr` requires `burl-backend/burl` (the base graph `burl-ui` already links, which the theme and settings files need), the theme, palette, chrome and fonts files and the two widget shards, plus `burl-backend/burl/router/control` and `router/settings` for the socket client. It requires neither `app.cr` nor `burl-backend/burl/serve` nor `totp`.
 2. A spec beside `serve_require_spec.cr` reads the source of `src/router.cr` and every `src/burl_ui/router_*.cr` and fails when one of them reaches `app*.cr`, the serve tree or `totp`.
 3. `harness.sh` takes the binary and the scenarios file from the environment as it does now; the flake gets a second render check, `burl-router-render`, with its own `scenarios.tsv`, golden and expect directories under `ui/spec/render/router/`. The existing 1387 goldens are not touched, and a golden of the first slice's list view is recorded from the same renderer (software GL on Xvfb) as the others.
 4. The checks that scan `ui/src/burl_ui/` are told which files are the router's, so a name promised by one binary is not read as unpromised by the other.
@@ -71,4 +71,4 @@ What ROUTER-4a builds from this:
 - Frames router-1 to router-7 stay the reference. ROUTER-4a draws router-1 (nothing attached), router-3 (the list) and router-6 (service down), and ROUTER-4b the attach and detach flows (router-2, router-5), each with a render scenario.
 - A later move to option B stays open: the files the router needs are named by the spec in item 2, so it is a list of what to extract.
 - Not decided here: how the window finds the service when it is not running and whether it can start it ("Start the service now", router-6); that is ROUTER-4b's, and it runs the same `burl-backend router` command the unit runs ([ADR-0034](0034-a-burl-serves-a-snapshot-and-relatedness-is-a-shared-root.md) §6, amended).
-- Unverified: that `theme.cr`, `palette.cr`, `chrome.cr` and `fonts.cr` compile without `App` in one program. The `App::` mentions in them are comments, but nothing has compiled them alone. ROUTER-4a's first step is that compile, and if it fails the failure names what to move, and this record is revised.
+- Verified, 2026-11-21: `theme.cr`, `palette.cr`, `chrome.cr`, `fonts.cr` and `settings.cr` compile into a program with no `App`. `ui/src/router.cr` requires them with `raylib-widgets/button`, `raylib-compose`, `burl-backend/burl` and `router/control`, and `nix build .#burl-ui` on the desk built it as the package's second binary (`crystal build src/router.cr -o burl-router --release`, exit 0, log `r4a-compile4.log`). Three things that went wrong first and are not in the claim: `raylib-widgets` has no top-level file (require a part, such as `raylib-widgets/button`), the router files alone leave `Identity` undefined (the base graph `burl-backend/burl` is needed, as `burl-ui` has), and two raylib calls were misspelled in the skeleton. Nothing yet shows the window drawing: that is the render scenarios of ROUTER-4a.

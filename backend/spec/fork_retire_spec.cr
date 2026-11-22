@@ -105,6 +105,40 @@ describe "Burl::Fork.retire! (plan 1507, DROID-PULL)" do
     end
   end
 
+  # FIX F8 (found on plan 1507's F5 design, 1643; desk test 1639, where the
+  # retires at 17:28 and 17:36 both answered "not drained yet"). A phone
+  # that answered nothing still sends its copy on every sync, and home
+  # finds nothing to do. That drain returned before stamping the copy
+  # consumed, so every empty sync left one more served pin and row. The
+  # example above is the control: a fork never sent is still refused.
+  it "retires a served fork whose drain found nothing to do, so empty syncs leave one fork" do
+    with_home do |home, active|
+      with_scratch_path(".forks") do |dir|
+        Dir.mkdir_p(dir)
+        current : String? = nil
+        5.times do |round|
+          if previous = current
+            Burl::Fork.retire!(home, previous).should eq(Burl::Fork::Retired::Forgotten)
+          end
+          path = File.join(dir, "fork-#{round}.burl")
+          current = Burl::Fork.write!(home, active, path, reason: Burl::Fork::SERVED_REASON).copy_id
+          # Send, with nothing written in the copy: home has nothing to do.
+          home.import_from!(path).nothing_to_do.should be_true
+        end
+        served_pins(home).should eq(1)
+        drained_rows(home).should eq(1)
+        # The same copy sent again leaves its first stamp alone.
+        stamp = ->{ home.db.query_one("SELECT consumed_at FROM published_copies WHERE copy_id = :c", current.not_nil!, as: String) }
+        first = stamp.call
+        sleep 5.milliseconds
+        home.import_from!(File.join(dir, "fork-4.burl")).nothing_to_do.should be_true
+        stamp.call.should eq(first)
+        Burl::Fork.retire!(home, current.not_nil!).should eq(Burl::Fork::Retired::Forgotten)
+        served_pins(home).should eq(0)
+      end
+    end
+  end
+
   it "says so for a copy id home does not know" do
     with_home do |home, _active|
       Burl::Fork.retire!(home, "0" * 32).should eq(Burl::Fork::Retired::Unknown)

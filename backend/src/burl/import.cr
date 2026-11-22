@@ -798,6 +798,27 @@ module Burl
       end
     end
 
+    # Plan 1507, FIX F8 (1643; desk test 1639): a copy that comes back
+    # with its tree unmoved has still been drained, at exactly its base,
+    # and home's row says so, as a drain that moved something does
+    # (`#apply!`'s `SET consumed_at`). Before this, a phone that answered
+    # nothing found home with nothing to do and the fork still undrained,
+    # so `Fork.retire!` refused it and every empty sync left one more
+    # served pin and row. `consumed_root` is `theirs_root`, which here is
+    # the base, so the next drain's base is unchanged. Only a row not yet
+    # consumed is stamped: a later empty drain leaves an earlier stamp
+    # alone. `AND is_copy = 0` as in `#apply!`, for the reason it gives.
+    private def self.consume_unmoved!(db : Database, source : Source) : Nil
+      copy_id = source.copy_id || return
+      WriteTransaction.open(db.db) do |conn|
+        conn.exec(<<-SQL, Merkle.bin(source.theirs_root), copy_id) # rule:consumeunmoved
+          UPDATE published_copies
+          SET consumed_at = #{NOW_SQL}, consumed_root = :consumed_root
+          WHERE copy_id = :copy_id AND is_copy = 0 AND consumed_at IS NULL
+          SQL
+      end
+    end
+
     # Drain `source_path` into `db`. Raises `Refused` when a
     # precondition fails (nothing written), returns a `nothing_to_do`
     # result when the copy is already consumed at this exact state, and
@@ -827,6 +848,7 @@ module Burl
             if db.db.using_connection { |conn| identity_missing?(conn, source.identity) }
               WriteTransaction.open(db.db) { |conn| union_identity!(conn, source.identity) }
             end
+            consume_unmoved!(db, source)
             already = Result.new(nil, nil, 0, nothing_to_do: true, detail: detail)
             note_result(span, already)
             return already

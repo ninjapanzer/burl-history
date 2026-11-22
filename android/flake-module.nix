@@ -392,6 +392,39 @@
         '';
         installPhase = "mkdir -p $out && cp keyprobe.apk $out/";
       };
+      # A throwaway background-work probe (plan 1507, SLEEP): package
+      # co.burl.jobprobe, so it installs beside the app and never touches it.
+      # A 90 s download run as a plain thread, an expedited job and a
+      # user-initiated data-transfer job, each logging whether it kept going
+      # with the screen off (jobprobe/Probe.kt says how to run it).
+      # Test-signed with a throwaway key; uninstall it after the run.
+      jobprobe = pkgs.stdenv.mkDerivation {
+        pname = "burl-android-jobprobe";
+        version = "0.1.0";
+        src = lib.fileset.toSource {
+          root = ./.;
+          fileset = ./jobprobe;
+        };
+        nativeBuildInputs = [ pkgs.kotlin pkgs.jdk17 pkgs.zip ];
+        buildPhase = ''
+          export HOME=$TMPDIR
+          BT=$(echo ${sdkRoot}/build-tools/*)
+          JAR=$(echo ${sdkRoot}/platforms/*/android.jar)
+          cd jobprobe
+          kotlinc -no-reflect -jvm-target 17 -cp "$JAR" Probe.kt -d classes.jar
+          mkdir dex
+          java -cp $BT/lib/d8.jar com.android.tools.r8.D8 --release --min-api 35 --lib "$JAR" \
+            --output dex classes.jar ${pkgs.kotlin}/lib/kotlin-stdlib.jar
+          $BT/aapt2 link -o base.apk -I "$JAR" --manifest AndroidManifest.xml \
+            --min-sdk-version 35 --target-sdk-version 37 --version-code 1 --version-name 0.1.0
+          (cd dex && zip -q ../base.apk classes*.dex)
+          $BT/zipalign -P 16 -f 4 base.apk aligned.apk
+          keytool -genkeypair -keystore p.jks -storepass probe1 -keypass probe1 \
+            -alias p -keyalg RSA -keysize 2048 -validity 30 -dname CN=burl-jobprobe
+          $BT/apksigner sign --ks p.jks --ks-pass pass:probe1 --out jobprobe.apk aligned.apk
+        '';
+        installPhase = "mkdir -p $out && cp jobprobe.apk $out/";
+      };
       apk = (mkApk null).overrideAttrs (_: {
         passthru = {
           mutant-guard-only = mkApk "guard-only";
@@ -405,6 +438,7 @@
         burl-android = apk;
         burl-android-signer = signer;
         burl-android-keyprobe = keyprobe;
+        burl-android-jobprobe = jobprobe;
       };
     };
 }

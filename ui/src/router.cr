@@ -28,7 +28,7 @@ require "./burl_ui/router_draw"
 module Burl
   module UI
     module RouterWindow
-      TITLE = "burl router"
+      TITLE          = "burl router"
       DEFAULT_WINDOW = {840, 560}
       # How often the window asks the service again.
       REFRESH = 2.seconds

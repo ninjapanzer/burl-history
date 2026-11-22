@@ -22,12 +22,12 @@ module Burl
       # rather than invented; and the buttons are drawn greyed until
       # ROUTER-4b gives them something to do.
       module Draw
-        MARGIN    =  24
-        BAR_H     =  28
-        STATUS_H  =  24
-        ROW_H     =  74
-        ROW_GAP   =   8
-        ROWS_TOP  =  84
+        MARGIN   = 24
+        BAR_H    = 28
+        STATUS_H = 24
+        ROW_H    = 74
+        ROW_GAP  =  8
+        ROWS_TOP = 84
 
         # The buttons, placed by `layout`, so a later slice's input finds
         # them where they are drawn.
@@ -70,6 +70,16 @@ module Burl
           Raylib.draw_text_ex(face, text, Raylib::Vector2.new(x: x.to_f32, y: y.to_f32), size.to_f32, 1_f32, color)
         end
 
+        # A one-pixel box outline as four rectangles, which is what burl-ui's
+        # `App#draw_thin_outline` is and why: a rotated or line primitive is
+        # not pixel-exact across drivers (`ui/gl-primitive-check.sh`).
+        private def self.outline(x : Int32, y : Int32, w : Int32, h : Int32, color : Raylib::Color) : Nil
+          Raylib.draw_rectangle(x, y, w, 1, color)
+          Raylib.draw_rectangle(x, y + h - 1, w, 1, color)
+          Raylib.draw_rectangle(x, y, 1, h, color)
+          Raylib.draw_rectangle(x + w - 1, y, 1, h, color)
+        end
+
         private def self.width_of(face : Raylib::Font, text : String, size : Int32) : Int32
           Raylib.measure_text_ex(face, text, size.to_f32, 1_f32).x.to_i
         end
@@ -91,7 +101,7 @@ module Burl
         # A small outlined label: the frames' "serving", "paused" and so on.
         private def self.pill(label : String, color : Raylib::Color, x : Int32, y : Int32, faces : Faces) : Nil
           w = width_of(faces.regular, label, 13) + 20
-          Raylib.draw_rectangle_lines_ex(Raylib::Rectangle.new(x: x.to_f32, y: y.to_f32, width: w.to_f32, height: 22_f32), 1_f32, color)
+          outline(x, y, w, 22, color)
           text(faces.regular, label, x + 10, y + 4, 13, color)
         end
 
@@ -105,7 +115,7 @@ module Burl
 
         private def self.row(entry : Entry, y : Int32, width : Int32, faces : Faces) : Nil
           w = width - 2 * MARGIN
-          Raylib.draw_rectangle_lines_ex(Raylib::Rectangle.new(x: MARGIN.to_f32, y: y.to_f32, width: w.to_f32, height: ROW_H.to_f32), 1_f32, Chrome.border_quiet)
+          outline(MARGIN, y, w, ROW_H, Chrome.border_quiet)
           text(faces.bold, entry.name, MARGIN + 16, y + 10, 18, Palette.text)
           text(faces.mono, entry.address, MARGIN + 16, y + 36, 12, Palette.muted)
           text(faces.mono, entry.path, MARGIN + 16, y + 52, 12, Palette.muted)
@@ -119,7 +129,7 @@ module Burl
           w = width - 2 * MARGIN
           h = 150
           Raylib.draw_rectangle(MARGIN, y, w, h, Palette.embed_band)
-          Raylib.draw_rectangle_lines_ex(Raylib::Rectangle.new(x: MARGIN.to_f32, y: y.to_f32, width: w.to_f32, height: h.to_f32), 1_f32, Palette.remark)
+          outline(MARGIN, y, w, h, Palette.remark)
           text(faces.bold, "Nothing is serving these notebooks.", MARGIN + 16, y + 14, 16, Palette.text)
           text(faces.regular, "Phones that try now get no answer. Nothing was lost: the list above is", MARGIN + 16, y + 40, 13, Palette.text)
           text(faces.regular, "read from the router's own settings file, and shows its last known state.", MARGIN + 16, y + 58, 13, Palette.text)
@@ -131,7 +141,7 @@ module Burl
 
         private def self.problem_band(problem : String, y : Int32, width : Int32, faces : Faces) : Int32
           w = width - 2 * MARGIN
-          Raylib.draw_rectangle_lines_ex(Raylib::Rectangle.new(x: MARGIN.to_f32, y: y.to_f32, width: w.to_f32, height: 44_f32), 1_f32, Chrome.error)
+          outline(MARGIN, y, w, 44, Chrome.error)
           text(faces.regular, "The service refused the question: #{problem}", MARGIN + 16, y + 14, 13, Chrome.error)
           y + 56
         end
@@ -145,7 +155,7 @@ module Burl
         private def self.button(button : RaylibWidgets::Button, faces : Faces) : Nil
           b = button.bounds
           Raylib.draw_rectangle(b.x, b.y, b.w, b.h, Chrome.control)
-          Raylib.draw_rectangle_lines_ex(Raylib::Rectangle.new(x: b.x.to_f32, y: b.y.to_f32, width: b.w.to_f32, height: b.h.to_f32), 1_f32, Chrome.border_quiet)
+          outline(b.x, b.y, b.w, b.h, Chrome.border_quiet)
           text(faces.regular, button.label, b.x + 14, b.y + 8, 14, button.enabled? ? Chrome.text : Palette.muted)
         end
 

@@ -84,5 +84,21 @@ fun main() {
     check("zero is not an id", idm.idHit("0"), null)
     check("a path, outermost first", idm.path(3), "Work › Plans")
 
+    // DROID-TREENAV (note 1674): where am I, show current, scroll to it.
+    check("here: the whole path, the note itself last", m.here(8),
+        "Work › Plans › Backlog › PLAN -- burl on Android › REVIEW -- the phone frames")
+    check("here: a root is its own title", m.here(2), "Work")
+    check("here: a note the copy lacks names nothing", m.here(99), "")
+    check("show current opens the ancestors and nothing else",
+        shown(m.lines(m.ancestorSet(8))),
+        listOf("Product", "Work", "  Plans", "    Active 2?", "    Backlog", "      PLAN -- burl on Android 1?", "        REVIEW -- the phone frames 5?"))
+    check("show current does not open the note itself", m.ancestorSet(7).contains(7L), false)
+    check("the open note's place in the lines", m.indexOf(m.lines(m.ancestorSet(8)), 8), 6)
+    check("a note that is not shown has no place", m.indexOf(m.lines(emptySet()), 8), -1)
+    check("no note showing has no place", m.indexOf(m.lines(emptySet()), null), -1)
+    check("scroll centers the row", TreeModel.scrollTarget(10, 144, 1200), 912)
+    check("scroll never goes above the top", TreeModel.scrollTarget(2, 144, 1200), 0)
+    check("an empty list scrolls nowhere", TreeModel.scrollTarget(-1, 144, 1200), 0)
+
     if (failures > 0) { println("$failures failure(s)"); kotlin.system.exitProcess(1) }
 }

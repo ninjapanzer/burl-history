@@ -96,14 +96,28 @@ class KeyScreens(private val a: Activity, private val s: Screens) {
 
     // k4's words for LINK-A's strip (o2, o3): both sets of words to compare,
     // in a sheet over the notebook, with Cancel.
+    // c2 (PAIRCHECK, REVIEW 1685, C1 = A): the two rows home's request box
+    // shows, in its order and with its labels: this phone, then home.
     fun waitingWords(home: String, homeWords: String, myWords: String, onCancel: () -> Unit): View {
         val body = column(4)
         body.setPadding(s.dp(16), s.dp(4), s.dp(16), s.dp(24))
-        body.addView(box(KeyWords.waitingTitle(home), listOf(
-            "$home’s words", homeWords, "This phone’s words", myWords,
-            "Accept on $home only if its screen shows this phone’s words."),
-            Palette.INK, Palette.ACCENT_BG), s.lp(top = 0))
-        body.addView(s.text("The request lasts ${KeyWords.LIFETIME_WORDS} on home.", 12f, Palette.MUTED), s.lp(top = 12))
+        body.addView(s.text(KeyWords.checkTitle(home), 18f, bold = true), s.lp(top = 0))
+        body.addView(s.text(KeyWords.checkLead(home), 13f, Palette.MUTED), s.lp(top = 4))
+        val rows = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = s.rounded(Palette.BG, 8f, Palette.ACCENT)
+            setPadding(s.dp(14), s.dp(10), s.dp(14), s.dp(12))
+        }
+        val (phoneLabel, homeLabel) = KeyWords.checkRows(home)
+        rows.addView(s.text(phoneLabel, 12f, Palette.MUTED, bold = true))
+        rows.addView(s.text(myWords, 15f, bold = true), s.lp(top = 2, side = 0))
+        rows.addView(View(a).apply { setBackgroundColor(Palette.RULE) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.dp(1)).apply { topMargin = s.dp(8); bottomMargin = s.dp(8) })
+        rows.addView(s.text(homeLabel, 12f, Palette.MUTED, bold = true))
+        rows.addView(s.text(homeWords, 15f, bold = true), s.lp(top = 2, side = 0))
+        body.addView(rows, s.lp(top = 12, side = 0))
+        body.addView(s.text(KeyWords.checkRule(home), 14f), s.lp(top = 12))
+        body.addView(s.text("The request lasts ${KeyWords.LIFETIME_WORDS} on $home.", 12f, Palette.MUTED), s.lp(top = 8))
         body.addView(s.text("Cancel the request", 14f, Palette.ACCENT, bold = true).apply {
             setPadding(0, s.dp(14), 0, s.dp(4))
             setOnClickListener { onCancel() }

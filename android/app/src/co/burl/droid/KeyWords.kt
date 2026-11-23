@@ -27,10 +27,25 @@ object KeyWords {
     // LINK-A (REVIEW 1672, Paul: A on L1): an add sends its pair request at
     // Connect, and a strip waits for Accept above the picker (o2) and then
     // above the new notebook (o3), instead of k4's whole screen.
-    fun waitingTitle(home: String): String = "Waiting for $home to accept"
+    // PAIRCHECK (REVIEW 1685, C1 = A). The strip says what to find on home
+    // and carries this phone's own words, the ones home's box shows, so
+    // nothing has to be tapped or read off a Toast (c1). A tap shows the two
+    // rows home's box shows, in the same order: this phone, then home (c2,
+    // c3), so the check is "the same on both screens".
+    fun waitingTitle(home: String): String = "Accept on $home if it shows"
 
-    fun waitingLine(home: String, pulled: Boolean): String =
-        if (pulled) "Syncs need no code once you accept on $home" else "Accept on $home · tap for both sets of words"
+    fun waitingLine(myWords: String): String = myWords
+
+    fun checkTitle(home: String): String = "Check on $home"
+
+    fun checkLead(home: String): String = "$home’s request box shows these two rows."
+
+    fun checkRows(home: String): List<String> = listOf("THIS PHONE", home.uppercase())
+
+    fun checkRule(home: String): String = "Accept on $home only if both rows match."
+
+    // The strip's second line for the 3 s it stays green.
+    const val ACCEPTED_SUB = "Syncs need no code now"
 
     fun acceptedLine(home: String): String = "$home accepted this phone"
 

@@ -678,8 +678,8 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         val p = addPair ?: return null
         if (p.pulled && File(p.dir).name != nb) return null
         val (title, line) = when (p.state) {
-            MobileViews.PairTone.WAITING -> KeyWords.waitingTitle(p.home) to KeyWords.waitingLine(p.home, p.pulled)
-            MobileViews.PairTone.ACCEPTED -> KeyWords.acceptedLine(p.home) to KeyWords.waitingLine(p.home, pulled = true)
+            MobileViews.PairTone.WAITING -> KeyWords.waitingTitle(p.home) to KeyWords.waitingLine(p.myWords)
+            MobileViews.PairTone.ACCEPTED -> KeyWords.acceptedLine(p.home) to KeyWords.ACCEPTED_SUB
             MobileViews.PairTone.ENDED -> KeyWords.notAccepted(p.home, p.refused) to "Pairing needs a fresh code now"
         }
         return views.pairStrip(title, line, p.state) { tapAddPair(p) }
@@ -700,20 +700,25 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         addPairStrip()?.let { slot.addView(it) }
     }
 
-    // A tap on the strip: both sets of words while it waits (k4's, in a
-    // sheet on the notebook, as a screen on the picker), Pair again once it
-    // ended. Accepted needs nothing.
+    // A tap on the strip: the two rows home's box shows while it waits (c2),
+    // Pair again once it ended. Accepted needs nothing.
     private fun tapAddPair(p: AddPair) {
         when (p.state) {
             MobileViews.PairTone.WAITING -> {
+                // c2 everywhere (PAIRCHECK): a sheet on the notebook, a dialog
+                // on the picker. It was a Toast there, cut to one line on the
+                // S24, so the phone never showed its own words (run, 1680).
+                var dialog: android.app.AlertDialog? = null
                 val words = keyScreens.waitingWords(p.home, p.homeWords, p.myWords) {
                     addPair = null
                     engine.execute { Log.i(TAG, "add pair cancel: ${Engine.pairCancel()}") }
                     if (sheet != null) closeSheet()
+                    dialog?.dismiss()
                     paintAddPair()
                 }
-                if (notebookFrame != null && p.pulled) openSheet(words) else Toast.makeText(this,
-                    "${p.home}’s words: ${p.homeWords}\nThis phone’s words: ${p.myWords}", Toast.LENGTH_LONG).show()
+                if (notebookFrame != null && p.pulled) openSheet(words)
+                else dialog = android.app.AlertDialog.Builder(this).setView(android.widget.ScrollView(this).apply { addView(words) })
+                    .setPositiveButton("Done", null).show()
             }
             MobileViews.PairTone.ENDED -> {
                 addPair = null

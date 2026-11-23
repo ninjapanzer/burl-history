@@ -46,9 +46,17 @@ fun main() {
     check("k4 says home's lifetime", KeyWords.LIFETIME_WORDS, "2 minutes")
 
     // LINK-A's strip (o2, o3) and kept pairings (o7), REVIEW 1672.
-    check("o2's title", KeyWords.waitingTitle("Desk"), "Waiting for Desk to accept")
-    check("o2's line, before the pull", KeyWords.waitingLine("Desk", pulled = false), "Accept on Desk · tap for both sets of words")
-    check("o3's line, after it", KeyWords.waitingLine("Desk", pulled = true), "Syncs need no code once you accept on Desk")
+    // PAIRCHECK (REVIEW 1685, C1 = A): the strip carries this phone's own
+    // words, before and after the pull (c1), and a tap shows the same two
+    // rows home's box shows, in the same order (c2, c3).
+    val me = "copper · meadow · tiger · lantern · oak"
+    check("c1's title", KeyWords.waitingTitle("Desk"), "Accept on Desk if it shows")
+    check("c1's line is this phone's words, before and after the pull", KeyWords.waitingLine(me), me)
+    check("c2's title", KeyWords.checkTitle("Desk"), "Check on Desk")
+    check("c2's lead", KeyWords.checkLead("Desk"), "Desk’s request box shows these two rows.")
+    check("c2's rows, the phone first", KeyWords.checkRows("Desk"), listOf("THIS PHONE", "DESK"))
+    check("c2's rule", KeyWords.checkRule("Desk"), "Accept on Desk only if both rows match.")
+    check("an accepted strip's line", KeyWords.ACCEPTED_SUB, "Syncs need no code now")
     check("accepted", KeyWords.acceptedLine("Desk"), "Desk accepted this phone")
     check("ran out", KeyWords.notAccepted("Desk", refused = false), "Desk did not accept · Pair again")
     check("refused", KeyWords.notAccepted("Desk", refused = true), "Desk refused to pair · Pair again")

@@ -81,6 +81,89 @@ module Burl
           changed answer is new again. A question closed as stale is neither open
           nor a new answer. `memo` is left out when all four are 0.
           TEXT
+        "editing" => <<-'TEXT',
+          Editing a note: the whole of the rules the server instructions summarize.
+
+          The person who owns this database may have burl open on it at the
+          same time; their app picks up your writes within a frame. Prefer
+          small, targeted edits over rewriting a whole body, and read a note
+          before replacing its text. To change one line, use
+          `burl_note_set_line` with the `stable_id` that line has in
+          `burl_note_read`'s `blocks`: rewriting a whole note to change a
+          line of it means sending the whole note, which on a long note is
+          far more text than the edit. To add lines, use
+          `burl_note_insert_lines` after a line's `stable_id`; to rewrite or
+          delete a run of lines, `burl_note_replace_lines` from one
+          `stable_id` to another. Each carries only the lines it changes.
+          To find the line in a long note without reading all of it,
+          `burl_note_grep` returns the lines that match with their
+          neighbours and ids (plain text unless `regex: true`); in a
+          markdown note, `burl_note_read`'s `section` reads one heading's
+          lines and `burl_note_insert_lines`' `under` adds to the end of
+          one, by its heading.
+          When you do replace a whole body,
+          pass the hash `burl_note_read` gave you as `burl_note_set_body`'s
+          `base`: the write is then merged with whatever landed in between
+          instead of overwriting it.
+
+          **A write that carries a `base` has to carry `lines`, not `body`,
+          and `body` with a `base` is rejected.** A base-relative merge
+          needs to know which line is which, and a bare body cannot say:
+          identities would be assigned by position against the base, which
+          is correct only when the base is the exact version that body came
+          from. An older hash you are still holding is *wrong* rather than
+          merely stale -- it moves every line's identity after the first
+          difference, and the merge then does its correct work on the wrong
+          lines.
+
+          Pair the ids in `burl_note_read`'s `blocks` with the lines of the
+          `body` it returned, in order, and send that as `lines` — one
+          entry per line, `stable_id` null on a line you are adding.
+          **You pair them against the note you just read, which is always
+          the right pairing; the server pairing them against a `base` is
+          the thing that is only right when the base is that same read.**
+
+          That read also reports
+          `write_conflicts` — how many lines of the note are already
+          waiting on the owner's decision. A non-zero count means somebody
+          owes an answer about text in it: say so rather than writing the
+          note again.
+
+          `force: true` is for a write that read nothing, and it is not an
+          overwrite: a line that already has text keeps it. For each such
+          line your forced version is filed as a "sent" proposal the owner
+          picks in their gutter, `merge.conflicts` counts them and
+          `merge.awaiting_resolution` is true, so stop and say so rather
+          than writing again. A line that is empty takes your text, a new
+          line is added, and a line you drop or blank that has text stays,
+          which `merge.diverged` reports. So the note after a forced write
+          is not the text you sent: read it again. `merge.base` is null, as
+          there was no base. Use `base` when you can: it also merges your
+          edit into a line they changed, which `force` never does.
+
+          `burl_note_create`, `burl_note_set_body`, `burl_note_set_line`,
+          `burl_note_insert_lines`, `burl_note_replace_lines` and
+          `burl_note_append` answer with the note's identity, its
+          `hash`, its `write_conflicts` count and the `merge` verdict —
+          and deliberately not with the note's text or its lines. On a
+          large note that echo is big enough for the whole answer to be
+          rejected before you can read it, which is how a write that
+          succeeded comes back looking like a failure. Because `hash` is
+          in the answer, those six chain: you can write twice in a row
+          without reading in between. When `merge.diverged` is true the
+          note now spells lines your write did not, so read it again
+          before writing to it a second time.
+
+          Those six only. `burl_note_rename`, `burl_note_move` and
+          `burl_note_set_format` answer with the note's fields and no
+          `hash`, so a rename does not hand you a `base` for a following
+          body write — read the note again for that. The task tools carry
+          `merge` but no `hash`. `burl_note_delete` and
+          `burl_note_restore` have their own shapes, and delete's is the
+          one answer here that is deliberately large: it carries the whole
+          deleted subtree because that payload is the only undo on this
+          side.
+          TEXT
         "tasks" => <<-TEXT,
           burl_task_list: what comes back, and how to page it.
 
@@ -205,6 +288,47 @@ module Burl
           note now spells lines this edit did not, and merge.awaiting_resolution
           says a line collided and the owner owes a decision: stop and tell them
           rather than writing the note again.
+
+          Also, from the server instructions.
+
+          Every non-blank line of a `todotxt` note is a task, as is every
+          checkbox item of a `markdown` note. Tick one with
+          `burl_task_complete` rather than appending a second line saying
+          it is done. The task tools merge against the version they read,
+          the way `base` does, so a tick or an edit keeps what landed
+          underneath it and says so in `merge`. A task's `{note_id, line}`
+          address goes stale the moment a line is inserted above it,
+          silently -- unless you pass the `raw` `burl_task_list` gave that
+          task back with it, and then a line that moved is rejected rather
+          than another task written.
+
+          A task indented under another is its subtask, in both grammars.
+          Keep leading whitespace exactly as you found it — it is the only
+          record of that nesting, and normalising it silently reparents
+          somebody's list. `burl_task_list` reports the structure as
+          `depth` and `parent_line`, and `burl_task_create` takes a
+          `parent_line` to place a child under its parent.
+
+          The order of a note's lines can carry meaning too — a
+          priority-sorted list is the common one — so it is kept rather
+          than reflowed. `burl_task_create` takes a `before_line` to put a
+          new task in front of an existing one, `burl_task_move`
+          repositions a line that already exists, and a `key:value` pair
+          belongs at the end of a line: pass it as `kv`, never inside the
+          sentence.
+
+          A long list is read a page at a time, never by raising the cap.
+          `burl_task_list`, `burl_search_query` and `burl_view_run` all
+          answer with two task lists, `open` and `done`, each carrying the
+          full `count` of what matched and at most `limit` rows of it, and
+          the `done` list carries no rows unless you pass
+          `include_done`. Walk a long one with `offset` rather than asking
+          for all of it: a listing large enough to be rejected by whatever
+          is reading this is rejected *after* the server has answered, so
+          nothing here can tell you it happened. `fingerprint` is what
+          says the pages still line up — it is a digest of the tasks the
+          call matched, so if it changes between two pages somebody wrote
+          to the file and the paging has to start again.
           TEXT
         "search" => <<-'TEXT',
           burl_search_query: the long form.
@@ -294,6 +418,40 @@ module Burl
           is null when there is none to name: before the first heading, or in a
           note that is not markdown.
 
+          `burl_search_query` runs a structured search — tags, contexts,
+          `key:value` pairs, priorities — and stores nothing. That is the
+          one to reach for when you need a slice of this notebook for an
+          answer. `burl_view_create` keeps such a query as a permanent
+          note, and it is for when the **person has asked** for a slice to
+          be kept, not for making your own next query easier.
+          TEXT
+        "notebook" => <<-'TEXT',
+          Links, deletion, attachments and text.
+
+          To hand the person a note, give its link,
+          `burl://note/<stable_id>` -- `burl_note_read` returns it as
+          `link` -- and burl opens that note when they follow it. For one
+          line, append `#` and that line's `stable_id` from `blocks`:
+          `burl://note/<stable_id>#<line stable_id>`. Build it from a
+          `stable_id`, never the integer `id`, which means nothing in
+          another copy of the notebook.
+
+          Deleting a note deletes its entire subtree. `burl_note_delete`
+          returns every deleted row so `burl_note_restore` can put them
+          back — that returned payload is the only undo on this side.
+
+          Notes can also carry attached files, which appear in no body and
+          in no other tool: `burl_attachment_list` is the only way to see
+          them. `burl_attachment_delete` has no undo at all — it returns no
+          bytes, and nothing here can read an attachment's bytes back out,
+          so a file removed from the database is gone.
+
+          Write note text in plain ASCII: no emoji, and use `-`, `--` or
+          the word "to" rather than em/en dashes. The owner's display
+          covers only a small punctuation set beyond ASCII, and an emoji
+          has no glyph there at all — either way the character draws as a
+          missing-glyph box on their screen even though the file stores it
+          correctly.
           TEXT
       }
 

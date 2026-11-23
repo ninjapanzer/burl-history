@@ -1106,7 +1106,7 @@ module Burl
         Definition.new(
           name: "burl_help",
           title: "How to use these tools well",
-          description: "The longer rules for the burl tools, read on demand. Topics: reading, tasks, search. " \
+          description: "The longer rules for the burl tools, read on demand. Topics: editing, tasks, search, notebook, reading. " \
                        "Call with no topic to list them. Needs no database.",
           input_schema: <<-JSON
             {"type":"object",

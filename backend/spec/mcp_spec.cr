@@ -855,9 +855,11 @@ describe Burl::MCP::Protocol do
       # note is another page and not a bigger limit.
       instructions = Burl::MCP::Protocol::INSTRUCTIONS
       instructions.should contain("offset")
-      instructions.should contain("include_done")
       instructions.should contain("fingerprint")
       instructions.should contain("never by raising the cap")
+      # include_done is the tasks topic's (plan 1689), which the instructions name.
+      instructions.should contain("burl_help")
+      Burl::MCP::Tools::HELP_TOPICS["tasks"].should contain("include_done")
     end
 
     it "names no tool in the instructions that is not in the table" do

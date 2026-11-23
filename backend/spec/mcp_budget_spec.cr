@@ -51,8 +51,8 @@ end
 # trim; the plan's proposed targets are instructions 2,000, one description
 # 800, one schema 1,500, all descriptions 28,000, all schemas 25,000 and a
 # total of 55,000 (question M-1 on note 1689, not yet answered).
-private CEILING_INSTRUCTIONS        =  8074
-private CEILING_DESCRIPTIONS        = 54482
+private CEILING_INSTRUCTIONS        =  1940
+private CEILING_DESCRIPTIONS        = 54501
 private CEILING_SCHEMAS             = 33887
 private CEILING_LONGEST_DESCRIPTION =  2548
 private CEILING_LONGEST_SCHEMA      =  3459

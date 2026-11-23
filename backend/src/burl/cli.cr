@@ -1578,8 +1578,34 @@ module Burl
         host = Serve::Host.new(db, gate, host_key: host_key, receive_enabled: receive, forks_enabled: forks,
           home_root: -> { identity.for_file(db.path) },
           stopped: ->(fingerprint : String) { stopped.stopped?(fingerprint, notebook) },
-          pairing: false)
+          pairing: !ENV["BURL_TEST_PAIR"]?.nil?)
         address = host.bind(bind, port)
+        # DEVICE-RUN HARNESS ONLY (lane-linka-device, never merged): with
+        # BURL_TEST_PAIR=accept or refuse, this serve answers every pair
+        # request itself, so a phone test runs with nobody at the screen;
+        # =none leaves each to expire. Accept signs with this file's pinned root.
+        if mode = ENV["BURL_TEST_PAIR"]?
+          spawn do
+            loop do
+              sleep 500.milliseconds
+              request = host.pair_requests.first? || next
+              begin
+                case mode
+                when "accept"
+                  root = identity.for_file(db.path) || raise "no identity pinned for this file"
+                  host.accept_pair!(request.id, identity.signer(root))
+                  stdout.puts "test-pair: accepted #{request.id} (#{request.root.fingerprint})"
+                when "refuse"
+                  host.refuse_pair!(request.id)
+                  stdout.puts "test-pair: refused #{request.id}"
+                end
+              rescue ex
+                stdout.puts "test-pair: FAILED #{request.id}: #{ex.message}"
+              end
+              stdout.flush
+            end
+          end
+        end
 
         stdout.puts "serving #{positional[0]} on http://#{address.address}:#{address.port}"
         # What a fetch hands over beyond the notes (#420, #433), the

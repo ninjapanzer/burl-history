@@ -231,7 +231,10 @@ fun main() {
     eq("c6: closed without answering", SyncWords.connectProblem("Unexpected end of http response", "Desk"),
         "Desk answered, but not as burl: something at that address closed the connection without answering. " +
         "On Desk, open burl’s Serve, tick “Allow connections from other devices”, then Start.")
-    eq("c6: wrong code", SyncWords.connectProblem("the host answered 401: wrong code", "Desk"),
+    // The phone's real answer to a wrong or stale code (Host#admit; the S24
+    // run of 2026-11-23 saw it). "wrong code" is only the browser session's.
+    eq("c6: wrong code", SyncWords.connectProblem(
+        "the host answered 401: a current code is required in X-Burl-Code, or sign in at /", "Desk"),
         "The code changed: type the one Desk shows now.")
     eq("c6: no forks", SyncWords.connectProblem("the host answered 403: forking is disabled on this host", "Desk"),
         "On Desk, Serve does not share notebooks: run it from burl, not burl-backend serve.")

@@ -174,7 +174,9 @@ object SyncWords {
             "unexpected end of" in p || "connection reset" in p ->
                 "$home answered, but not as burl: something at that address closed the connection without answering. " +
                     "On $home, open burl’s Serve, tick “Allow connections from other devices”, then Start."
-            "wrong code" in p -> "The code changed: type the one $home shows now."
+            // The phone's answer to a wrong or stale code is Host#admit's "a current
+            // code is required"; "wrong code" is the browser session's.
+            "a current code is required" in p || "wrong code" in p -> "The code changed: type the one $home shows now."
             "forking is disabled" in p -> "On $home, Serve does not share notebooks: run it from burl, not burl-backend serve."
             "no window to accept a pair" in p ->
                 "$home serves from the command line, which cannot accept a pair: serve from burl to pair."

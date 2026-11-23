@@ -59,6 +59,19 @@ describe "burl_help" do
     end
   end
 
+  it "keeps the long forms of the five tools trimmed last, and every description that names a topic names a real one" do
+    with_tools do |tools, _notes|
+      text = tools.call("burl_help", JSON.parse(%({"topic":"tool-details"}))).gsub(/\s+/, " ")
+      ["burl_annotation_list:", "burl_view_run:", "burl_view_create:", "burl_board_read:", "burl_search_vocabulary:",
+       "include_removed to FALSE", "READ unsupported BEFORE TRUSTING THE RESULT", "ONLY WHEN A PERSON HAS ASKED", "There is no unplaced field", "READ filter, NOT label"].each { |needle| text.should contain(needle) }
+      editing = tools.call("burl_help", JSON.parse(%({"topic":"editing"}))).gsub(/\s+/, " ")
+      ["burl_note_set_body, in full:", "burl_note_set_line, in full:", "using the same merge burl's own editor uses"].each { |needle| editing.should contain(needle) }
+    end
+    Burl::MCP::Tools::DEFINITIONS.each do |d|
+      d.description.scan(/burl_help topic "([a-z-]+)"/).each { |m| Burl::MCP::Tools::HELP_TOPICS.has_key?(m[1]).should be_true }
+    end
+  end
+
   it "refuses an unknown topic and names the real ones" do
     with_tools do |tools, _notes|
       expect_raises(Burl::MCP::Tools::ToolFailure, /no help topic "nope".*reading/) do

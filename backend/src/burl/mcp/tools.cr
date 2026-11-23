@@ -39,7 +39,7 @@ require "./announcer"
 require "./tools/reads"
 require "./tools/vocabulary"
 require "./tools/note_read"
-require "./tools/help"
+require "./help_topics"
 require "./tools/writes"
 require "./tools/attachments"
 require "./tools/tasks"
@@ -831,30 +831,21 @@ module Burl
         Definition.new(
           name: "burl_search_vocabulary",
           title: "List the filter vocabulary",
-          description: "List the words burl_search_query's filters can be made of, each " \
-                       "with how many tasks carry it -- the projects, contexts, key: pair " \
-                       "keys, key:value pairs and priorities THIS file already uses, not " \
-                       "a dictionary. It " \
-                       "is the same list burl offers a person completing a filter, so " \
-                       "asking this first is how a query is built out of words that exist " \
-                       "rather than guessed. The count is the useful half: two tags that " \
-                       "differ by a letter look identical in a list, and the one on forty " \
-                       "tasks and the one on two do not. " \
-                       "READ filter, NOT label: filter is the exact token to pass to " \
-                       "burl_search_query (in its tag, pair or prio array). A pair_key " \
-                       "filter is a WILDCARD -- due: matches every task carrying a due " \
-                       "key, whatever its value -- and a pair_value is one whole pair, " \
-                       "due:2026-09-12. filter is null only for an entry this tool did " \
-                       "not build. label is how the word is written for a person: " \
-                       "+project, @context, due: for a pair key, due:2026-09-12 for a " \
-                       "pair value, (A) for a priority. name is the bare word without any " \
-                       "of that, except for a pair value, where the value alone names no " \
-                       "filter and name is the whole key:value. " \
-                       "The population is every task in the file, done or not, in both " \
-                       "task grammars -- a tag that only appears on finished work is still " \
-                       "a word this file uses. Narrowing the tasks is the query's job, " \
-                       "after a term is chosen. Most-used first; count is the full number " \
-                       "of words matched, truncated says whether the listing was cut, and offset reaches the rest.",
+          description: "List the words burl_search_query's filters can be made of, " \
+                       "each with how many tasks carry it: the projects, contexts, " \
+                       "key: pair keys, key:value pairs and priorities this file " \
+                       "already uses. Ask this first, so a query is built from " \
+                       "words that exist rather than guessed; the count tells two " \
+                       "near-identical tags apart.\n\n" \
+                       "Read filter, not label: filter is the exact token to pass " \
+                       "to burl_search_query (in its tag, pair or prio array), and " \
+                       "is null only for an entry this tool did not build. A " \
+                       "pair_key filter is a WILDCARD, and a pair_value is one " \
+                       "whole pair. label is the word as a person writes it, and " \
+                       "name is the bare word. The population is every task in the " \
+                       "file, done or not. Most-used first; truncated says whether " \
+                       "the listing was cut and offset reaches the rest.\n\n" \
+                       "burl_help topic \"tool-details\" has the rest.",
           input_schema: <<-JSON
             {"type":"object",
              "properties":{
@@ -907,33 +898,24 @@ module Burl
         Definition.new(
           name: "burl_view_run",
           title: "Run a saved view",
-          description: "Run a saved view -- a note the person kept a search as -- and " \
-                       "answer in burl_search_query's shape: notes as {id, title}, tasks " \
-                       "in burl_task_list's row shape, query as the clause lines the view " \
-                       "carries, plus searched, total, skipped and widenings. Everything " \
-                       "burl_search_query's description says about those fields is true " \
-                       "here; the difference is where the query came from. " \
-                       "A view is hidden from burl_tree and from every search, so a view " \
-                       "never appears in its own results and burl_search will not find " \
-                       "one. The person who made it is how you learn its id, or " \
-                       "burl_note_read on an id you already have. " \
-                       "READ unsupported BEFORE TRUSTING THE RESULT. It lists the lines " \
-                       "of this view that this build could not read, each with its line " \
-                       "number, its exact text and whether the key was unknown " \
-                       "(unknown_key) or the key was known and its value would not parse " \
-                       "(unreadable_value). Those lines are KEPT in the note and were NOT " \
-                       "applied, so a non-empty unsupported means the search that ran is " \
-                       "narrower or wider than the view asks for. Never rewrite the view " \
-                       "to remove them -- they are the person's text and may be a clause " \
-                       "a newer burl understands. " \
-                       "runnable false means the view has no find text and no tag, pair " \
-                       "or priority term, so nothing ran and every count is zero for that " \
-                       "reason rather than because nothing matched. Read it with " \
-                       "unsupported: a view whose only real clause failed to parse comes " \
-                       "back exactly that way. " \
-                       "This only reads. It does not edit the view, and the tasks it " \
-                       "returns are addressed the same way burl_task_list's are, so the " \
-                       "task tools act on them directly.",
+          description: "Run a saved view, a note the person kept a search as, and " \
+                       "answer in burl_search_query's shape: notes as {id, title}, " \
+                       "tasks in burl_task_list's row shape, query as the clause " \
+                       "lines the view carries, plus searched, total, skipped and " \
+                       "widenings. A view is hidden from burl_tree and from every " \
+                       "search; the person who made it, or burl_note_read on an id " \
+                       "you have, is how you learn its id.\n\n" \
+                       "READ unsupported BEFORE TRUSTING THE RESULT. It lists the " \
+                       "view's lines this build could not read, each with its line " \
+                       "number, exact text and whether the key was unknown or its " \
+                       "value unreadable. Those lines are kept and were NOT " \
+                       "applied, so the search that ran may be narrower or wider " \
+                       "than the view asks for. Never rewrite the view to remove " \
+                       "them. runnable false means the view has no find text, tag, " \
+                       "pair or priority term, so nothing ran and every count is " \
+                       "zero for that reason.\n\n" \
+                       "This only reads; it does not edit the view. burl_help " \
+                       "topic \"tool-details\" has the rest.",
           input_schema: <<-JSON
             {"type":"object",
              "properties":{
@@ -948,30 +930,21 @@ module Burl
         Definition.new(
           name: "burl_view_create",
           title: "Keep a search as a view",
-          description: "Keep a query as a saved view: a note the person can open again, " \
-                       "which travels with the file and appears on their other machines. " \
-                       "ONLY WHEN A PERSON HAS ASKED FOR A SLICE TO BE KEPT. This is not " \
-                       "the tool for running a query -- burl_search_query is, it executes " \
-                       "and stores nothing, and it is what you use when you need a slice " \
-                       "for one answer. Saving a view puts a permanent note in somebody " \
-                       "else's notebook, so it is a thing you do because they asked, not " \
-                       "because it would be convenient to have it later. " \
-                       "It takes exactly burl_search_query's filter arguments, in the same " \
-                       "spelling, so a query you ran and they liked is kept by repeating " \
-                       "the same call here. " \
-                       "The view is created at the ROOT, which is not a choice -- where a " \
-                       "kept view lives is a property of the feature, and this is the same " \
-                       "note burl makes when somebody keeps a search from its own search " \
-                       "drawer. Pass title if the person named it; omit it and the view " \
-                       "gets the name burl would have given it, which is the word SEARCH " \
-                       "followed by the query's own subject. " \
-                       "A query that asks nothing is rejected, because a stored view " \
-                       "holding only kind, in, case, match or lines answers nothing every " \
-                       "time it is opened. A group with no terms is not kept either -- it " \
-                       "is a row nobody filled. The query field in the answer is what was " \
-                       "actually written, so read it rather than assuming. " \
-                       "Run one with burl_view_run. There is no tool here that edits or " \
-                       "deletes a view: both are the person's to do in burl.",
+          description: "Keep a query as a saved view: a note the person can open " \
+                       "again, which travels with the file. ONLY WHEN A PERSON HAS " \
+                       "ASKED FOR A SLICE TO BE KEPT. To run a query use " \
+                       "burl_search_query, which stores nothing. Saving a view " \
+                       "puts a permanent note in somebody else's notebook.\n\n" \
+                       "It takes exactly burl_search_query's filter arguments, so " \
+                       "a query you ran and they liked is kept by repeating the " \
+                       "same call here. The view is created at the root. Pass " \
+                       "title if the person named it; otherwise it is named SEARCH " \
+                       "followed by the query's subject. A query that asks nothing " \
+                       "is rejected, and so is a group with no terms. The query " \
+                       "field in the answer is what was written, so read it. Run " \
+                       "one with burl_view_run. No tool here edits or deletes a " \
+                       "view; those are the person's to do.\n\n" \
+                       "burl_help topic \"tool-details\" has the rest.",
           input_schema: <<-JSON
             {"type":"object",
              "properties":{
@@ -1106,7 +1079,7 @@ module Burl
         Definition.new(
           name: "burl_help",
           title: "How to use these tools well",
-          description: "The longer rules for the burl tools, read on demand. Topics: editing, tasks, task-writes, search, notebook, reading. " \
+          description: "The longer rules for the burl tools, read on demand. Topics: editing, tasks, task-writes, search, notebook, tool-details, reading. " \
                        "Call with no topic to list them. Needs no database.",
           input_schema: <<-JSON
             {"type":"object",
@@ -1196,45 +1169,25 @@ module Burl
         Definition.new(
           name: "burl_note_set_body",
           title: "Replace a note's body",
-          description: "Replace a note's entire body text. Read the note first — this " \
-                       "discards whatever was there. To add to a note, use burl_note_append.\n\n" \
-                       "Pass exactly one of base or force, always. base is the hash " \
-                       "burl_note_read returned for the version you edited, and the write " \
-                       "is three-way merged against anything that landed in between, using " \
-                       "the same merge burl's own editor uses: a line only the other writer " \
-                       "changed keeps their version, a line only you changed keeps yours, " \
-                       "and a genuine collision keeps the version the person at the screen " \
-                       "has. The result reports merge.diverged; when that is true the note " \
-                       "spells lines your body does not, so read the note again before you " \
-                       "write to it a second time — the result says that the note moved, " \
-                       "it does not carry the note's new text. force: true is for a write " \
-                       "that read nothing, and it never replaces a line that has text: that " \
-                       "line keeps its text and yours is filed as a proposal the owner picks " \
-                       "(merge.conflicts, merge.awaiting_resolution true), an empty line " \
-                       "takes your text, and a line you drop or blank that has text stays " \
-                       "(merge.diverged). The note afterwards is not the body you sent, so " \
-                       "read it again. base is what you want almost always. A base the " \
-                       "database has since compacted away is rejected rather than " \
-                       "downgraded to a forced write.\n\n" \
-                       "merge.awaiting_resolution true means a collision was queued for a " \
-                       "person: your version of those lines is not in the note, it is " \
-                       "parked in this file's conflict queue with a mark in the owner's " \
-                       "editor until they answer it, and merge.conflicts says how many. " \
-                       "Stop and tell them rather than writing the note again — a second " \
-                       "write is how that decision gets taken away from them.\n\n" \
-                       "Pass exactly one of body or lines, always. body replaces the whole " \
-                       "text as one string; with base, the merge still has to guess which " \
-                       "of your lines is which existing line, by position, so a line " \
-                       "inserted or removed partway through can mislabel every line after " \
-                       "it. lines names each line explicitly instead: an array of " \
-                       "{stable_id, text}, where stable_id is what burl_note_read's own " \
-                       "blocks field returned for that line. Omit stable_id on a line to " \
-                       "make it new — this is never inferred from matching text, so two " \
-                       "identical lines are never silently treated as one; give the id " \
-                       "when you mean \"this is still that line\" and leave it out " \
-                       "otherwise. An id burl_note_read did not just show you for this " \
-                       "note — most plausibly one copied from a different note's read — " \
-                       "is rejected rather than guessed at.",
+          description: "Replace a note's entire body text. Read the note first: " \
+                       "this discards whatever was there. To add to a note use " \
+                       "burl_note_append; to change a line or a few use " \
+                       "burl_note_set_line, burl_note_insert_lines or " \
+                       "burl_note_replace_lines.\n\n" \
+                       "Pass exactly one of base or force, and exactly one of body " \
+                       "or lines. base is the hash burl_note_read returned for the " \
+                       "version you edited; the write is three-way merged with " \
+                       "anything that landed since. With base, send lines, an " \
+                       "array of {stable_id, text} taken from burl_note_read's " \
+                       "blocks (omit stable_id on a new line), not body. force: " \
+                       "true is for a write that read nothing: a line that has " \
+                       "text keeps it and yours is filed as a proposal for the " \
+                       "owner, so read the note again afterward.\n\n" \
+                       "merge.diverged true: read the note again before writing " \
+                       "again. merge.awaiting_resolution true: a collision was " \
+                       "queued for the owner; stop and tell them. A second write " \
+                       "takes the decision from them.\n\n" \
+                       "burl_help topic \"editing\" has the rest.",
           input_schema: <<-JSON
             {"type":"object",
              "properties":{
@@ -1250,29 +1203,22 @@ module Burl
           name: "burl_note_set_line",
           title: "Replace one line of a note",
           description: "Replace a single line of a note, named by the stable_id " \
-                       "burl_note_read gave it. Prefer this over burl_note_set_body " \
-                       "whenever you are changing one line or a few: set_body makes you " \
-                       "send the whole note back to change any of it, and on a long note " \
-                       "that is far more text than the edit.\n\n" \
-                       "Pass exactly one of base or force, always, and they mean what " \
-                       "they mean on burl_note_set_body. base is the hash burl_note_read " \
-                       "returned for the version you took the stable_id from, and the " \
-                       "write is three-way merged against anything that landed in " \
-                       "between. force: true is for a write that read nothing: if the line " \
-                       "has text its text stays and yours is filed as a proposal for the " \
-                       "owner to pick (merge.awaiting_resolution true), and only an empty " \
-                       "line takes it. Use base unless you cannot name a version.\n\n" \
-                       "merge.diverged true means the note now spells lines your edit did " \
-                       "not, so read the note again before writing to it a second time; " \
-                       "the result does not carry the note's text. " \
-                       "merge.awaiting_resolution true means a collision was queued for a " \
-                       "person and your version of that line is not in the note — stop " \
-                       "and tell them rather than writing again.\n\n" \
-                       "stable_id must name a line of the version you are editing. Ids " \
-                       "are unique across the whole database, so one copied from another " \
-                       "note's read is rejected rather than guessed at. text is one line: " \
-                       "to add lines use burl_note_insert_lines, and to replace or " \
-                       "delete several use burl_note_replace_lines.",
+                       "burl_note_read gave it. Prefer this over " \
+                       "burl_note_set_body whenever you change one line or a few: " \
+                       "set_body sends the whole note back.\n\n" \
+                       "Pass exactly one of base or force, as on " \
+                       "burl_note_set_body. base is the hash burl_note_read " \
+                       "returned for the version you took the stable_id from. " \
+                       "force: true is for a write that read nothing: a line that " \
+                       "has text keeps it and yours is filed as a proposal " \
+                       "(merge.awaiting_resolution true).\n\n" \
+                       "merge.diverged true: read the note again before writing " \
+                       "again. merge.awaiting_resolution true: stop and tell the " \
+                       "owner. stable_id must name a line of the note, since an id " \
+                       "from another note is rejected. text is one line: to add " \
+                       "lines use burl_note_insert_lines, to replace or delete " \
+                       "several use burl_note_replace_lines.\n\n" \
+                       "burl_help topic \"editing\" has the rest.",
           input_schema: <<-JSON
             {"type":"object",
              "properties":{
@@ -1725,33 +1671,28 @@ module Burl
         Definition.new(
           name: "burl_annotation_list",
           title: "Read the remarks a person wrote against lines",
-          description: "The remarks (annotations) a person wrote in the margin of their notes, " \
-                       "each against one line -- read these as feedback addressed to you. " \
-                       "Pass id for one note's remarks, or omit it for every remark in the file. " \
-                       "Each row carries the remark's text, author and at, the line " \
-                       "it is on NOW (line, line_text, and the nearest markdown heading), and " \
-                       "line_snapshot: the line as it read when the remark was written, which is " \
-                       "how you know what a remark was about once the line has changed. A " \
-                       "remark whose line was deleted is RETIRED: retired_at is set, and line, " \
-                       "line_text and heading are null rather than omitted -- line_snapshot is " \
-                       "then all there is. Retired remarks are listed last and included unless " \
-                       "include_retired is false; retired_count is always the full total. " \
-                       "A remark somebody REMOVED (on this copy or one it drained) is a " \
-                       "different thing: it is left OUT unless include_removed is true, and " \
-                       "then comes back with removed true and removed_at; removed_count is " \
-                       "always the full total. The two defaults are opposite on purpose: " \
-                       "include_retired defaults to TRUE (retiring is the system's act when a " \
-                       "line goes, and line_snapshot exists for it), include_removed to FALSE " \
-                       "(removing is somebody's act of taking the remark back). " \
-                       "An author of exactly 32 hex characters is a person (their device id); " \
-                       "any other author is an agent, written through burl_annotation_add. " \
-                       "To answer a remark, call burl_annotation_add with its line_stable_id; " \
-                       "to take one out, call burl_annotation_remove with its stable_id. " \
-                       "Listing marks the remarks returned (this page only) as seen by this " \
-                       "session, which clears them from burl_note_read's memo.new_remarks. " \
-                       "marked_seen is false when the marks could not be written (a file " \
-                       "another writer holds, or one a newer burl wrote); the list itself " \
-                       "is unaffected.",
+          description: "The remarks (annotations) a person wrote in the margin of " \
+                       "their notes, each against one line. Read these as feedback " \
+                       "addressed to you. Pass id for one note's remarks, or omit " \
+                       "it for every remark in the file. Each row has the remark's " \
+                       "text, author and at, the line it is on now (line, " \
+                       "line_text, heading), and line_snapshot, the line as it " \
+                       "read when the remark was written. A remark whose line was " \
+                       "deleted is retired: line, line_text and heading are null " \
+                       "and line_snapshot is all there is. Retired remarks are " \
+                       "included unless include_retired is false; a removed remark " \
+                       "is left out unless include_removed is true. The two " \
+                       "defaults are opposite on purpose: include_retired defaults to TRUE, " \
+                       "include_removed to FALSE. retired_count and " \
+                       "removed_count are always the full totals.\n\n" \
+                       "An author of exactly 32 hex characters is a person; any " \
+                       "other author is an agent. To answer a remark call " \
+                       "burl_annotation_add with its line_stable_id; to take one " \
+                       "out call burl_annotation_remove with its stable_id. " \
+                       "Listing marks the remarks returned as seen, which clears " \
+                       "them from burl_note_read's memo.new_remarks; marked_seen " \
+                       "false means the marks could not be written.\n\n" \
+                       "burl_help topic \"tool-details\" has the rest.",
           input_schema: <<-JSON
             {"type":"object",
              "properties":{
@@ -2157,27 +2098,22 @@ module Burl
         Definition.new(
           name: "burl_board_read",
           title: "Read a note's kanban boards",
-          description: "Every kanban board in a markdown note, in order. A board is the section " \
-                       "under a heading marked {board}, in one of two forms, given as form. " \
-                       "\"list\": the heading lists its columns, as {board: Todo, Doing, Done}, " \
-                       "and a card's col:<name> pair says which column it is in; a card with " \
-                       "none sits in the first column, and a value the list does not name is " \
-                       "a column after the listed ones. \"headings\": a bare {board}, whose " \
-                       "columns are the sub-headings in its section marked {swimlane}, in " \
-                       "order; a card is a checkbox under one, up to the next {swimlane} " \
-                       "heading, and a col: pair there is only words. A checkbox above the " \
-                       "first {swimlane} heading, or on a headings board with none, is not a " \
-                       "card. Each board has its index, form, its heading's stable_id and " \
-                       "title, and its columns in order; a headings board's column also has " \
-                       "its heading's stable_id. Each card has its line's stable_id (what " \
-                       "burl_board_move takes as card), its text without the checkbox (and, " \
-                       "in the list form, without its col: pair), done, its column, placed " \
-                       "(false only in the list form, when it sits in the first column because " \
-                       "it has no col: pair), and how many checkboxes are nested under it and " \
-                       "how many of those are ticked. Cards are in line order within a column. " \
-                       "There is no unplaced field: it was removed in v1.70.0, when a bare " \
-                       "{board} became the headings form. hash names the version read: pass " \
-                       "it as base to burl_board_move. A note that is not markdown has no boards.",
+          description: "Every kanban board in a markdown note, in order. A board " \
+                       "is the section under a heading marked {board}, in one of " \
+                       "two forms, given as form. \"list\": the heading lists its " \
+                       "columns, as {board: Todo, Doing, Done}, and a card's " \
+                       "col:<name> pair says which column it is in. \"headings\": a " \
+                       "bare {board}, whose columns are the sub-headings in its " \
+                       "section marked {swimlane}; a card is a checkbox under one.\n\n" \
+                       "Each board has its index, form, heading stable_id and " \
+                       "title, and its columns in order. Each card has its line's " \
+                       "stable_id (what burl_board_move takes as card), its text, " \
+                       "done, its column and placed, plus how many checkboxes are " \
+                       "nested under it and how many are ticked. Cards are in line " \
+                       "order within a column. hash names the version read: pass " \
+                       "it as base to burl_board_move. A note that is not markdown " \
+                       "has no boards.\n\n" \
+                       "burl_help topic \"tool-details\" has the rest.",
           input_schema: <<-JSON
             {"type":"object",
              "properties":{"note_id":{"type":"integer","description":"Note whose boards to read"}},

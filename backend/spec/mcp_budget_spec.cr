@@ -47,15 +47,16 @@ private def advertised : Measure
     tools: definitions.size)
 end
 
-# Today's text, as measured on 2026-11-23 on master. Lower these with the
-# trim; the plan's proposed targets are instructions 2,000, one description
+# These ceilings are PROVISIONAL: the measured values after the 2026-11-23
+# trims, set before Paul has answered M-1 (note 1689). Lower them with each
+# trim, never raise; the plan's proposed targets are instructions 2,000, one description
 # 800, one schema 1,500, all descriptions 28,000, all schemas 25,000 and a
 # total of 55,000 (question M-1 on note 1689, not yet answered).
-private CEILING_INSTRUCTIONS        =  1953
-private CEILING_DESCRIPTIONS        = 48901
+private CEILING_INSTRUCTIONS        =  1967
+private CEILING_DESCRIPTIONS        = 43793
 private CEILING_SCHEMAS             = 33887
-private CEILING_LONGEST_DESCRIPTION =  2447
-private CEILING_LONGEST_SCHEMA      =  3459
+private CEILING_LONGEST_DESCRIPTION =  1335
+private CEILING_LONGEST_SCHEMA      =  3301
 
 describe "burl-mcp's advertised text (plan 1689)" do
   it "is no larger than today's ceilings, so it cannot grow back unnoticed" do

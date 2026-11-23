@@ -262,7 +262,9 @@ module Burl
         private def self.truncate(text : String, max : Int32, face : Raylib::Font, size : Int32) : String
           return text if width_of(face, text, size) <= max
           cut = text
-          cut = cut[0, cut.size - 1] while cut.size > 1 && width_of(face, "#{cut}...", size) > max
+          while cut.size > 1 && width_of(face, "#{cut}...", size) > max
+            cut = cut[0, cut.size - 1]
+          end
           "#{cut}..."
         end
 

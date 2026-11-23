@@ -155,7 +155,13 @@ class Drawer(private val a: Activity, private val s: Screens) {
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(t: CharSequence?, st: Int, c: Int, after: Int) {}
             override fun onTextChanged(t: CharSequence?, st: Int, before: Int, c: Int) {}
-            override fun afterTextChanged(e: Editable?) { query = e?.toString() ?: ""; render() }
+            override fun afterTextChanged(e: Editable?) {
+                val before = query
+                query = e?.toString() ?: ""
+                render()
+                // Clearing the search brings the tree back at the open note.
+                if (TreeModel.returnsToCurrent(before, query)) scrollToShowing()
+            }
         })
         render()
         if (query.isBlank() && !focusSearch) scrollToShowing()

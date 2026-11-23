@@ -99,6 +99,12 @@ fun main() {
     check("scroll centers the row", TreeModel.scrollTarget(10, 144, 1200), 912)
     check("scroll never goes above the top", TreeModel.scrollTarget(2, 144, 1200), 0)
     check("an empty list scrolls nowhere", TreeModel.scrollTarget(-1, 144, 1200), 0)
+    // The S24 run (note 1680): clearing the search left the list at the top, not at the open note.
+    check("clearing a search returns to the open note", TreeModel.returnsToCurrent("Level", ""), true)
+    check("clearing a one-space search counts as cleared", TreeModel.returnsToCurrent("Level", "  "), true)
+    check("typing more does not scroll", TreeModel.returnsToCurrent("Lev", "Leve"), false)
+    check("typing into an empty box does not scroll", TreeModel.returnsToCurrent("", "L"), false)
+    check("an empty box staying empty does not scroll", TreeModel.returnsToCurrent("", ""), false)
 
     if (failures > 0) { println("$failures failure(s)"); kotlin.system.exitProcess(1) }
 }

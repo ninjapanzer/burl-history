@@ -146,5 +146,13 @@ class TreeModel(val rows: List<Row>) {
         // for a row that is not there (-1).
         fun scrollTarget(index: Int, rowPx: Int, viewportPx: Int): Int =
             if (index < 0) 0 else maxOf(0, index * rowPx - (viewportPx - rowPx) / 2)
+
+        // Whether a change of the search box takes the list back to the open
+        // note: only the change that clears it. A search shows its matches, so
+        // typing more scrolls nothing; clearing shows the tree again, and the
+        // tree should come back at the note (S24 run, 2026-11-22: it came back
+        // at the top).
+        fun returnsToCurrent(before: String, after: String): Boolean =
+            before.isNotBlank() && after.isBlank()
     }
 }

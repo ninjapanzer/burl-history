@@ -225,8 +225,8 @@ fun main() {
     check("a v2 pairing home does not know reads c7", SyncWords.refusalBanner("unlinked", "x", "Desk", "a", 0, 0, v1 = false,
         label = "Plans").title == "Not paired for Plans on Desk")
     // Paul, 2026-11-23: "not allowed", never "refused".
-    check("a refusal b3 did not draw says not allowed", SyncWords.refusalBanner("other", null, "Desk", "a", 0, 0).line
-        .startsWith("Desk did not allow it."))
+    check("a refusal b3 did not draw: home rejected it", SyncWords.refusalBanner("other", null, "Desk", "a", 0, 0).line
+        .startsWith("Desk rejected it."))
     // c6 (REVIEW 1685): the connect screen names the fix, not the engine's words.
     eq("c6: closed without answering", SyncWords.connectProblem("Unexpected end of http response", "Desk"),
         "Desk answered, but not as burl: something at that address closed the connection without answering. " +

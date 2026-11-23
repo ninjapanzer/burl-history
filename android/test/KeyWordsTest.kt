@@ -50,20 +50,19 @@ fun main() {
     // words, before and after the pull (c1), and a tap shows the same two
     // rows home's box shows, in the same order (c2, c3).
     val me = "copper · meadow · tiger · lantern · oak"
-    check("c1's title", KeyWords.waitingTitle("Desk"), "Accept on Desk if it shows")
+    check("c1's title", KeyWords.waitingTitle("Desk"), "Allow on Desk if it shows")
     check("c1's line is this phone's words, before and after the pull", KeyWords.waitingLine(me), me)
     check("c2's title", KeyWords.checkTitle("Desk"), "Check on Desk")
     check("c2's lead", KeyWords.checkLead("Desk"), "Desk’s request box shows these two rows.")
     check("c2's rows, the phone first", KeyWords.checkRows("Desk"), listOf("THIS PHONE", "DESK"))
-    check("c2's rule", KeyWords.checkRule("Desk"), "Accept on Desk only if both rows match.")
+    check("c2's rule", KeyWords.checkRule("Desk"), "Allow on Desk only if both rows match.")
     check("an accepted strip's line", KeyWords.ACCEPTED_SUB, "Syncs need no code now")
-    check("accepted", KeyWords.acceptedLine("Desk"), "Desk accepted this phone")
-    check("ran out", KeyWords.notAccepted("Desk", refused = false), "Desk did not accept · Pair again")
-    // Paul, 2026-11-23: what the apps show says "not allowed", never "refused".
-    check("not allowed", KeyWords.notAccepted("Desk", refused = true), "Desk did not allow pairing · Pair again")
+    check("approved (1685 C5)", KeyWords.APPROVED, "Pairing approved")
+    check("expired", KeyWords.notAccepted(refused = false), "Pairing expired · Pair again")
+    // Paul on 1685 C4/C5: buttons are present-tense actions, outcomes read "<thing> <outcome>".
+    check("rejected", KeyWords.notAccepted(refused = true), "Pairing rejected · Pair again")
     // c8 (REVIEW 1685, C3 = A): a pairing whose add never pulled says what it is.
-    check("c8's title", KeyWords.NEVER_ADDED_TITLE, "Paired, never added")
-    check("c8's line", KeyWords.neverAddedLine("Desk"), "its pull did not finish · add it again from Desk")
+    check("c8's line", KeyWords.neverAddedLine("Desk"), "Pull did not finish · Add it again from Desk")
     check("o7, kept by nothing", KeyWords.pairingUse(emptyList()), "○ kept · no notebook uses it now" to Tone.OFF)
     check("o7, one notebook", KeyWords.pairingUse(listOf("Recipes")), "● used by Recipes" to Tone.OK)
     check("o7, two", KeyWords.pairingUse(listOf("Plans", "Plans › Active")), "● used by 2 notebooks on this phone" to Tone.OK)

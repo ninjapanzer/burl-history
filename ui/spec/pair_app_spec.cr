@@ -145,7 +145,7 @@ describe "Pair in the Serve panel (ID1-PAIR)" do
         host.accept_pair!(host.pair_requests.first.id, store.signer(home))
         app.pairapp_wait_answer!
         app.pair_stage.should eq("ask")
-        app.pairapp_message.not_nil!.should start_with("Paired with nixos")
+        app.pairapp_message.not_nil!.should start_with("Pairing approved")
         Burl::Identity::Link.linked?(db.db, me.fingerprint, home.fingerprint).should be_true
         Burl::Identity::Link.linked?(home_db.db, home.fingerprint, me.fingerprint).should be_true
 
@@ -177,7 +177,7 @@ describe "Pair in the Serve panel (ID1-PAIR)" do
         app.pair_start!
         host.refuse_pair!(host.pair_requests.first.id)
         app.pairapp_wait_answer!
-        app.pairapp_message.should eq("nixos did not allow the pair.")
+        app.pairapp_message.should eq("Pairing rejected.")
 
         app.pairapp_fields!(host.base_url, gate.code)
         app.pair_start!
@@ -270,7 +270,7 @@ private def pairapp_pair!(app, store, me, home, host, gate) : Nil
   app.pair_start!
   host.accept_pair!(host.pair_requests.first.id, store.signer(home))
   app.pairapp_wait_answer!
-  app.pairapp_message.not_nil!.should start_with("Paired with")
+  app.pairapp_message.not_nil!.should start_with("Pairing approved")
 end
 
 private def pairapp_locked_key(agent : IdentityAppSpecAgent, name : String, passphrase : String) : Burl::Identity::Root
@@ -313,7 +313,7 @@ describe "PAIRCHECK on home's Serve panel (REVIEW 1685)" do
         {"THE PHONE", Burl::Identity::Words.for(phone.fingerprint).not_nil!},
         {"THIS MACHINE (nixos)", Burl::Identity::Words.for(home.fingerprint).not_nil!},
       ])
-      Burl::UI::App::PAIR_RULE.should eq("Accept only if the phone shows the same two rows.")
+      Burl::UI::App::PAIR_RULE.should eq("Allow only if the phone shows the same two rows.")
       app.pair_key_locked?.should be_false
     end
   end
@@ -328,7 +328,7 @@ describe "PAIRCHECK on home's Serve panel (REVIEW 1685)" do
       request = host.pair_requests.first
 
       app.pair_key_locked?.should be_true
-      Burl::UI::App::PAIR_LOCKED.should eq("To accept, burl signs with this machine’s key, which is locked.")
+      Burl::UI::App::PAIR_LOCKED.should eq("To allow, burl signs with this machine’s key, which is locked.")
 
       app.pair_accept_unlocking!(request.id, "wrong")
       app.pairapp_error.should_not be_nil

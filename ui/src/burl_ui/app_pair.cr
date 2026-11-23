@@ -242,14 +242,14 @@ module Burl
         when "accepted"
           begin
             Burl::Serve::Client.record_accepted!(@db.db, me, ticket, answer.home_half.not_nil!)
-            @pair_message = "Paired with #{name}. Pull and Send now sign instead of asking for a code."
+            @pair_message = "Pairing approved. Pull and Send now sign instead of asking for a code."
           rescue ex
             @pair_error = "#{name} accepted, but its half could not be written here: #{ex.message}"
           end
         when "refused"
-          @pair_message = "#{name} did not allow the pair." # Paul, 2026-11-23: "not allowed", never "refused"
+          @pair_message = "Pairing rejected." # Paul, 1685 C4 and C5: "<thing> <outcome>"
         else
-          @pair_message = "#{name} did not answer, so the request expired. #{name} reads as pending in the Identity dialog."
+          @pair_message = "Pairing expired. #{name} reads as pending in the Identity dialog."
         end
         @pair_stage = "ask"
         @pair_ticket = nil
@@ -276,10 +276,10 @@ module Burl
       # machine's (c3). At the 2026-11-22 device run each screen showed the
       # other device's words, and a match read as a mismatch.
       PAIR_ROW_PHONE  = "THE PHONE"
-      PAIR_RULE       = "Accept only if the phone shows the same two rows."
-      PAIR_LOCKED     = "To accept, burl signs with this machine’s key, which is locked."
-      PAIR_LOCKED_FIX = "Accept asks for its passphrase once, then accepts."
-      PAIR_NO_AGENT   = "burl needs ssh-agent running to sign: start it, then Accept."
+      PAIR_RULE       = "Allow only if the phone shows the same two rows."
+      PAIR_LOCKED     = "To allow, burl signs with this machine’s key, which is locked."
+      PAIR_LOCKED_FIX = "Allow asks for its passphrase once, then allows."
+      PAIR_NO_AGENT   = "burl needs ssh-agent running to sign: start it, then Allow."
 
       # The request whose Accept… opened the passphrase field (c5), or nil.
       @pair_unlock_id : String? = nil
@@ -393,7 +393,7 @@ module Burl
           row += PAIR_LINE_H
           draw_text("This machine's words:  #{link_words(me.fingerprint)}", left, row, MENU_FONT_SIZE, Palette.text)
           row += PAIR_LINE_H + 8
-          row = draw_pair_wrapped("Waiting for #{Burl::Identity::Link.display_name(home.name)} to accept on its screen. Check that it shows this machine's words.",
+          row = draw_pair_wrapped("Waiting for #{Burl::Identity::Link.display_name(home.name)} to allow this machine on its screen. Check that it shows this machine's words.",
             left, row, text_w, Palette.muted)
           return {row, true}
         end
@@ -485,7 +485,7 @@ module Burl
         y = draw_pair_locked(locked_lines, x, y) if locked
         y = draw_pair_passphrase(x, y, text_w - 28) if unlocking
         y += 2
-        accept_label = unlocking ? "Unlock and accept" : (locked ? "Accept…" : "Accept")
+        accept_label = unlocking ? "Unlock and allow" : (locked ? "Allow…" : "Allow")
         accept_verb = unlocking ? "unlock" : "accept"
         accept_w = unlocking ? PAIR_BUTTON_W + 60 : PAIR_BUTTON_W
         accept = Raylib::Rectangle.new(x: x.to_f32, y: y.to_f32, width: accept_w.to_f32, height: SERVE_BUTTON_H.to_f32)
@@ -505,7 +505,7 @@ module Burl
           end
         end
         pair_release!(accept_verb, request.id) if Raygui.button(accept, accept_label) != 0
-        pair_release!("refuse", request.id) if Raygui.button(refuse, "Refuse") != 0
+        pair_release!("refuse", request.id) if Raygui.button(refuse, "Reject") != 0
         row + box_h + SERVE_PANEL_PAD // 2
       end
 

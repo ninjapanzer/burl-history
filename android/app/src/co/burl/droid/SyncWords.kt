@@ -161,7 +161,7 @@ object SyncWords {
                 "It answered, but this notebook is not attached there now. Your copy stays.", Act.ADD_FRESH_COPY, Why.REMOVE)
             // A refusal b3 did not draw: home's own words, and Try again.
             else -> Banner("$home did not take this sync",
-                "${(problem ?: "$home did not allow it").trimEnd('.')}. Nothing was sent.${waits(pending)}", Act.TRY_AGAIN, Why.NONE)
+                "${(problem ?: "$home rejected it").trimEnd('.')}. Nothing was sent.${waits(pending)}", Act.TRY_AGAIN, Why.NONE)
         }
 
     // c6 (REVIEW 1685): what the connect screen says when the add or a code

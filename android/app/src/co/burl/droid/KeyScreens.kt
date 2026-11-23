@@ -84,7 +84,8 @@ class KeyScreens(private val a: Activity, private val s: Screens) {
         val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val words = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         words.addView(s.text(k.title, 15f, bold = true))
-        words.addView(s.text("${k.home} · ${k.since}", 13f, Palette.MUTED), s.lp(top = 2))
+        // c8 is titled by its home, so its line does not say the home again.
+        words.addView(s.text(if (k.neverAdded) k.since else "${k.home} · ${k.since}", 13f, Palette.MUTED), s.lp(top = 2))
         if (k.neverAdded) words.addView(s.text(KeyWords.neverAddedLine(k.home), 12f, Palette.MUTED), s.lp(top = 2))
         else {
             val (use, tone) = KeyWords.pairingUse(k.usedBy)
@@ -203,16 +204,16 @@ class KeyScreens(private val a: Activity, private val s: Screens) {
         return s.screen(s.bar("Pair with home", back, null), body, bottom)
     }
 
-    // k6: a pair that ended without a link, refused on home or expired
+    // k6: a pair that ended without a link, rejected on home or expired
     // there; only the one that happened is shown.
     fun refused(address: String, home: String, expired: Boolean, onAgain: () -> Unit, back: () -> Unit): View {
         val body = column()
         addressLine(body, address)
-        val shown = if (expired) box("No answer from $home in ${KeyWords.LIFETIME_WORDS}", listOf(
-            "The request ran out before anyone pressed Accept. Type a fresh code to ask again."),
+        val shown = if (expired) box("Pairing expired", listOf(
+            "No one pressed Allow on $home within ${KeyWords.LIFETIME_WORDS}. Type a fresh code to ask again."),
             Palette.INK, Palette.PANEL, Palette.RULE)
-        else box("$home did not allow pairing", listOf(
-            "Someone pressed Refuse on $home. Nothing was linked, and this phone still holds only its own key."),
+        else box("Pairing rejected", listOf(
+            "Someone pressed Reject on $home. Nothing was linked, and this phone still holds only its own key."),
             Palette.WARN, Palette.WARN_BG, Palette.WARN_RULE)
         body.addView(shown, s.lp(top = 18))
         val (foot, _) = s.bottom("Pair again", true, null, onAgain)

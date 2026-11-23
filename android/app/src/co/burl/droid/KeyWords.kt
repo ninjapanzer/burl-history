@@ -32,7 +32,7 @@ object KeyWords {
     // nothing has to be tapped or read off a Toast (c1). A tap shows the two
     // rows home's box shows, in the same order: this phone, then home (c2,
     // c3), so the check is "the same on both screens".
-    fun waitingTitle(home: String): String = "Accept on $home if it shows"
+    fun waitingTitle(home: String): String = "Allow on $home if it shows"
 
     fun waitingLine(myWords: String): String = myWords
 
@@ -42,24 +42,24 @@ object KeyWords {
 
     fun checkRows(home: String): List<String> = listOf("THIS PHONE", home.uppercase())
 
-    fun checkRule(home: String): String = "Accept on $home only if both rows match."
+    fun checkRule(home: String): String = "Allow on $home only if both rows match."
 
     // The strip's second line for the 3 s it stays green.
     const val ACCEPTED_SUB = "Syncs need no code now"
 
-    fun acceptedLine(home: String): String = "$home accepted this phone"
+    // Outcomes read "<thing> <outcome>" (Paul, 1685 C4 and C5).
+    const val APPROVED = "Pairing approved"
 
     // How the strip ends without a pairing: refused on home, or the request
     // ran out. Either way Pair again needs a fresh code (k6).
-    fun notAccepted(home: String, refused: Boolean): String =
-        if (refused) "$home did not allow pairing · Pair again" else "$home did not accept · Pair again"
+    fun notAccepted(refused: Boolean): String =
+        if (refused) "Pairing rejected · Pair again" else "Pairing expired · Pair again"
 
-    // c8 (REVIEW 1685, C3 = A): a pairing home accepted whose add never
-    // pulled (the phone locked mid-add at the 2026-11-22 run). It has no
-    // notebook and no label, so it says what it is and how to finish.
-    const val NEVER_ADDED_TITLE = "Paired, never added"
-
-    fun neverAddedLine(home: String): String = "its pull did not finish · add it again from $home"
+    // c8 (REVIEW 1685, C3 and C5): a pairing home approved whose add never
+    // pulled (the phone locked mid-add at the 2026-11-22 run). Titled by its
+    // home, since it has no notebook; this line says what happened and how
+    // to finish.
+    fun neverAddedLine(home: String): String = "Pull did not finish · Add it again from $home"
 
     // o7: what a kept pairing is for, by the notebooks on this phone that
     // use it. Only one nothing uses can be forgotten, so Forget never

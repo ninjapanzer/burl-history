@@ -681,8 +681,8 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         if (p.pulled && File(p.dir).name != nb) return null
         val (title, line) = when (p.state) {
             MobileViews.PairTone.WAITING -> KeyWords.waitingTitle(p.home) to KeyWords.waitingLine(p.myWords)
-            MobileViews.PairTone.ACCEPTED -> KeyWords.acceptedLine(p.home) to KeyWords.ACCEPTED_SUB
-            MobileViews.PairTone.ENDED -> KeyWords.notAccepted(p.home, p.refused) to "Pairing needs a fresh code now"
+            MobileViews.PairTone.ACCEPTED -> KeyWords.APPROVED to KeyWords.ACCEPTED_SUB
+            MobileViews.PairTone.ENDED -> KeyWords.notAccepted(p.refused) to "Pairing needs a fresh code now"
         }
         return views.pairStrip(title, line, p.state) { tapAddPair(p) }
     }
@@ -1533,7 +1533,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             // c8: no notebook uses it and none ever did (no label was kept): its
             // add never pulled.
             val label = usedBy.firstOrNull() ?: appPrefs.getString(key, null)
-            val title = label ?: KeyWords.NEVER_ADDED_TITLE
+            val title = label ?: j.getString("home") // c8 (1685 C5): titled by its home
             val since = KeyWords.since(java.time.Instant.parse(j.getString("since")), java.time.ZoneId.systemDefault())
             KeyScreens.Kept(title, j.getString("home"), since, usedBy, neverAdded = label == null) {
                 engine.execute {

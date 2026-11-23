@@ -30,6 +30,17 @@ describe "burl_help" do
     end
   end
 
+  it "keeps what burl_task_list, burl_task_create and burl_search_query gave up" do
+    with_tools do |tools, _notes|
+      tasks = tools.call("burl_help", JSON.parse(%({"topic":"tasks"})))
+      ["Indentation is structure", "FOR AS LONG AS `fingerprint` IS UNCHANGED", "NOT the note hash burl_note_read returns",
+       "never an unadopted item", "LINE NUMBERS", "PRIORITY ORDER THAT IS ALREADY THERE", "12:30"].each { |needle| tasks.should contain(needle) }
+      search = tools.call("burl_help", JSON.parse(%({"topic":"search"})))
+      ["EXECUTED, NEVER STORED", "EVERY FILTER VALUE IS A TOKEN", "HOW TERMS COMBINE", "QUESTIONS ARE A FIFTH KIND",
+       "widenings", "heading_level"].each { |needle| search.should contain(needle) }
+    end
+  end
+
   it "refuses an unknown topic and names the real ones" do
     with_tools do |tools, _notes|
       expect_raises(Burl::MCP::Tools::ToolFailure, /no help topic "nope".*reading/) do

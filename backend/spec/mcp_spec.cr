@@ -4439,8 +4439,12 @@ describe Burl::MCP::Tools do
       # And what `fingerprint` is, since the obvious guess is wrong and
       # the wrong guess is the dangerous one: a caller that took it for
       # the stored note hash would believe it could compare the two.
-      list.description.should contain("digest of the tasks this call matched")
-      list.description.should contain("NOT the note hash burl_note_read returns")
+      # The full account moved to the "tasks" help topic, which the description
+      # names (plan 1689); the wrong guess still has to be answerable from the surface.
+      list.description.should contain("burl_help topic \"tasks\"")
+      topic = Burl::MCP::Tools::HELP_TOPICS["tasks"]
+      topic.should contain("digest of the tasks this call matched")
+      topic.should contain("NOT the note hash burl_note_read returns")
     end
 
     it "frames a capped task listing as one line, addresses and all" do

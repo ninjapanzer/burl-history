@@ -85,6 +85,12 @@ module Burl
           Raylib.clear_background(Palette.background)
           title_bar(width, faces)
           if (page = panels.pairs) && state.running
+            if held = page.held
+              PairsDraw.held(held, width, height, faces, buttons.pairs_hits)
+              detach_dialog(panels.dialog.not_nil!, width, height, faces, buttons) if panels.dialog
+              status_bar(state, width, height, faces)
+              return
+            end
             PairsDraw.page(page, state.status, width, height, faces, buttons.pairs_hits)
             if removing = page.removing
               PairsDraw.remove_dialog(removing, page.path, width, height, faces, buttons.pairs_hits)

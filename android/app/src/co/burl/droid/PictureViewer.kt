@@ -20,14 +20,20 @@ import android.widget.TextView
 // The viewer is a second WebView with no bridge and no script, so nothing it
 // shows can answer a question or reach the engine. It loads the picture
 // from the published notebook only (Pictures.parse dropped everything else)
-// and refuses every navigation. The WebView's own pinch, pan and double-tap
-// do the zooming (its viewport allows up to 8x); this adds paging between
-// pictures when the picture is at fit size, the close button, and the count.
+// and refuses every navigation. The WebView's own pinch and pan do the
+// zooming (its viewport allows up to MAX_ZOOM times fit); this adds a
+// double-tap of its own, paging between pictures when the picture is at fit
+// size, the close button, and the count.
 class PictureViewer(
     private val a: Activity,
     private val pagesDir: String,
     private val onClosed: () -> Unit,
 ) {
+    companion object {
+        // The viewport's maximum-scale (Pictures.html), as a multiple of fit.
+        const val MAX_ZOOM = 8f
+    }
+
     private var layer: FrameLayout? = null
     private var web: WebView? = null
     private var items: List<Pictures.Picture> = emptyList()
@@ -66,8 +72,27 @@ class PictureViewer(
                 view.postDelayed({ fitScale = view.scale }, 200)
             }
         }
+        // The viewer's own double-tap: fit zooms in at the tapped point, and
+        // zoomed goes back to fit (S24 run check C: the WebView's did nothing
+        // on a full-width picture). Pictures decides the factor and the scroll.
+        val doubleTap = android.view.GestureDetector(a, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (fitScale <= 0f) return true // fit is not known yet
+                val scale = w.scale
+                val factor = Pictures.doubleTapFactor(scale, fitScale, fitScale * MAX_ZOOM)
+                val newScale = scale * factor
+                val sx = Pictures.anchoredScroll(e.x, w.scrollX.toFloat(), scale, newScale)
+                val sy = Pictures.anchoredScroll(e.y, w.scrollY.toFloat(), scale, newScale)
+                val toFit = factor < 1f
+                w.zoomBy(factor)
+                // After the zoom has settled; back to fit sits at the top left.
+                w.postDelayed({ w.scrollTo(if (toFit) 0 else sx.toInt(), if (toFit) 0 else sy.toInt()) }, 350)
+                return true
+            }
+        })
         var downX = 0f; var downY = 0f; var single = true
         w.setOnTouchListener { _, e ->
+            doubleTap.onTouchEvent(e)
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; single = true }
                 // A second finger is a pinch: the lift that ends it is not a swipe.

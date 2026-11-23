@@ -66,6 +66,23 @@ object Pictures {
     // settles on at fit size (it rounds) is not read as a zoom.
     fun zoomed(scale: Float, fitScale: Float): Boolean = scale > fitScale * 1.05f
 
+    // A double-tap, the viewer's own: the WebView's did nothing on a picture
+    // that already fills the width (the S24 run, check C, 2026-11-22). The
+    // factor to hand `WebView.zoomBy`, which multiplies the current scale:
+    // at fit size it zooms in by DOUBLE_TAP_ZOOM, held under `maxScale` (the
+    // viewport's top zoom) so a request past it is clamped, not refused; and
+    // zoomed in it goes back to fit in one step.
+    const val DOUBLE_TAP_ZOOM = 2.5f
+
+    fun doubleTapFactor(scale: Float, fitScale: Float, maxScale: Float): Float =
+        if (zoomed(scale, fitScale)) fitScale / scale else minOf(DOUBLE_TAP_ZOOM, maxScale / scale)
+
+    // Where to scroll after the scale changes from `scale` to `newScale` so
+    // the content point under the finger at `tap` (screen px along one axis)
+    // stays under it. `scroll` is the offset before; never negative.
+    fun anchoredScroll(tap: Float, scroll: Float, scale: Float, newScale: Float): Float =
+        maxOf(0f, (scroll + tap) / scale * newScale - tap)
+
     fun count(index: Int, size: Int): String = if (size <= 1) "" else "${index + 1} / $size"
 
     fun dots(index: Int, size: Int): String =

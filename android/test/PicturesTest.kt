@@ -12,6 +12,7 @@ fun main() {
         if (!ok) { failures++; println("FAIL: $what") } else println("ok: $what")
     }
     val sep = Pictures.SEP
+    fun near(a: Float, b: Float) = kotlin.math.abs(a - b) < 0.01f
     val a = "file://$pages/notes/1-files/a.png"
     val b = "file://$pages/notes/1-files/b.svg"
 
@@ -56,6 +57,22 @@ fun main() {
     check("at the fit scale it is not zoomed", !Pictures.zoomed(2.75f, 2.75f))
     check("a hair over the fit scale is still not zoomed", !Pictures.zoomed(2.78f, 2.75f))
     check("pinched in is zoomed", Pictures.zoomed(5.5f, 2.75f))
+
+    // --- double-tap, the viewer's own (the S24 run, C: the WebView's did nothing) ---
+    // The factor to hand `WebView.zoomBy`: fit zooms in to 2.5x, zoomed goes back to fit.
+    val fit = 2.75f
+    check("a double-tap at fit size zooms in 2.5x", Pictures.doubleTapFactor(fit, fit, fit * 8) == 2.5f)
+    check("a double-tap when zoomed goes back to fit", Pictures.doubleTapFactor(5.5f, fit, fit * 8) == 0.5f)
+    check("a hair over fit counts as fit, so it zooms in", Pictures.doubleTapFactor(2.78f, fit, fit * 8) == 2.5f)
+    check("zoomed far in, a double-tap goes all the way back to fit", Pictures.doubleTapFactor(fit * 4, fit, fit * 8) == 0.25f)
+    check("at fit size it never asks past the viewer's top zoom: clamped, not refused",
+        Pictures.doubleTapFactor(fit, fit, fit * 2) == 2.0f)
+    // The scroll that keeps the point under the finger fixed while the scale changes.
+    check("zooming in at the screen's middle keeps the middle", near(Pictures.anchoredScroll(540f, 0f, 2.75f, 6.875f), 810f))
+    check("zooming in at the left edge needs no scroll", Pictures.anchoredScroll(0f, 0f, 2.75f, 6.875f) == 0f)
+    check("a scroll is never negative", Pictures.anchoredScroll(10f, 0f, 2.75f, 1.0f) == 0f)
+    check("zooming in from a scrolled view keeps the same content under the finger",
+        near(Pictures.anchoredScroll(300f, 100f, 3f, 6f), 500f))
 
     // --- the labels ---
     check("one picture has no count", Pictures.count(0, 1) == "")

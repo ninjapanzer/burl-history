@@ -177,6 +177,35 @@ module Burl
         {entry.gate.code, entry.gate.seconds_remaining}
       end
 
+      # Notebook `name`: whether a phone's changes come back into it, the changes waiting in it for the
+      # person (what `serve` says it carries), and the forks it holds for a phone.
+      def receiving(name : String) : Receiving
+        entry = entry!(name, "it has nothing to receive")
+        Receiving.new(entry.host.receive_enabled?, Serve.carry_counts(entry.database)[0], held_fork_ids(entry).size)
+      end
+
+      # The forks notebook `name` holds for a phone, newest first.
+      def held_forks(name : String) : Array(HeldFork)
+        entry = entry!(name, "it holds no forks")
+        Fork.held_forks(entry.database).map { |held| HeldFork.new(held.copy_id, held.note, held.created_at, held.consumed_at, held.bytes) }
+      end
+
+      # Forgets one of them; false when it was already gone, or is not one a phone was served.
+      def forget_fork(name : String, copy_id : String) : Bool
+        entry = entry!(name, "it holds no forks")
+        return false unless held_fork_ids(entry).includes?(copy_id)
+        entry.database.forget_copy!(copy_id)
+      end
+
+      private def entry!(name : String, why : String) : Entry
+        @entries[name]? || raise Refused.new("#{name} is not being served, so #{why}")
+      end
+
+      private def held_fork_ids(entry : Entry) : Array(String)
+        served = Fork.served_ids(entry.database)
+        entry.database.published_copies.map(&.copy_id).select { |id| served.includes?(id) }
+      end
+
       # Removes `key`'s link from notebook `name` (see `Host#remove_link!`); the
       # rows deleted. A key with no link there is refused rather than
       # reported as 0 rows, so a typo in a fingerprint reads as one.

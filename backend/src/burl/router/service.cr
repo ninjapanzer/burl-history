@@ -61,6 +61,19 @@ module Burl
       def stop_key(name : String, key : String, stop : Bool) : Bool
         raise Refused.new("#{name} is not being served, so its Stop list cannot be changed")
       end
+
+      # Plan 1702: what notebook `name` receives and holds, the forks it holds for a phone, and forgetting one.
+      def receiving(name : String) : Receiving
+        raise Refused.new("#{name} is not being served, so it has nothing to receive")
+      end
+
+      def held_forks(name : String) : Array(HeldFork)
+        raise Refused.new("#{name} is not being served, so it holds no forks")
+      end
+
+      def forget_fork(name : String, copy_id : String) : Bool
+        raise Refused.new("#{name} is not being served, so it holds no forks")
+      end
     end
 
     class NullHosting < Hosting
@@ -283,6 +296,9 @@ module Burl
         when "start-key"   then stop_key(argument(request, "name"), argument(request, "key"), false).to_json
         when "set-lan"     then set_lan(request["on"]?).to_json
         when "set-receive" then set_receive(argument(request, "name"), request["on"]?).to_json
+        when "receiving"   then receiving(argument(request, "name")).to_json
+        when "forks"       then forks(argument(request, "name")).to_json
+        when "forget-fork" then forget_fork(argument(request, "name"), argument(request, "copy")).to_json
         else                    raise Refused.new("#{command.inspect} is not a router command; they are list, attach, detach, pause, resume, compact, pairs, accept, refuse, remove-link, stop, status, set-lan, links, code, stop-key and start-key")
         end
       end
@@ -309,6 +325,22 @@ module Burl
         attached!(name)
         code, left = @hosting.code(name)
         {code: code, seconds_left: left}
+      end
+
+      # `receiving`, `forks` and `forget-fork`: the window's Receiving section and its Held forks page.
+      private def receiving(name : String) : Receiving
+        attached!(name)
+        @hosting.receiving(name)
+      end
+
+      private def forks(name : String) : Array(HeldFork)
+        attached!(name)
+        @hosting.held_forks(name)
+      end
+
+      private def forget_fork(name : String, copy_id : String) : {forgot: Bool}
+        attached!(name)
+        {forgot: @hosting.forget_fork(name, copy_id)}
       end
 
       # `stop-key` and `start-key`: one key's Stop in one notebook.

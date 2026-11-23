@@ -453,6 +453,139 @@ module Burl
           missing-glyph box on their screen even though the file stores it
           correctly.
           TEXT
+        "task-writes" => <<-'TEXT',
+          The long form of the four task write tools, each as its description used to read.
+
+          burl_task_edit:
+          Change parts of one todo.txt task in place, addressed by the note_id and
+          line burl_task_list reports; todotxt notes only. Pass the task's raw from
+          that listing too: if the line has changed under the index, the call is
+          rejected and nothing is written, where without raw it acts on whichever
+          task sits there now. Every field is optional and absent means untouched:
+          text replaces the task's whole sentence (todo.txt keeps +tags and
+          key:value tokens inside it, so restate the ones you want to keep, or pass
+          due/kv in the same call -- they land after the text swap). The line's
+          leading whitespace is NOT part of text: burl reads it as nesting (see
+          depth in burl_task_list) and keeps it across the edit, so text beginning
+          with whitespace is rejected and nothing here re-indents or repositions a
+          task -- burl_task_move does that. text may NOT carry a key:value pair
+          either: pass pairs in kv (or a due date in due), which put them at the
+          end of the line where readers look for them. An ordinary word with a
+          colon in it, a bare "12:30", is a pair by the format's own rule and is
+          rejected with them -- spell it another way. priority is a single letter
+          A-Z, or null to clear it; due replaces the line's due: token in place
+          (appending one if there is none) and null removes it; kv sets each named
+          key:value pair -- rewritten in place where the line already carries the
+          key, appended where it does not, and pairs the call does not name are
+          untouched; the due argument rejects a kv pair that also names due. done
+          true completes the task exactly as burl_task_complete does, stamping
+          today's date; reopen true clears the completion marker and date. done and
+          reopen are affirmative-only and rejected together. changed false means
+          the line came back byte-identical and nothing was written. A priority
+          change that would break an order the note already has is REJECTED: where
+          two or more tasks at this line's level carry priorities and those are
+          currently in order, setting one that would leave them out of order is
+          turned down, because a line promoted where it sits reads as a mistake to
+          everyone but you. Move it with burl_task_move to where the new priority
+          belongs first, then set the priority. A level that is not already sorted
+          is never argued with. The write is merged against the version this call
+          read, so anything written to the note in between survives: merge.diverged
+          says the note now spells lines this edit did not, and
+          merge.awaiting_resolution says a line collided and the owner owes a
+          decision -- stop and tell them rather than writing the note again.
+
+          burl_task_complete:
+          Mark one task done, and nothing else in the note changes. On a todotxt
+          note the line gains a leading "x " and today's completion date; on an
+          unadopted markdown item the checkbox cell becomes [x] -- one character of
+          one line, the rest of the line untouched. An adopted markdown item (see
+          adopted in burl_task_list) gets both: the cell becomes [x], which is its
+          done mark, and the completion date goes in front of the creation date
+          behind it -- "- [x] <completed> <created> text", with no todo.txt "x " (a
+          line still spelled "- [x] x <completed> <created> text" reads the same).
+          This is the same edit as ticking the task in burl, so the result is
+          indistinguishable from one. Address the task with the note_id and line
+          burl_task_list reports; line is an index into the note's own lines,
+          counting blank ones, not a position in that list. Pass the task's raw
+          from that listing too: if the line has changed under the index, the call
+          is rejected and nothing is written, where without raw it acts on
+          whichever task sits there now. Pass done false to reopen a completed
+          task: todotxt clears the completion date with the marker, markdown writes
+          [ ] back. On a todotxt task, pass kv to append key:value pairs (e.g.
+          "estimate:3h") to the line as part of the same edit -- appended, never
+          replaced: a pair whose key the line already carries is rejected, and
+          burl_task_edit is the tool that sets one. A markdown task rejects kv,
+          having no key:value vocabulary. Calling this twice is harmless: a task
+          already in the state asked for is left alone, keeping the date (or the
+          [X] capital) it already had, and comes back with changed false. The write
+          is merged against the version this call read, so anything written to the
+          note in between survives: merge.diverged says the note now spells lines
+          this edit did not, and merge.awaiting_resolution says a line collided and
+          the owner owes a decision -- stop and tell them rather than writing the
+          note again.
+
+          burl_task_move:
+          Move one todo.txt task so that it sits immediately IN FRONT OF another,
+          without changing a word of either; todotxt notes only, both lines
+          addressed by the note_id and line burl_task_list reports; pass each one's
+          raw too (raw, before_raw), and a line that changed under its index is
+          rejected. This is the tool for a note whose ORDER carries meaning -- a
+          priority-sorted backlog, a ranked list -- where the alternative is
+          rewriting the whole body with burl_note_set_body, which knows nothing
+          about the format and overwrites whatever landed since your read. THE
+          TASK'S SUBTASKS TRAVEL WITH IT: every line indented under it moves too,
+          keeping its own indentation, so the subtree arrives intact -- moved_lines
+          says how many lines moved in total. IT REORDERS WITHIN ONE LEVEL AND
+          NEVER RE-PARENTS: before_line must name a task at the SAME depth (see
+          depth in burl_task_list), and a destination at another depth is rejected,
+          because the indent a re-parented subtree should take is not something
+          burl can derive without restructuring your list. Nothing here re-parents
+          a task; burl_note_set_body is where a caller who means it can see what it
+          is changing. before_line inside the moved task's own span is rejected too
+          -- a task cannot go in front of itself or of its own subtasks. LINE
+          NUMBERS SHIFT for every line between the old position and the new one, so
+          any index held from an earlier burl_task_list is stale: from is where the
+          task was, task.line is where it landed, and everything else wants a fresh
+          burl_task_list. changed false means the task was already there and
+          nothing was written. Priorities and text are untouched -- promote a task
+          with burl_task_edit, which rejects a priority that would break a sorted
+          level and points back here. The move is merged against the version this
+          call read, so a line written to the note in between survives:
+          merge.diverged says the note now spells lines this call did not, and
+          merge.awaiting_resolution says a line collided and the owner owes a
+          decision -- stop and tell them rather than writing the note again.
+          markdown notes are rejected: a checkbox item can wrap over several lines
+          and carry nested items, burl_task_list addresses only its checkbox line,
+          and moving that line alone would tear the item in half.
+
+          burl_task_delete:
+          Remove one todo.txt task line from a note -- that line and nothing else
+          -- addressed by the note_id and line burl_task_list reports; todotxt
+          notes only. Use this rather than rewriting the body with
+          burl_note_set_body: this touches one line, so it cannot destroy an edit
+          somebody else made to the note between your read and your write. LINE
+          NUMBERS SHIFT: the note loses a line, so every line below the deleted one
+          moves up by one and any line index you are still holding from an earlier
+          burl_task_list is stale -- a stale index usually still names a task, just
+          the wrong one, so call burl_task_list again before the next delete. The
+          result carries the removed task and, in before, the deleted line's exact
+          bytes: that is the only record of it, so keep it if there is any chance
+          you want it back. Putting it back is not automatic -- burl_task_create
+          writes a new line, and although its before_line can place that line where
+          this one was, the block comes back under a new identity either way.
+          Deleting a task does NOT delete the tasks indented under it: their lines
+          stay, keep their indentation, and become subtasks of the nearest
+          less-indented task still above them. lines is how many lines the note has
+          after the delete. The removal is merged against the version this call
+          read, so a line written to the note in between is kept rather than
+          deleted with yours: merge.diverged says the note now spells lines this
+          call did not, which is also why lines can be larger than you expected,
+          and merge.awaiting_resolution says a line collided and the owner owes a
+          decision -- stop and tell them rather than writing the note again.
+          markdown notes are rejected: a checkbox item can wrap over several lines
+          and carry nested items, burl_task_list addresses only its checkbox line,
+          and deleting that line alone would leave the rest of the item behind.
+          TEXT
       }
 
       # What `burl_help` with no topic answers, and what it prefixes to an

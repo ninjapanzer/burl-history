@@ -324,7 +324,7 @@ module Burl
         never the integer `id`. Deleting a note deletes its subtree. Write plain ASCII: no emoji,
         and `-` or `--` for dashes.
 
-        `burl_help` has the rest, by topic: editing, tasks, search, notebook, reading.
+        `burl_help` has the rest, by topic: editing, tasks, task-writes, search, notebook, reading.
 
         TEXT
 

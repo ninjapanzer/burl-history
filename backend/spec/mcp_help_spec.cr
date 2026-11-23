@@ -51,6 +51,14 @@ describe "burl_help" do
     end
   end
 
+  it "keeps what the four task write tools gave up, each as its description read" do
+    with_tools do |tools, _notes|
+      text = tools.call("burl_help", JSON.parse(%({"topic":"task-writes"}))).gsub(/\s+/, " ")
+      ["burl_task_edit:", "burl_task_complete:", "burl_task_move:", "burl_task_delete:", "A priority change that would break an order", "IT REORDERS WITHIN ONE LEVEL AND NEVER RE-PARENTS",
+       "Deleting a task does NOT delete the tasks indented under it", "Calling this twice is harmless"].each { |needle| text.should contain(needle) }
+    end
+  end
+
   it "refuses an unknown topic and names the real ones" do
     with_tools do |tools, _notes|
       expect_raises(Burl::MCP::Tools::ToolFailure, /no help topic "nope".*reading/) do

@@ -241,10 +241,19 @@ module Burl
           end
           page = new(entry.name, entry.address, entry.path, entry.state, spec["code"]?.try(&.as_s?) || "",
             spec["code_left"]?.try(&.as_i?) || 0, requests, keys, spec["error"]?.try(&.as_s?))
+          spec["held"]?.try { |held| page.held_from_fixture(held) }
           spec["remove"]?.try(&.as_s?).try { |fingerprint| page.ask_remove(fingerprint) }
           spec["receive"]?.try(&.as_bool?).try { |on| page.receiving_from_fixture(on, spec["waiting_changes"]?.try(&.as_i?) || 0, spec["forks_held"]?.try(&.as_i?) || 0) }
           spec["remove_error"]?.try(&.as_s?).try { |message| page.removing.try(&.fail!(message)) }
           page
+        end
+
+        # The Held forks page a scenario states: {"forks": [{copy_id, note, created_at, consumed_at, bytes}], "confirm": index}.
+        def held_from_fixture(spec : JSON::Any) : Nil
+          forks = Array(Burl::Router::HeldFork).from_json((spec["forks"]? || JSON.parse("[]")).to_json)
+          held = HeldForksPage.new(@name, forks.map { |fork| HeldCard.of(fork) })
+          spec["confirm"]?.try(&.as_i?).try { |index| held.ask(index) }
+          @held = held
         end
 
         # What a scenario states about Receiving (plan 1702): the tick, the waiting changes and the forks held.
@@ -283,6 +292,7 @@ module Burl
           @receive = receiving.receive
           @waiting_changes = receiving.waiting
           @forks_held = receiving.forks
+          @held.try { |held| held.reload!(client) if held.confirming.nil? }
           @error = nil if @read_error
           @read_error = false
         rescue ex : Burl::Router::Refused | Burl::Router::Control::Down | Burl::Router::Control::Slow

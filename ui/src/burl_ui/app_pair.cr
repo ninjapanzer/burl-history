@@ -284,6 +284,11 @@ module Burl
       # The request whose Accept… opened the passphrase field (c5), or nil.
       @pair_unlock_id : String? = nil
       @pair_unlock_field = RaylibWidgets::LineEdit.new
+      # Set by Accept…, read once by the draw that first shows the field: it
+      # scrolls the panel so "Unlock and allow" is in view. The box grows
+      # by the field, and at the 2026-11-23 real-display pass that pushed
+      # the button below the panel's band.
+      @pair_unlock_reveal = false
       # `#pair_key_locked?` asks the agent at most every 2 s, not per frame.
       @pair_locked_asked : Time::Instant? = nil
       @pair_locked = false
@@ -323,6 +328,9 @@ module Burl
         end
         if message = Burl::Identity.add_to_agent!(me.key_path, passphrase, identity_store.agent_socket)
           @pair_error = message
+          # The error line above the box pushes it down: bring the button
+          # back into view (real-display pass, 2026-11-23).
+          @pair_unlock_reveal = true
           return
         end
         @pair_unlock_field.set("")
@@ -344,7 +352,13 @@ module Burl
         @pair_pressed = nil
         return unless pressed == "#{verb}:#{id}"
         case verb
-        when "accept" then pair_key_locked? ? (@pair_unlock_id = id) : pair_accept!(id)
+        when "accept"
+          if pair_key_locked?
+            @pair_unlock_id = id
+            @pair_unlock_reveal = true
+          else
+            pair_accept!(id)
+          end
         when "unlock" then pair_accept_unlocking!(id, @pair_unlock_field.text)
         else               pair_refuse!(id)
         end
@@ -419,6 +433,15 @@ module Burl
         row + 4
       end
 
+      # Hands the button row at `y` to the panel's own reveal
+      # (`#reveal_serve_field!`), as if it were the focused field, so the
+      # next frame scrolls just far enough to show it.
+      private def reveal_pair_buttons!(y : Int32) : Nil
+        @pair_unlock_reveal = false
+        @pull_focused_field_y = y + SERVE_BUTTON_H - PULL_FIELD_H
+        @serve_reveal_focus = true
+      end
+
       # c3's two rows, in one outlined box `w` wide; answers the y under it.
       private def draw_pair_rows(rows : Array({String, String}), x : Int32, y : Int32, w : Int32) : Int32
         rows_h = rows.size * 2 * PAIR_LINE_H + 8
@@ -490,6 +513,7 @@ module Burl
         y = draw_pair_locked(locked_lines, x, y) if locked
         y = draw_pair_passphrase(x, y, text_w - 28) if unlocking
         y += 2
+        reveal_pair_buttons!(y) if unlocking && @pair_unlock_reveal
         accept_label = unlocking ? "Unlock and allow" : (locked ? "Allow…" : "Allow")
         accept_verb = unlocking ? "unlock" : "accept"
         accept_w = unlocking ? PAIR_BUTTON_W + 60 : PAIR_BUTTON_W

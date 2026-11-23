@@ -331,7 +331,9 @@ describe "PAIRCHECK on home's Serve panel (REVIEW 1685)" do
       Burl::UI::App::PAIR_LOCKED.should eq("To allow, burl signs with this machine’s key, which is locked.")
 
       app.pair_accept_unlocking!(request.id, "wrong")
-      app.pairapp_error.should_not be_nil
+      # ssh-add says nothing on a wrong passphrase (rc 1, no output); the
+      # panel must still say what happened (real-display pass, 2026-11-23).
+      app.pairapp_error.should eq("Passphrase rejected: it does not unlock nixos_ed25519.")
       Burl::Identity::Link.linked?(db.db, home.fingerprint, phone.fingerprint).should be_false
       host.pair_requests.size.should eq(1)
 

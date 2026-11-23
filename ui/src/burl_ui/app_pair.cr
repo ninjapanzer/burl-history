@@ -419,6 +419,44 @@ module Burl
         row + 4
       end
 
+      # c3's two rows, in one outlined box `w` wide; answers the y under it.
+      private def draw_pair_rows(rows : Array({String, String}), x : Int32, y : Int32, w : Int32) : Int32
+        rows_h = rows.size * 2 * PAIR_LINE_H + 8
+        Raylib.draw_rectangle(x, y, w, rows_h, Palette.background)
+        draw_thin_outline(x, y, w, rows_h, Palette.text)
+        record_region("panel.serve.pair-request.rows", x, y, w, rows_h)
+        ry = y + 4
+        rows.each_with_index do |(label, words), i|
+          Raylib.draw_rectangle(x + 10, ry - 3, w - 20, 1, Palette.muted) if i > 0
+          draw_text(label, x + 10, ry, MENU_FONT_SIZE - 2, Palette.muted, Fonts::Face::Bold)
+          draw_text(words, x + 10, ry + PAIR_LINE_H - 2, MENU_FONT_SIZE, Palette.text, Fonts::Face::Bold)
+          ry += 2 * PAIR_LINE_H
+        end
+        y + rows_h
+      end
+
+      # c5's sentence before the press: the locked key, wrapped, then the fix.
+      private def draw_pair_locked(locked_lines : Array(String), x : Int32, y : Int32) : Int32
+        locked_lines.each do |chunk|
+          draw_text(chunk, x, y, MENU_FONT_SIZE, DISC_AMBER, Fonts::Face::Bold)
+          y += PAIR_LINE_H
+        end
+        draw_text(PAIR_LOCKED_FIX, x, y, MENU_FONT_SIZE, Palette.text)
+        y + PAIR_LINE_H
+      end
+
+      # c5 after Accept…: the masked passphrase field, `w` wide with its label.
+      private def draw_pair_passphrase(x : Int32, y : Int32, w : Int32) : Int32
+        draw_text("Passphrase", x, y + 4, MENU_FONT_SIZE, Palette.muted)
+        fx = x + measure_text("Passphrase", MENU_FONT_SIZE) + 10
+        fw = w - (fx - x)
+        Raylib.draw_rectangle(fx, y, fw, PAIR_LINE_H + 6, RENAME_FIELD_BG)
+        draw_thin_outline(fx, y, fw, PAIR_LINE_H + 6, Palette.text)
+        record_region("panel.serve.pair-request.passphrase", fx, y, fw, PAIR_LINE_H + 6)
+        draw_text("*" * @pair_unlock_field.text.size, fx + 4, y + 4, MENU_FONT_SIZE, Chrome.ink)
+        y + 2 * PAIR_LINE_H
+      end
+
       # pair-host-request: who asks, when, from where, then the two rows the
       # phone shows (c3), and Accept or Refuse. A locked key is said before
       # the press, and Accept… opens the passphrase field (c5).
@@ -441,38 +479,11 @@ module Burl
         from = request.address.split(':').first? || request.address
         draw_text("It typed the code at #{request.at.to_local.to_s("%H:%M")}, from #{from}.", x, y, MENU_FONT_SIZE, Palette.muted)
         y += PAIR_LINE_H + 4
-        rows_h = rows.size * 2 * PAIR_LINE_H + 8
-        Raylib.draw_rectangle(x, y, text_w - 28, rows_h, Palette.background)
-        draw_thin_outline(x, y, text_w - 28, rows_h, Palette.text)
-        record_region("panel.serve.pair-request.rows", x, y, text_w - 28, rows_h)
-        ry = y + 4
-        rows.each_with_index do |(label, words), i|
-          Raylib.draw_rectangle(x + 10, ry - 3, text_w - 48, 1, Palette.muted) if i > 0
-          draw_text(label, x + 10, ry, MENU_FONT_SIZE - 2, Palette.muted, Fonts::Face::Bold)
-          draw_text(words, x + 10, ry + PAIR_LINE_H - 2, MENU_FONT_SIZE, Palette.text, Fonts::Face::Bold)
-          ry += 2 * PAIR_LINE_H
-        end
-        y += rows_h + 6
+        y = draw_pair_rows(rows, x, y, text_w - 28) + 6
         draw_text(PAIR_RULE, x, y, MENU_FONT_SIZE, Palette.text)
         y += PAIR_LINE_H
-        if locked
-          locked_lines.each do |chunk|
-            draw_text(chunk, x, y, MENU_FONT_SIZE, DISC_AMBER, Fonts::Face::Bold)
-            y += PAIR_LINE_H
-          end
-          draw_text(PAIR_LOCKED_FIX, x, y, MENU_FONT_SIZE, Palette.text)
-          y += PAIR_LINE_H
-        end
-        if unlocking
-          draw_text("Passphrase", x, y + 4, MENU_FONT_SIZE, Palette.muted)
-          fx = x + measure_text("Passphrase", MENU_FONT_SIZE) + 10
-          fw = text_w - 28 - (fx - x)
-          Raylib.draw_rectangle(fx, y, fw, PAIR_LINE_H + 6, RENAME_FIELD_BG)
-          draw_thin_outline(fx, y, fw, PAIR_LINE_H + 6, Palette.text)
-          record_region("panel.serve.pair-request.passphrase", fx, y, fw, PAIR_LINE_H + 6)
-          draw_text("*" * @pair_unlock_field.text.size, fx + 4, y + 4, MENU_FONT_SIZE, Chrome.ink)
-          y += 2 * PAIR_LINE_H
-        end
+        y = draw_pair_locked(locked_lines, x, y) if locked
+        y = draw_pair_passphrase(x, y, text_w - 28) if unlocking
         y += 2
         accept_label = unlocking ? "Unlock and accept" : (locked ? "Accept…" : "Accept")
         accept_verb = unlocking ? "unlock" : "accept"

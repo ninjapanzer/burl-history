@@ -364,4 +364,48 @@ describe "Burl::Router::Run on the LAN (plan 1629, ROUTER-6)" do
       end
     end
   end
+
+  # Plan 1702: a phone's changes come back into a router-served notebook
+  # only when that notebook's Receiving tick is on, and the refusal is
+  # the host's own "receiving is disabled".
+  it "refuses a phone's push until the notebook's receive choice is on, per notebook" do
+    with_dir do |dir|
+      with_router(dir) do |router|
+        router.settings.attach(make_notebook(dir, "alpha.burl", "Alpha"))
+        router.settings.attach(make_notebook(dir, "beta.burl", "Beta"))
+        router.start!
+
+        receive = ->(name : String) do
+          headers = HTTP::Headers{Burl::Serve::Host::CODE_HEADER => router.code(name)}
+          HTTP::Client.post("#{router.base}/n/#{name}/receive", headers: headers, body: "")
+        end
+        advertised = ->(name : String) { router.get("/n/#{name}/roots", router.code(name)).headers[Burl::Serve::Host::RECEIVE_HEADER]? }
+
+        advertised.call("alpha").should eq("off")
+        refused = receive.call("alpha")
+        refused.status_code.should eq(403)
+        refused.headers[Burl::Serve::Host::REFUSAL_HEADER]?.should eq(Burl::Serve::Host::REFUSED_RECEIVE_OFF)
+
+        router.control.call("set-receive", {"name" => "alpha", "on" => "true"})
+        advertised.call("alpha").should eq("on")
+        # Past the receiving gate now: whatever this empty push gets, it is not that refusal.
+        receive.call("alpha").headers[Burl::Serve::Host::REFUSAL_HEADER]?.should_not eq(Burl::Serve::Host::REFUSED_RECEIVE_OFF)
+        # The other notebook is unmoved.
+        advertised.call("beta").should eq("off")
+        receive.call("beta").status_code.should eq(403)
+      end
+    end
+  end
+
+  it "always allows a phone to ask for a fork, with no switch of its own" do
+    with_dir do |dir|
+      with_router(dir) do |router|
+        router.settings.attach(make_notebook(dir, "alpha.burl", "Alpha"))
+        router.start!
+        titles = router.get("/n/alpha#{Burl::Serve::Host::TITLES_ROUTE}", router.code("alpha"))
+        titles.status_code.should eq(200)
+        titles.body.should contain("Alpha")
+      end
+    end
+  end
 end

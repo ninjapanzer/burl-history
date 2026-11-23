@@ -247,7 +247,7 @@ module Burl
             @pair_error = "#{name} accepted, but its half could not be written here: #{ex.message}"
           end
         when "refused"
-          @pair_message = "#{name} refused the pair."
+          @pair_message = "#{name} did not allow the pair." # Paul, 2026-11-23: "not allowed", never "refused"
         else
           @pair_message = "#{name} did not answer, so the request expired. #{name} reads as pending in the Identity dialog."
         end

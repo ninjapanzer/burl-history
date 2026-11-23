@@ -52,7 +52,14 @@ object KeyWords {
     // How the strip ends without a pairing: refused on home, or the request
     // ran out. Either way Pair again needs a fresh code (k6).
     fun notAccepted(home: String, refused: Boolean): String =
-        if (refused) "$home refused to pair · Pair again" else "$home did not accept · Pair again"
+        if (refused) "$home did not allow pairing · Pair again" else "$home did not accept · Pair again"
+
+    // c8 (REVIEW 1685, C3 = A): a pairing home accepted whose add never
+    // pulled (the phone locked mid-add at the 2026-11-22 run). It has no
+    // notebook and no label, so it says what it is and how to finish.
+    const val NEVER_ADDED_TITLE = "Paired, never added"
+
+    fun neverAddedLine(home: String): String = "its pull did not finish · add it again from $home"
 
     // o7: what a kept pairing is for, by the notebooks on this phone that
     // use it. Only one nothing uses can be forgotten, so Forget never

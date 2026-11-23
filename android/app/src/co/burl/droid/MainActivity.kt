@@ -562,7 +562,9 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         // Back leaves an add (DROID-MULTI) as it leaves a sync: to the
         // notebook open before, or to first run.
         val leave = { if (adding) cancelAdd() else if (copyFile().exists()) showNotebook() else firstRun() }
-        showScreen(screens.connect(address(), purpose, problem,
+        // c6 (REVIEW 1685): the problem in words that name the fix.
+        val said = problem?.let { SyncWords.connectProblem(it, CopyAge.homeName(prefs.getString("home", null), address())) }
+        showScreen(screens.connect(address(), purpose, said,
             back = leave,
             onConnect = { addr, code ->
                 prefs.edit().putString("address", addr).apply()
@@ -933,7 +935,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     // (6-sync.png C) or refused (b3-refused-after), as SyncWords says.
     private fun showRefusal(o: SyncOutcome, note: String, addr: String, seconds: Long) {
         val home = CopyAge.homeName(prefs.getString("home", null), address())
-        val b = SyncWords.refusalBanner(o.refusal, o.problem, home, addr, seconds, o.pending, v1 = pairedV1)
+        val b = SyncWords.refusalBanner(o.refusal, o.problem, home, addr, seconds, o.pending, v1 = pairedV1, label = nb?.let { book(it).label })
         val onAction: (() -> Unit)? = when (b.act) {
             SyncWords.Act.TRY_AGAIN -> { { clearFoot(); startSync() } }
             SyncWords.Act.PAIR_AGAIN -> { { clearFoot(); pairScreen(PairFrom.Sync(note), null) } }
@@ -1528,9 +1530,12 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             val j = all.getJSONObject(i)
             val key = pairingKey(j)
             val usedBy = uses[key].orEmpty()
-            val title = usedBy.firstOrNull() ?: appPrefs.getString(key, null) ?: "A notebook on ${j.getString("home")}"
+            // c8: no notebook uses it and none ever did (no label was kept): its
+            // add never pulled.
+            val label = usedBy.firstOrNull() ?: appPrefs.getString(key, null)
+            val title = label ?: KeyWords.NEVER_ADDED_TITLE
             val since = KeyWords.since(java.time.Instant.parse(j.getString("since")), java.time.ZoneId.systemDefault())
-            KeyScreens.Kept(title, j.getString("home"), since, usedBy) {
+            KeyScreens.Kept(title, j.getString("home"), since, usedBy, neverAdded = label == null) {
                 engine.execute {
                     Log.i(TAG, "forget pairing $key: ${Engine.forget(store, j.getString("fingerprint"),
                         if (j.isNull("notebook")) "" else j.getString("notebook"))}")

@@ -77,15 +77,19 @@ class KeyScreens(private val a: Activity, private val s: Screens) {
 
     // One of o7's rows: the notebook, its home and since when, what uses
     // it, and Forget when nothing does.
-    class Kept(val title: String, val home: String, val since: String, val usedBy: List<String>, val onForget: () -> Unit)
+    class Kept(val title: String, val home: String, val since: String, val usedBy: List<String>,
+               val neverAdded: Boolean = false, val onForget: () -> Unit)
 
     private fun keptRow(k: Kept): View {
         val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val words = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         words.addView(s.text(k.title, 15f, bold = true))
         words.addView(s.text("${k.home} · ${k.since}", 13f, Palette.MUTED), s.lp(top = 2))
-        val (use, tone) = KeyWords.pairingUse(k.usedBy)
-        words.addView(s.text(use, 12f, colours(tone).first), s.lp(top = 2))
+        if (k.neverAdded) words.addView(s.text(KeyWords.neverAddedLine(k.home), 12f, Palette.MUTED), s.lp(top = 2))
+        else {
+            val (use, tone) = KeyWords.pairingUse(k.usedBy)
+            words.addView(s.text(use, 12f, colours(tone).first), s.lp(top = 2))
+        }
         row.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (KeyWords.canForget(k.usedBy)) row.addView(s.text("Forget", 14f, Palette.ACCENT, bold = true).apply {
             setPadding(s.dp(12), s.dp(8), 0, s.dp(8))
@@ -207,7 +211,7 @@ class KeyScreens(private val a: Activity, private val s: Screens) {
         val shown = if (expired) box("No answer from $home in ${KeyWords.LIFETIME_WORDS}", listOf(
             "The request ran out before anyone pressed Accept. Type a fresh code to ask again."),
             Palette.INK, Palette.PANEL, Palette.RULE)
-        else box("$home refused to pair", listOf(
+        else box("$home did not allow pairing", listOf(
             "Someone pressed Refuse on $home. Nothing was linked, and this phone still holds only its own key."),
             Palette.WARN, Palette.WARN_BG, Palette.WARN_RULE)
         body.addView(shown, s.lp(top = 18))
@@ -234,7 +238,7 @@ class KeyScreens(private val a: Activity, private val s: Screens) {
         body.addView(s.text("What stopped means", 18f, bold = true), s.lp(top = 4, side = 0))
         for (line in listOf(
             "Someone pressed Stop beside $name in $home’s Serve panel.",
-            "Until Start is pressed there, $home refuses this phone’s syncs. Nothing is lost: answers wait here.",
+            "Until Start is pressed there, $home does not allow this phone’s syncs. Nothing is lost: answers wait here.",
             "Only $home can start it again: open burl there, then Serve, and press Start beside $name.",
         )) body.addView(s.text("•  $line", 14f), s.lp(top = 10, side = 0))
         return body

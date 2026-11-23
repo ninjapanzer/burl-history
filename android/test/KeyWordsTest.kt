@@ -59,7 +59,11 @@ fun main() {
     check("an accepted strip's line", KeyWords.ACCEPTED_SUB, "Syncs need no code now")
     check("accepted", KeyWords.acceptedLine("Desk"), "Desk accepted this phone")
     check("ran out", KeyWords.notAccepted("Desk", refused = false), "Desk did not accept · Pair again")
-    check("refused", KeyWords.notAccepted("Desk", refused = true), "Desk refused to pair · Pair again")
+    // Paul, 2026-11-23: what the apps show says "not allowed", never "refused".
+    check("not allowed", KeyWords.notAccepted("Desk", refused = true), "Desk did not allow pairing · Pair again")
+    // c8 (REVIEW 1685, C3 = A): a pairing whose add never pulled says what it is.
+    check("c8's title", KeyWords.NEVER_ADDED_TITLE, "Paired, never added")
+    check("c8's line", KeyWords.neverAddedLine("Desk"), "its pull did not finish · add it again from Desk")
     check("o7, kept by nothing", KeyWords.pairingUse(emptyList()), "○ kept · no notebook uses it now" to Tone.OFF)
     check("o7, one notebook", KeyWords.pairingUse(listOf("Recipes")), "● used by Recipes" to Tone.OK)
     check("o7, two", KeyWords.pairingUse(listOf("Plans", "Plans › Active")), "● used by 2 notebooks on this phone" to Tone.OK)

@@ -408,4 +408,83 @@ describe "Burl::Router::Run on the LAN (plan 1629, ROUTER-6)" do
       end
     end
   end
+
+  # Plan 1702: what the window's Receiving section and its Held forks page read.
+  it "says what a notebook receives, what waits in it, and the forks it holds for a phone, and forgets one" do
+    with_dir do |dir|
+      with_router(dir) do |router|
+        router.settings.attach(make_notebook(dir, "alpha.burl", "Alpha"))
+        router.settings.attach(make_notebook(dir, "beta.burl", "Beta"))
+        router.start!
+
+        arg = {"name" => "alpha"}
+        router.control.call("receiving", arg).as_h.transform_values(&.raw).should eq(
+          {"receive" => false, "waiting" => 0_i64, "forks" => 0_i64})
+        router.control.call("forks", arg).as_a.should be_empty
+
+        # A phone pulls a fork of Alpha: home now holds one for it.
+        titles = JSON.parse(router.get("/n/alpha#{Burl::Serve::Host::TITLES_ROUTE}", router.code("alpha")).body)
+        stable = titles["notes"].as_a.find! { |note| note["title"].as_s == "Alpha" }["id"].as_s
+        pulled = HTTP::Client.post("#{router.base}/n/alpha#{Burl::Serve::Host::FORK_ROUTE}?note=#{stable}",
+          headers: HTTP::Headers{Burl::Serve::Host::CODE_HEADER => router.code("alpha")})
+        pulled.status_code.should eq(200)
+
+        router.control.call("receiving", arg)["forks"].as_i.should eq(1)
+        router.control.call("receiving", {"name" => "beta"})["forks"].as_i.should eq(0)
+        held = router.control.call("forks", arg).as_a
+        held.size.should eq(1)
+        held[0]["note"].as_s.should eq(%("Alpha"))
+        held[0]["consumed_at"]?.try(&.raw).should be_nil
+        held[0]["bytes"].as_i64.should be > 0
+
+        router.control.call("set-receive", {"name" => "alpha", "on" => "true"})
+        router.control.call("receiving", arg)["receive"].as_bool.should be_true
+
+        copy = held[0]["copy_id"].as_s
+        router.control.call("forget-fork", {"name" => "beta", "copy" => copy})["forgot"].as_bool.should be_false
+        router.control.call("forks", arg).as_a.size.should eq(1)
+        router.control.call("forget-fork", {"name" => "alpha", "copy" => copy})["forgot"].as_bool.should be_true
+        router.control.call("forks", arg).as_a.should be_empty
+        router.control.call("receiving", arg)["forks"].as_i.should eq(0)
+      end
+    end
+  end
+
+  it "counts the changes waiting in a notebook for the person to decide" do
+    with_dir do |dir|
+      with_router(dir) do |router|
+        # Two rows waiting, one from each queue (what the app's footer adds up), left in
+        # the closed file the way a drain leaves them.
+        path = make_notebook(dir, "alpha.burl", "Alpha")
+        notebook = Burl::Database.open(path)
+        begin
+          note = Burl::Notes.new(notebook.db).all.first
+          line = Burl::Blocks.new(notebook.db).of(note.id).first.stable_id
+          notebook.db.exec "INSERT INTO imports (import_id, source_kind, fork_root, theirs_root, pre_import_root) " \
+                           "VALUES ('spec-1702', 'git', x'00', x'00', x'00')"
+          notebook.db.exec "INSERT INTO merge_conflicts (import_id, note_stable_id, block_stable_id, theirs_hash) " \
+                           "VALUES ('spec-1702', ?, 'spec-1702-1', x'00')", note.stable_id
+          notebook.db.exec "INSERT INTO write_conflicts (note_stable_id, block_stable_id, theirs_text) " \
+                           "VALUES (?, ?, 'theirs')", note.stable_id, line
+          notebook.save
+        ensure
+          notebook.close
+        end
+        router.settings.attach(path)
+        router.start!
+        router.control.call("receiving", {"name" => "alpha"})["waiting"].as_i.should eq(2)
+      end
+    end
+  end
+
+  it "refuses receiving, forks and forget-fork for a notebook that is not attached" do
+    with_dir do |dir|
+      with_router(dir) do |router|
+        router.start!
+        expect_raises(Burl::Router::Refused, /no notebook is attached as "ghost"/) { router.control.call("receiving", {"name" => "ghost"}) }
+        expect_raises(Burl::Router::Refused, /no notebook is attached as "ghost"/) { router.control.call("forks", {"name" => "ghost"}) }
+        expect_raises(Burl::Router::Refused, /no notebook is attached as "ghost"/) { router.control.call("forget-fork", {"name" => "ghost", "copy" => "x"}) }
+      end
+    end
+  end
 end

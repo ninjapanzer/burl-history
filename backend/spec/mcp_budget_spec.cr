@@ -52,8 +52,8 @@ end
 # 800, one schema 1,500, all descriptions 28,000, all schemas 25,000 and a
 # total of 55,000 (question M-1 on note 1689, not yet answered).
 private CEILING_INSTRUCTIONS        =  8069
-private CEILING_DESCRIPTIONS        = 67358
-private CEILING_SCHEMAS             = 35685
+private CEILING_DESCRIPTIONS        = 64881
+private CEILING_SCHEMAS             = 34919
 private CEILING_LONGEST_DESCRIPTION =  5398
 private CEILING_LONGEST_SCHEMA      =  3459
 

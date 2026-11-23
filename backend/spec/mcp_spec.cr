@@ -1793,8 +1793,8 @@ describe Burl::MCP::Tools do
       # this goes, the next model asks for "full" on every read and the
       # default buys nothing.
       read = Burl::MCP::Tools::DEFINITIONS.find { |d| d.name == "burl_note_read" }.not_nil!
-      read.description.should contain("You do NOT need blocks:\"full\" to write a line")
-      read.description.should contain("zip the ids with body's lines")
+      read.description.should contain("Ids alone are enough to write a line")
+      read.description.should contain("zip blocks with body's lines")
       JSON.parse(read.input_schema)["properties"]["blocks"]["enum"].as_a
         .map(&.to_s).should eq(["full", "ids", "false"])
     end

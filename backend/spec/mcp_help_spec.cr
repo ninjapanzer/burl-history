@@ -1,0 +1,46 @@
+require "./spec_helper"
+require "../src/burl/mcp"
+
+# Plan 1689: `burl_help` carries the long rules the tool descriptions used to
+# carry, so the description a client reads every turn can be short.
+private def with_tools(&)
+  with_test_db do |db|
+    notes = Burl::Notes.new(db.db)
+    yield Burl::MCP::Tools.new(notes, db), notes
+  end
+end
+
+describe "burl_help" do
+  it "lists its topics when asked for none, and each listed topic answers" do
+    with_tools do |tools, _notes|
+      listing = tools.call("burl_help", JSON.parse("{}"))
+      listing.should contain("reading")
+      Burl::MCP::Tools::HELP_TOPICS.each_key do |topic|
+        listing.should contain(topic)
+        tools.call("burl_help", JSON.parse(%({"topic":"#{topic}"}))).should_not be_empty
+      end
+    end
+  end
+
+  it "keeps what burl_note_read's description gave up: pages, versions, the memo, damaged notes" do
+    with_tools do |tools, _notes|
+      text = tools.call("burl_help", JSON.parse(%({"topic":"reading"})))
+      ["PREFIX that looks like a whole note", "current_hash", "memo", "new_answers", "unreadable", "write_conflicts",
+       "section {heading, level"].each { |needle| text.should contain(needle) }
+    end
+  end
+
+  it "refuses an unknown topic and names the real ones" do
+    with_tools do |tools, _notes|
+      expect_raises(Burl::MCP::Tools::ToolFailure, /no help topic "nope".*reading/) do
+        tools.call("burl_help", JSON.parse(%({"topic":"nope"})))
+      end
+    end
+  end
+
+  it "is the topic every trimmed description points at: the description names burl_help and a listed topic" do
+    read = Burl::MCP::Tools::DEFINITIONS.find { |d| d.name == "burl_note_read" }.not_nil!
+    read.description.should contain("burl_help topic \"reading\"")
+    Burl::MCP::Tools::HELP_TOPICS.has_key?("reading").should be_true
+  end
+end

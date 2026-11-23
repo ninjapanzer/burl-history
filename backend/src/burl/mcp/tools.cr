@@ -39,6 +39,7 @@ require "./announcer"
 require "./tools/reads"
 require "./tools/vocabulary"
 require "./tools/note_read"
+require "./tools/help"
 require "./tools/writes"
 require "./tools/attachments"
 require "./tools/tasks"
@@ -700,6 +701,7 @@ module Burl
         when "burl_guidance_write"    then guidance_write(arguments)
         when "burl_tree"              then tree(arguments)
         when "burl_backlinks"         then backlinks(arguments)
+        when "burl_help"              then help(arguments)
         when "burl_links_out"         then links_out(arguments)
         when "burl_ancestors"         then ancestors(arguments)
         when "burl_links_graph"       then links_graph(arguments)
@@ -1102,69 +1104,25 @@ module Burl
         Definition.new(
           name: "burl_note_read",
           title: "Read a note",
-          description: "Read one note in full, including its body text. The hash it " \
-                       "returns names the exact version you read: pass it back as " \
-                       "burl_note_set_body's base and your rewrite is merged with " \
-                       "anything written in between instead of replacing it. " \
-                       "blocks lists this body's line ids IN ORDER, and by default it " \
-                       "is those ids and nothing else -- an array of strings that " \
-                       "lines up one-for-one with body split on newlines, because " \
-                       "that split is exactly how the note is stored. Pass an id back " \
-                       "in burl_note_set_body's lines argument, or to " \
-                       "burl_note_set_line, to say which line you mean instead of " \
-                       "replacing the whole body. You do NOT need blocks:\"full\" to " \
-                       "write a line: zip the ids with body's lines. " \
-                       "Ask for \"full\" only when you want each line's text repeated " \
-                       "beside its id, and pass false to leave blocks out entirely -- " \
-                       "on a large note that is the difference between an answer and " \
-                       "a result your client refuses for being too big. " \
-                       "write_conflicts counts the lines of this note already waiting " \
-                       "on the owner's decision; a non-zero count means somebody is " \
-                       "owed an answer about text in it, so say so rather than writing " \
-                       "the note again. " \
-                       "unreadable appears only when this note's stored version is " \
-                       "damaged and cannot be read: the text is still right, but a write " \
-                       "sending this hash as base is refused, so say so; " \
-                       "burl_note_append rewrites it. Then guidance.own may be true with " \
-                       "guidance.hash null: the note has guidance of its own that cannot " \
-                       "be read, and burl_guidance_read says it is blocked. " \
-                       "A BIG NOTE COMES BACK ONE PAGE AT A TIME AND YOU MUST CHECK next. " \
-                       "body is this page's text, blocks is this page's ids, from is the " \
-                       "0-based line the page starts at, and line_count is how many lines " \
-                       "the whole note has. next is ALWAYS PRESENT: null means you have " \
-                       "the whole note, and any other value is a cursor to pass back, " \
-                       "unchanged, as after for the following page. A note that fits comes " \
-                       "back whole with next null, so a small note behaves exactly as it " \
-                       "always did. Reading body and ignoring next on a large note gives " \
-                       "you a PREFIX that looks like a whole note. EVERY PAGE OF ONE READ " \
-                       "IS THE SAME VERSION: the cursor carries the version the first page " \
-                       "came from, every later page is cut from it, and every page's hash " \
-                       "is that version, so the pages joined in order are one body and " \
-                       "hash is what burl_note_set_body takes as base for it. current_hash " \
-                       "is the note's live version: when it differs from hash, somebody " \
-                       "changed the note since your first page, and a write with hash as " \
-                       "base merges with their change rather than undoing it. A read whose " \
-                       "version can no longer be read is refused and you must start again " \
-                       "without after. " \
-                       "MEMO: a first page (no after) may carry memo {remarks, new_remarks, " \
-                       "open_questions, new_answers}, so you can decide whether to read the " \
-                       "margin or the answers. remarks counts what burl_annotation_list " \
-                       "returns for this note by default; new_remarks is how many of them " \
-                       "this session has not been shown by burl_annotation_list, which marks " \
-                       "the remarks it returns as seen. open_questions counts unanswered " \
-                       "questions; new_answers counts answered ones whose answer this " \
-                       "session has not read through burl_question_answers, which marks them " \
-                       "seen, and a changed answer is new again. A question closed as stale " \
-                       "is neither open nor a new answer. memo is left out when all four " \
-                       "are 0.",
+          description: "Read one note: body text, line ids (blocks), hash, and its guidance. " \
+                       "Pass hash back as burl_note_set_body's base to merge instead of " \
+                       "overwrite. A big note comes back one page at a time: ALWAYS check " \
+                       "next, and pass a non-null one back unchanged as after, or you hold a " \
+                       "prefix that looks whole. write_conflicts above 0 means the owner is " \
+                       "owed an answer about text in this note: say so, do not write it again. " \
+                       "Ids alone are enough to write a line: zip blocks with body's lines, and do " \
+                       "not ask for blocks:\"full\". On a large note pass blocks:false to " \
+                       "leave the ids out. " \
+                       "burl_help topic \"reading\" has the rest: versions across pages, " \
+                       "sections, damaged notes, the memo.",
           input_schema: <<-JSON
             {"type":"object",
              "properties":{
                "id":{"type":"integer","description":"Note id"},
-               "blocks":{"type":["string","boolean"],"enum":["full","ids",false],"description":"How much of blocks to return: \\"ids\\" (the default) is the line ids in order, \\"full\\" repeats each line's text beside its id, false omits the field. Ids alone are enough to address a line for writing"},
-               "after":{"type":"string","description":"The next the previous page gave you, passed back unchanged. Omit for the first page. It names a line and the version the read began from, so the page continues that version whatever has been written since; a bare line id is refused, because it cannot say which version you were reading"},
-               "limit":{"type":"integer","description":"At most this many lines in the page, 1-#{MAX_CHANGE_LIMIT}. Fewer come back when the page would otherwise be too large to send, which is the usual case on a big note: the byte budget is what bounds a page and this is only a cap"},
-               "section":{"type":"string","description":"Markdown notes only: read just this heading's section -- the heading and every line before the next heading of the same or a higher level. Name it by its text as the note spells it (\\"Slices\\"), with its #s (\\"## Slices\\", which also fixes the level), or by the heading line's stable_id. A missing or ambiguous heading is refused, listing the candidates and their ids. The answer adds section {heading, level, first, last}; from and line_count stay the whole note's, and next is null at the section's end"}},
+               "blocks":{"type":["string","boolean"],"enum":["full","ids",false],"description":"\\"ids\\" (default) is the line ids, \\"full\\" adds each line's text, false omits blocks"},
+               "after":{"type":"string","description":"The next from the previous page, unchanged; omit for the first page"},
+               "limit":{"type":"integer","description":"At most this many lines per page, 1-#{MAX_CHANGE_LIMIT}; a page may be shorter"},
+               "section":{"type":"string","description":"Markdown only: read one heading's section, named by its text, with its #s, or by its stable_id"}},
              "required":["id"]}
             JSON
         ),
@@ -1215,6 +1173,18 @@ module Burl
              "properties":{
                "id":{"type":"integer","description":"Root note to list from; omit for the whole database"},
                "depth":{"type":"integer","description":"How many levels below the root to include; omit for all"}},
+             "required":[]}
+            JSON
+        ),
+        Definition.new(
+          name: "burl_help",
+          title: "How to use these tools well",
+          description: "The longer rules for the burl tools, read on demand. Topics: reading. " \
+                       "Call with no topic to list them. Needs no database.",
+          input_schema: <<-JSON
+            {"type":"object",
+             "properties":{
+               "topic":{"type":"string","description":"A topic name; omit to list the topics"}},
              "required":[]}
             JSON
         ),

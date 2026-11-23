@@ -31,7 +31,7 @@ module Burl
           live version: when it differs from `hash`, somebody changed the note
           since your first page, and a write with `hash` as `base` merges with
           their change rather than undoing it. A read whose version can no longer
-          be read is refused, and you must start again without `after`.
+          be read is rejected, and you must start again without `after`.
 
           Lines. `blocks` lists this body's line ids IN ORDER, and by default it is
           those ids and nothing else: an array of strings that lines up one for
@@ -42,7 +42,7 @@ module Burl
           line: zip the ids with body's lines. Ask for "full" only when you want
           each line's text repeated beside its id, and pass false to leave `blocks`
           out entirely. On a large note that is the difference between an answer
-          and a result your client refuses for being too big.
+          and a result your client rejects for being too big.
 
           Pages. A big note comes back one page at a time, and you must check
           `next`. `body` is this page's text, `blocks` is this page's ids, `from`
@@ -55,7 +55,7 @@ module Burl
 
           Sections. `section` (markdown notes only) reads one heading's lines:
           the heading and every line before the next heading of the same or a
-          higher level. A missing or ambiguous heading is refused, listing the
+          higher level. A missing or ambiguous heading is rejected, listing the
           candidates and their ids. The answer adds section {heading, level,
           first, last}; `from` and `line_count` stay the whole note's, and `next`
           is null at the section's end.
@@ -65,7 +65,7 @@ module Burl
           is owed an answer about text in it, so say so rather than writing the
           note again. `unreadable` appears only when this note's stored version is
           damaged and cannot be read: the text is still right, but a write sending
-          this hash as `base` is refused, so say so; burl_note_append rewrites it.
+          this hash as `base` is rejected, so say so; burl_note_append rewrites it.
           Then `guidance.own` may be true with `guidance.hash` null: the note has
           guidance of its own that cannot be read, and burl_guidance_read says it
           is blocked.
@@ -113,7 +113,7 @@ module Burl
           the top level), addressed exactly as `line` is. `children` and
           `open_children` count the tasks nested directly under this one and how
           many of those are not done, which is what makes a parent with unfinished
-          subtasks visible: burl reports that and never refuses to complete such a
+          subtasks visible: burl reports that and never declines to complete such a
           task. Read the structure from these fields rather than by measuring
           `raw`: `raw` carries the literal indent and `text` does not, and the rule
           for what an indent means differs per grammar (todotxt counts indent
@@ -134,7 +134,7 @@ module Burl
           rows: it reports `done.count` and `requested` false, so you always learn
           how many completed tasks matched even when you did not ask for them; pass
           include_done true to have it carry rows too. `done` is no longer a
-          filter and is refused if sent.
+          filter and is rejected if sent.
 
           Paging. Page with `offset` and `limit`: they apply to each list
           separately and identically, so offset 50 is the second page of each, and
@@ -169,11 +169,11 @@ module Burl
           depth, which is how a line is added to a note whose ORDER means
           something, a priority-sorted list included; burl_task_move repositions a
           line that already exists. parent_line and before_line in one call are
-          refused: under and in front of are two answers to one question.
+          rejected: under and in front of are two answers to one question.
           Indentation is how burl records nesting (see depth above) and it is
           preserved byte for byte, spaces or tabs. So text must NOT begin with
           whitespace when either is given (the indent and the placement would be
-          two spellings of one fact, and the call is refused); with neither,
+          two spellings of one fact, and the call is rejected); with neither,
           leading whitespace in text is written verbatim and makes the new last
           line a child of whatever task precedes it. With either, LINE NUMBERS
           SHIFT: every line below the insert moves down by one, so any index held
@@ -182,7 +182,7 @@ module Burl
           NOT BE WRITTEN OUT OF A PRIORITY ORDER THAT IS ALREADY THERE: if the
           level the line would land in already holds two or more lettered tasks in
           order, and the new one's priority would break that order where it lands,
-          the call is refused and the note is untouched; pass before_line naming
+          the call is rejected and the note is untouched; pass before_line naming
           the task it belongs in front of, which places it at that task's level in
           the same call. This holds for all three placements, parent_line included,
           since a subtask level is a level: the tasks compared are the new line's
@@ -192,12 +192,12 @@ module Burl
           a leading "x " makes a completed task, both by the format's own rule. It
           may NOT carry a key:value pair: pass pairs in `kv`, which appends each one
           to the end of the line, where todo.txt readers and burl_task_list's
-          `pairs` look for them. A pair found inside text is refused, and so is an
+          `pairs` look for them. A pair found inside text is rejected, and so is an
           ordinary word with a colon in it (a bare "12:30" is a pair by the
           format's own rule); spell that another way. Today's date is stamped as
           the task's creation date unless text already carries one: burl keeps a
           creation date on every task it writes, since nothing can recover it
-          afterwards. markdown and other non-todotxt notes are refused: a checkbox
+          afterwards. markdown and other non-todotxt notes are rejected: a checkbox
           item has no slot for these fields, and a task appended to prose is just
           prose. The reply is an object holding `task`, the line as written, and
           `merge`: the write is merged against the version this call read, so
@@ -232,7 +232,7 @@ module Burl
           spell it, so a query run here can be kept as a view unchanged: tag takes
           +project or @context, pair takes key:value, prio takes (A), and a leading
           - excludes instead of requiring -- so "-@home" means not at home. The key
-          says which member a token must be: prio:+work is refused rather than
+          says which member a token must be: prio:+work is rejected rather than
           quietly read as a tag. in takes +<stable_id> to search that note and
           everything under it, or -<stable_id> to exclude that subtree; a stable id
           names the same note after a sync, which a note id does not.
@@ -253,14 +253,14 @@ module Burl
           {multi}), reported in lines with the reason questions. A question state
           narrows it, written as a group term: ?open keeps unanswered questions,
           ?done answered or invalid ones, and ?stale ones closed as stale -- e.g.
-          group [{"join":"all","terms":["?open"]}]. tag, pair and prio refuse a
+          group [{"join":"all","terms":["?open"]}]. tag, pair and prio reject a
           state term. A state term turns the questions kind on, as typing ?open
           does in burl's search drawer, and query echoes kind:questions when it
           did. Tag, pair and priority filters always restrict to task lines
           whatever kind says, because they are task vocabulary. A query needs
           something to look for -- find, or at least one tag, pair, prio or group
           term. kind, in, match, case and lines narrow a search and are not one, so
-          a call carrying only those is refused rather than answered with an empty
+          a call carrying only those is rejected rather than answered with an empty
           result you would read as "nothing matches". query echoes back what your
           arguments became, as the clause lines a saved view carries. searched and
           total say how many notes the scope let this look at out of how many the

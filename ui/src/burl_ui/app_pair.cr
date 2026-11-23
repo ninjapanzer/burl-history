@@ -465,7 +465,12 @@ module Burl
         rows = pair_request_rows(request)
         locked = pair_key_locked?
         unlocking = @pair_unlock_id == request.id
-        locked_lines = locked ? Footer.wrap(PAIR_LOCKED, text_w - 28, PULL_TEXT_MAX_LINES) { |s| measure_text(s, MENU_FONT_SIZE) } : [] of String
+        # Measured as it is drawn, in bold: measured regular, a line that
+        # fit ran past the box (pair-host-unlock, "Allow" wording).
+        locked_lines = [] of String
+        if locked
+          locked_lines = Footer.wrap(PAIR_LOCKED, text_w - 28, PULL_TEXT_MAX_LINES) { |s| measure_text(s, MENU_FONT_SIZE, Fonts::Face::Bold) }
+        end
         lines = 2 + 2 * rows.size + 1 + locked_lines.size + (locked ? 1 : 0) + (unlocking ? 2 : 0)
         box_h = lines * PAIR_LINE_H + SERVE_BUTTON_H + 40
         Raylib.draw_rectangle(left, row, text_w, box_h, PAIR_BOX_BG)

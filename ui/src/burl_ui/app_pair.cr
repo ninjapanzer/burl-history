@@ -434,12 +434,11 @@ module Burl
       end
 
       # Hands the button row at `y` to the panel's own reveal
-      # (`#reveal_serve_field!`), as if it were the focused field, so the
-      # next frame scrolls just far enough to show it.
+      # (`#reveal_serve_row!`), so the next frame scrolls just far enough to
+      # show it.
       private def reveal_pair_buttons!(y : Int32) : Nil
         @pair_unlock_reveal = false
-        @pull_focused_field_y = y + SERVE_BUTTON_H - PULL_FIELD_H
-        @serve_reveal_focus = true
+        reveal_serve_row!(y + SERVE_BUTTON_H - PULL_FIELD_H)
       end
 
       # c3's two rows, in one outlined box `w` wide; answers the y under it.

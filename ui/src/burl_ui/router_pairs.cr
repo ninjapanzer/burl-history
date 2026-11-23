@@ -38,9 +38,10 @@ module Burl
         def initialize(@copy_id : String, @title : String, @served_line : String, @bytes : Int64)
         end
 
+        # The separator is " . ", as the rest of this window writes one: the window's font draws the app's middle dot as a hyphen.
         def self.of(fork : Burl::Router::HeldFork) : HeldCard
           drained = fork.consumed_at.try { |at| "drained #{stamp(at)}" } || "never drained"
-          new(fork.copy_id, title_of(fork.note), "served #{stamp(fork.created_at)} · #{drained}", fork.bytes)
+          new(fork.copy_id, title_of(fork.note), "served #{stamp(fork.created_at)} . #{drained}", fork.bytes)
         end
 
         # The note's own title, without the quotes `Fork.note_of` puts round it and without its "(not in this
@@ -59,7 +60,7 @@ module Burl
 
         def holds_line(newest : Bool) : String
           line = "holds #{HeldForksPage.size_text(@bytes)}"
-          newest ? "#{line} · #{HeldForksPage::NEWEST}" : line
+          newest ? "#{line} . #{HeldForksPage::NEWEST}" : line
         end
       end
 

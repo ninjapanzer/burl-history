@@ -304,7 +304,7 @@ module Burl
           w = width - 2 * MARGIN
           help = wrap(choice.help_lines.join(" "), w - 70, faces.regular, 12)
           error_lines = panels.lan_error ? wrap(panels.lan_error.not_nil!, w - 32, faces.regular, 13).first(2) : [] of String
-          h = 82 + help.size * 16 + error_lines.size * 17 + (choice.pending? ? 62 : 0)
+          h = 82 + help.size * 16 + error_lines.size * 17 + (choice.pending? ? 70 : 0)
           y = [y, height - STATUS_H - h - 8].min
           outline(x, y, w, h, Raylib::SKYBLUE)
           outline(x + 1, y + 1, w - 2, h - 2, Raylib::SKYBLUE)
@@ -319,8 +319,8 @@ module Burl
           error_lines.each { |line| text(faces.regular, line, x + 16, ty + 4, 13, Chrome.error); ty += 17 }
           return unless choice.pending?
           by = ty + 10
-          Raylib.draw_rectangle(x + 16, by, w - 32, 50, Palette.embed_band)
-          outline(x + 16, by, w - 32, 50, Palette.remark)
+          Raylib.draw_rectangle(x + 16, by, w - 32, 58, Palette.embed_band)
+          outline(x + 16, by, w - 32, 58, Palette.remark)
           text(faces.regular, "This takes effect when the service restarts. Notebooks stop answering for a moment.", x + 28, by + 6, 13, Palette.text)
           restarting = !panels.restart.nil?
           buttons.restart.enabled = !restarting

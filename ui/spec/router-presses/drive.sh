@@ -36,6 +36,7 @@ for _ in $(seq 1 50); do [ -s "$t/disp" ] && break; sleep 0.2; done
 [ -s "$t/disp" ] || { echo "FAIL: Xvfb never reported a display"; cat "$t/xvfb.log"; exit 1; }
 export DISPLAY=":$(cat "$t/disp")"
 echo "display $DISPLAY (private Xvfb)"
+echo "load: $(cat /proc/loadavg) on $(nproc) cpus"
 export HOME="$t/home" XDG_CONFIG_HOME="$t/cfg" XDG_STATE_HOME="$t/state" XDG_RUNTIME_DIR="$t/run" BURL_ROUTER_SOCKET="$t/r.sock"
 unset SSH_AUTH_SOCK
 mkdir -p "$HOME/.ssh" "$XDG_CONFIG_HOME" "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"

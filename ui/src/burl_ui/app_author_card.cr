@@ -208,9 +208,10 @@ module Burl
           RaylibCompose::Rect.new(tip.x, tip.y, tip.w, tip.h)) { |name, rx, ry, rw, rh| record_region(name, rx, ry, rw, rh) }
         record_thin_outline("body.author_card.border", tip.x, tip.y, tip.w, tip.h)
         ink = author_card_ink(tip.card.tone)
+        detail_ink = author_card_ink(tip.card.detail_tone || tip.card.tone)
         tip.rows.each_with_index do |row, k|
           draw_text(row.text, tip.x + AUTHOR_CARD_PAD_X, tip.y + AUTHOR_CARD_PAD_Y + k * AUTHOR_CARD_LINE_H,
-            author_card_size(row.bold), ink, author_card_face(row.bold))
+            author_card_size(row.bold), row.bold ? ink : detail_ink, author_card_face(row.bold))
         end
       end
 

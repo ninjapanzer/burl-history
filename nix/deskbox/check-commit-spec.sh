@@ -175,6 +175,11 @@ for _ in $(seq 1 300); do [ -e "$T/go.started" ] && break; sleep 0.1; done
 kill -INT -- "-$pid"
 wait "$pid"
 rc=$?
+group_drained() { for _ in $(seq 1 100); do kill -0 -- "-$1" 2>/dev/null || return 0; sleep 0.1; done; return 1; }
+# `just` can exit on the signal before the recipe's shell has finished
+# cleaning up, and the cleanup now outlives it (it ignores a repeat signal),
+# so what is left behind is read only once nothing of the run is alive.
+group_drained "$pid" || fail "S2 AC3: the run's processes were still alive 10 s after Ctrl-C"
 : >"$T/go"
 [ "$rc" -ne 0 ] || fail "S2 AC3: an interrupted run exited 0"
 [ "$(worktrees)" = "$wt_before" ] || fail "S2 AC3: a worktree was left behind after Ctrl-C"
@@ -202,6 +207,7 @@ term_round() {
   if [ -n "$gap" ]; then sleep "$gap"; kill -TERM -- "-$pid" 2>/dev/null; fi
   wait "$pid"
   rc=$?
+  group_drained "$pid" || fail "S2 AC3 ($label): the run's processes were still alive 10 s after SIGTERM"
   : >"$T/go"
   [ "$rc" -ne 0 ] || fail "S2 AC3 ($label): a terminated run exited 0"
   [ "$(worktrees)" = "$wt_before" ] || fail "S2 AC3 ($label): a worktree was left behind after SIGTERM"

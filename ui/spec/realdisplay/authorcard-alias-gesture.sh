@@ -16,8 +16,8 @@
 # ## What it asserts
 #
 # 0. Controls: no input moves nothing; a known input does.
-# 1. The card is measured in its own rectangle, 300x60 at (520, 146) when the
-#    pointer rests at (520, 128) on "Write the changelog from the merge
+# 1. The card is measured in its own rectangle, 300x60 at (520, 168) when the
+#    pointer rests at (520, 150) on "Write the changelog from the merge
 #    bodies". Against the frame with the pointer parked below the text, the
 #    card is thousands of pixels, and green: its title is the one green thing
 #    in that rectangle (the row's tint is a pale green, which the threshold
@@ -46,13 +46,13 @@ OLD='# Release checklist\n- [ ] Tag v1.64.0\n- [ ] Write the changelog\n- [ ] Pu
 export BURL_UI_SCRIPT="expand-all,edit-body,select-all,clipboard:$OLD,paste,escape,save,enable-changes,remote-remove:3,remote-set:2:- [ ] Write the changelog from the merge bodies,remote-insert:0:- [ ] Run just check,toggle-changes,attribute-alias:burl-44:lenovo:1012"
 export RD_WINDOW=1280x800
 
-CARD="300 60 520 146" # w h x y
+CARD="300 60 520 168" # w h x y
 
 rd_move() { DISPLAY="$RD_DISP" "$RD_XDOTOOL" mousemove --sync --window "$RD_WIN" "$1" "$2"; }
 rd_diff_in() { compare -metric AE -extract "$3x$4+$5+$6" "$RD_WORK/$1.png" "$RD_WORK/$2.png" null: 2>&1 | head -1 | awk '{print $1}'; }
 px() { local n=${1%% *}; echo "${n%%.*}"; }
 # Green pixels in a screenshot's card rectangle: clearly green, not the row's pale tint.
-greens() { convert "$RD_WORK/$1.png" -crop "300x60+520+146" +repage -fx '(g>r+0.15&&g>b+0.15)?1:0' -format '%[fx:round(mean*18000)]' info:; }
+greens() { convert "$RD_WORK/$1.png" -crop "300x60+520+168" +repage -fx '(g>r+0.15&&g>b+0.15)?1:0' -format '%[fx:round(mean*18000)]' info:; }
 more_than() { if [ "$3" -gt "$2" ]; then printf '  PASS %-62s %s (want more than %s)\n' "$1" "$3" "$2"; else printf '  FAIL %-62s %s (want more than %s)\n' "$1" "$3" "$2"; RD_RC=1; fi; }
 at_most() { if [ "$3" -le "$2" ]; then printf '  PASS %-62s %s (want at most %s)\n' "$1" "$3" "$2"; else printf '  FAIL %-62s %s (want at most %s)\n' "$1" "$3" "$2"; RD_RC=1; fi; }
 
@@ -66,7 +66,7 @@ rd_move 520 300; sleep 1.6; rd_shot b0-parked
 at_most "parked below the text: no green in the card rectangle (px)" 0 "$(greens b0-parked)"
 
 # Presence first, so input is known to arrive before any absence is read.
-rd_move 520 128; sleep 0.4; rd_shot b1-early
+rd_move 520 150; sleep 0.4; rd_shot b1-early
 at_most "0.4 s on the changed line: no card yet (card px)" 0 "$(px "$(rd_diff_in b0-parked b1-early $CARD)")"
 sleep 1.2; rd_shot b2-rested
 more_than "1.6 s on the changed line: the card shows (card px)" 3000 "$(px "$(rd_diff_in b0-parked b2-rested $CARD)")"
@@ -75,11 +75,11 @@ more_than "the card is green: its title (green px)" 40 "$(greens b2-rested)"
 # The controls: off the tint the card goes, and a struck old version never shows one.
 rd_move 520 300; sleep 1.6; rd_shot b3-off-tint
 at_most "the pointer off the tint: the card is gone (card px)" 0 "$(px "$(rd_diff_in b0-parked b3-off-tint $CARD)")"
-rd_move 520 107; sleep 1.6; rd_shot b4-old-version
+rd_move 520 129; sleep 1.6; rd_shot b4-old-version
 at_most "the pointer on the struck old version: no card (card px)" 0 "$(px "$(rd_diff_in b0-parked b4-old-version $CARD)")"
 
 # Back on the line: the card the controls hid comes back.
-rd_move 520 128; sleep 1.6; rd_shot b5-again
+rd_move 520 150; sleep 1.6; rd_shot b5-again
 more_than "back on the changed line: the card shows again (card px)" 3000 "$(px "$(rd_diff_in b0-parked b5-again $CARD)")"
 
 rd_control_input

@@ -98,6 +98,13 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         // freshly loaded page with no touch of its own is dropped (TapGate
         // says why). GENERATION is the page's number from TapGate.
         const val TAP_JS = """
+            ['touchstart','touchend','pointerdown','pointerup','click'].forEach(function (t) {
+              document.addEventListener(t, function (e) {
+                var li = e.target && e.target.closest ? e.target.closest('li[data-burl-option]') : null;
+                burl.trace(GENERATION, t, !!e.isTrusted, li ? +li.dataset.burlOption : -1);
+              }, true);
+            });
+            burl.trace(GENERATION, 'injected', true, -1);
             document.querySelectorAll('section.burl-question[data-burl-note] li[data-burl-option]')
               .forEach(function (li) {
                 li.style.cursor = 'pointer';
@@ -105,7 +112,8 @@ class MainActivity : Activity(), SyncRunner.Viewer {
                 li.addEventListener('pointerdown', function () { down = Date.now(); });
                 li.addEventListener('click', function () {
                   var began = down; down = 0;
-                  if (!began || Date.now() - began > 1000) return; // TAP-DOWN
+                  if (!began || Date.now() - began > 1000) { burl.trace(GENERATION, 'tapdown-dropped', true, +li.dataset.burlOption); return; } // TAP-DOWN
+                  burl.trace(GENERATION, 'tapdown-admitted', true, +li.dataset.burlOption);
                   var s = li.closest('section');
                   burl.answer(GENERATION, s.dataset.burlNote, +s.dataset.burlQuestion, +li.dataset.burlOption,
                               !li.classList.contains('burl-question-chosen'));
@@ -314,6 +322,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                Log.i("straytap", "native pageStarted up=${android.os.SystemClock.uptimeMillis()}")
                 pageUrl = url
                 if (stripView != null && !samePage(url, landedPage)) dropStrip()
             }
@@ -321,7 +330,9 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             override fun onPageFinished(view: WebView, url: String) {
                 pageUrl = url
                 paintCounts()
-                view.evaluateJavascript(TAP_JS.replace("GENERATION", taps.newPage().toString()), null)
+                val gen = taps.newPage()
+                Log.i("straytap", "native pageFinished gen=$gen up=${android.os.SystemClock.uptimeMillis()}")
+                view.evaluateJavascript(TAP_JS.replace("GENERATION", gen.toString()), null)
                 view.evaluateJavascript(Pictures.CLICK_JS, null)
                 val js = landingJs
                 if (js != null && samePage(url, landedPage)) {
@@ -2064,6 +2075,12 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     // own pages. A change that lets raw HTML or an arbitrary href into a page
     // must add a defence here first.
     inner class Bridge {
+        // STRAYTAP instrument (never merged): every page event, to logcat.
+        @JavascriptInterface
+        fun trace(generation: Int, type: String, trusted: Boolean, option: Int) {
+            Log.i("straytap", "js gen=$generation $type trusted=$trusted option=$option up=${android.os.SystemClock.uptimeMillis()}")
+        }
+
         @JavascriptInterface
         fun answer(generation: Int, note: String, question: Int, option: Int, want: Boolean) {
             val page = pageUrl
@@ -2072,6 +2089,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
                 return
             }
             val id = note.toLongOrNull() ?: return
+            Log.i("straytap", "native bridge answer gen=$generation option=$option want=$want up=${android.os.SystemClock.uptimeMillis()}")
             if (!taps.admit(generation)) { // TAP-GATE
                 Log.w(TAG, "tap dropped: page $generation already answered or replaced (note=$id option=$option want=$want)")
                 return

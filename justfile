@@ -597,7 +597,12 @@ check-commit REF="HEAD" *COMPONENTS:
     # spec's Ctrl-C case holds with no INT trap). A SIGTERM does not, so it
     # is turned into an exit (measured: without this, a worktree is left).
     trap cleanup EXIT
-    trap 'exit 143' TERM
+    # The handler ignores further signals before it does anything else: a
+    # repeat arriving while the shell unwinds to its EXIT trap would
+    # otherwise kill it with the cleanup not yet begun (measured on the
+    # build box: 3 of 150 double-SIGTERM runs, the trap printed 2-3 times
+    # and no cleanup line followed).
+    trap 'trap "" TERM INT HUP; exit 143' TERM
     if ! git worktree add --quiet --detach "$tree" "$sha"; then
       echo "could not make a worktree of $ref" >&2
       exit 1

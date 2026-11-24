@@ -1,5 +1,6 @@
 require "raylib-cr/raygui"
 require "burl-backend/burl/identity_link"
+require "burl-backend/burl/identity_alias"
 require "burl-backend/burl/identity_words"
 require "./app"
 require "./footer"
@@ -24,6 +25,11 @@ module Burl
     # (`Link.sign_half!`); the other machine's half arrives with its copy.
     class App
       LINK_ROW_H      =  48
+      LINK_ALIAS_ROW_H    = 24
+      LINK_ALIAS_INDENT   = 26
+      # What the dialog keeps below the aliases for the machines section and
+      # its button, so a long list cannot push them off.
+      LINK_ALIAS_RESERVED = 200
       LINK_PICK_ROW_H =  68
       LINK_CHIP_H     =  18
       LINK_BUTTON_H   =  24
@@ -47,6 +53,7 @@ module Burl
       # root, its halves and its keys. Any of the three changing (a link
       # made here, a copy drained in, identity changed) reads them again.
       @link_machines_cache : Tuple(Tuple(String, Int64, Int64), Array(Burl::Identity::Link::Machine))? = nil
+      @link_aliases_cache : Tuple(Tuple(String, Int64, Int64), Array(Burl::Identity::Alias::Listed))? = nil
 
       # The root this file signs as: its pin, else the global choice, else
       # nil, which is identity off for this file and no machines row.
@@ -83,6 +90,24 @@ module Burl
         machines
       rescue SQLite3::Exception
         [] of Burl::Identity::Link::Machine
+      end
+
+      # The aliases this machine's root certified, as the Identity dialog lists
+      # them (ID1-ALIAS-2, j2-identity-aliases mark 1): read from the file and
+      # kept until its certificates or keys change, as `#link_machines` is.
+      def link_aliases : Array(Burl::Identity::Alias::Listed)
+        home = link_home || return [] of Burl::Identity::Alias::Listed
+        certificates = @db.db.scalar("SELECT count(*) FROM alias_certificates").as(Int64)
+        keys = @db.db.scalar("SELECT count(*) FROM identity_keys").as(Int64)
+        key = {home.fingerprint, certificates, keys}
+        if (cached = @link_aliases_cache) && cached[0] == key
+          return cached[1]
+        end
+        aliases = Burl::Identity::Alias.list(@db.db, home.fingerprint)
+        @link_aliases_cache = {key, aliases}
+        aliases
+      rescue SQLite3::Exception
+        [] of Burl::Identity::Alias::Listed
       end
 
       # link-dialog marks 2 and 3: complete links, then pending ones, each
@@ -213,6 +238,7 @@ module Burl
           Burl::Identity::Link.sign_half!(@db.db, identity_store.signer(home), fingerprint)
         end
         @link_machines_cache = nil
+        @link_aliases_cache = nil
         identity_show!("machines")
       rescue ex : Burl::Identity::SignRefused
         identity_say!(sign_refusal_line(ex) || ex.message)
@@ -267,6 +293,7 @@ module Burl
           record_region("panel.identity.home_words", left + 10, row + 20, text_w - 10, IDENTITY_LINE_H)
         end
         row += 46
+        row = draw_link_aliases(left, row, text_w, bottom) if home
         draw_hrule(left, row, text_w, LINK_LIST_RULE)
         row += 12
         draw_text("Linked machines (yours)", left, row, LINK_WORDS_SIZE, Palette.text, Fonts::Face::Bold)
@@ -295,6 +322,43 @@ module Burl
         open = Raylib::Rectangle.new(x: left.to_f32, y: row.to_f32, width: LINK_OPEN_W.to_f32, height: LINK_BUTTON_H.to_f32)
         @actions["identity-link-open"].call if Raygui.button(open, "Link a machine...") != 0
         row + LINK_BUTTON_H
+      end
+
+      # j2-identity-aliases mark 1: each alias under the root that certified
+      # it, oldest first, with when it was certified. With none, one quiet
+      # line saying how to make one (ruled by burl-coordinator, 2026-11-24,
+      # note 1106: "No agent aliases yet: start burl-mcp with --as NAME").
+      # What does not fit above the Link button is counted, not drawn.
+      private def draw_link_aliases(left : Int32, row : Int32, text_w : Int32, bottom : Int32) : Int32
+        aliases = link_aliases
+        if aliases.empty?
+          draw_text("No agent aliases yet: start burl-mcp with --as NAME", left + 10, row, LINK_FONT_SIZE, Palette.muted)
+          record_region("panel.identity.alias_none", left + 10, row, text_w - 10, IDENTITY_LINE_H)
+          return row + IDENTITY_LINE_H + 8
+        end
+        room = (bottom - row - LINK_ALIAS_RESERVED) // LINK_ALIAS_ROW_H
+        shown = aliases.first({room, 1}.max)
+        shown.each do |entry|
+          draw_text(Footer.truncate(entry.name, LINK_NAME_W) { |s| measure_text(s, LINK_FONT_SIZE) },
+            left + LINK_ALIAS_INDENT, row, LINK_FONT_SIZE, Palette.text)
+          draw_text("agent alias . certified #{link_alias_clock(entry.certified_at)}",
+            left + LINK_FP_X + LINK_ALIAS_INDENT - 10, row + 2, LINK_SMALL_SIZE, Palette.muted)
+          record_region("panel.identity.alias", left + 10, row - 2, text_w - 10, LINK_ALIAS_ROW_H)
+          row += LINK_ALIAS_ROW_H
+        end
+        if aliases.size > shown.size
+          draw_text("and #{aliases.size - shown.size} more", left + LINK_ALIAS_INDENT, row, LINK_SMALL_SIZE, Palette.muted)
+          row += LINK_ALIAS_ROW_H
+        end
+        row + 8
+      end
+
+      # "10:12", the certificate's time in this machine's clock, as the pair
+      # rows print a time. The file's own spelling when it is not a time.
+      private def link_alias_clock(at : String) : String
+        Time.parse_iso8601(at).to_local.to_s("%H:%M")
+      rescue Time::Format::Error
+        at
       end
 
       # link-picker and link-picker-empty.
@@ -420,6 +484,10 @@ module Burl
         j.field "linked", machines.count(&.state.linked?).to_s
         j.field "home_words", link_home.try { |home| link_words(home.fingerprint) } || ""
         j.field "machines", link_listed(machines).map { |m| "#{m.name}:#{m.state.to_s.downcase}" }.join(" | ")
+        # The cache the frame filled, never a query: the manifest is written after
+        # the database has closed (`ManifestReadError`, as `machines` above).
+        aliases = @link_aliases_cache.try(&.[1]) || [] of Burl::Identity::Alias::Listed
+        j.field "aliases", aliases.map { |a| "#{a.name}:#{link_alias_clock(a.certified_at)}" }.join(" | ")
         j.field "candidates", link_candidates(machines).map { |m| m.state.theirs? ? "#{m.name}:asks" : m.name }.join(" | ")
       end
 

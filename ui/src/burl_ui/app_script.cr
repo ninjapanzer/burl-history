@@ -274,6 +274,10 @@ module Burl
           # rewritten as another writer's -- see `#script_attribute_all!`
           # (app_author_card.cr).
           script_attribute_all!(step[14..])
+        elsif step.starts_with?("attribute-alias:")
+          # Plan 411, ID1-ALIAS-2: the same writes, as a certified alias's
+          # -- see `#script_attribute_alias!` (app_author_card.cr).
+          script_attribute_alias!(step[16..])
         elsif step == "remark-commit"
           # What Ctrl+Enter and [add] call.
           commit_remark!

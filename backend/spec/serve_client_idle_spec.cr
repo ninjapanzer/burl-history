@@ -35,10 +35,12 @@ describe "Burl::Serve::Client idle limit" do
   it "returns the no-answer refusal from a host that accepts and never answers" do
     server = TCPServer.new("127.0.0.1", 0)
     held = [] of TCPSocket
+    accept_done = Channel(Nil).new(1)
     spawn do
       while client = server.accept?
         held << client
       end
+      accept_done.send(nil)
     end
     begin
       with_idle_limit(300.milliseconds) do
@@ -56,16 +58,26 @@ describe "Burl::Serve::Client idle limit" do
         outcome.should eq("unreachable")
       end
     ensure
+      # Close the server, join the accept fiber, and only then close what it
+      # held, so no fiber touches a socket after the example returns.
       server.close
+      accept_done.receive
       held.each(&.close)
     end
   end
 
   it "waits on a host that keeps sending, even when the whole answer takes longer than the limit" do
     server = TCPServer.new("127.0.0.1", 0)
+    # One connection, accepted once and served in this fiber. An accept loop
+    # that spawns a handler per connection crashes the process (signal 11 in
+    # Buffered#close, Crystal 1.21) when the listener is closed while the
+    # loop is parked in accept?; accepting once never parks there. The
+    # example joins the fiber, then closes the socket and the listener.
+    served = Channel(TCPSocket?).new(1)
     spawn do
-      while client = server.accept?
-        spawn do
+      client = server.accept?
+      begin
+        if client
           # Drain the request head, then answer one byte per 100 ms: 15x the
           # 300 ms limit in total, never silent for as long as the limit.
           while (line = client.gets) && !line.strip.empty?
@@ -77,19 +89,24 @@ describe "Burl::Serve::Client idle limit" do
             client.flush
             sleep 100.milliseconds
           end
-          client.close
         end
+      rescue IO::Error
+        # The client went away first; nothing left to send.
+      ensure
+        served.send(client)
       end
     end
     begin
       with_idle_limit(300.milliseconds) do
         url = "http://127.0.0.1:#{server.local_address.port}"
-        started = Time.instant
+        began = Time.instant
         answer = idle_watchdog(20.seconds, -> { Burl::Serve::Client.roots(url, "code").live })
         answer.should eq("abc")
-        (Time.instant - started).should be > 300.milliseconds
+        (Time.instant - began).should be > 300.milliseconds
       end
     ensure
+      client = served.receive
+      client.try(&.close)
       server.close
     end
   end

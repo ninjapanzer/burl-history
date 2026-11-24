@@ -50,6 +50,9 @@ when "roots" # roots NOTEBOOK PHONE_KEY: what the router says to this key's sign
     puts "200"
   rescue ex : Burl::Serve::Client::Refused
     puts "#{ex.status} #{ex.refusal}"
+  rescue ex
+    # Anything else, in one line the pass can read: a refusal is an answer, this is a phone that got none.
+    puts "error #{ex.class}: #{ex.message.to_s.lines.first?}"
   end
 when "titles" # titles NOTEBOOK: the notes a phone can ask a fork of, as the router lists them (plan 1702: always allowed)
   notebook = ARGV[1]

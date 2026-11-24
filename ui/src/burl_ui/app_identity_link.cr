@@ -24,30 +24,30 @@ module Burl
     # pressing Link, which signs this machine's half through ssh-agent
     # (`Link.sign_half!`); the other machine's half arrives with its copy.
     class App
-      LINK_ROW_H      =  48
-      LINK_ALIAS_ROW_H    = 24
-      LINK_ALIAS_INDENT   = 26
+      LINK_ROW_H        = 48
+      LINK_ALIAS_ROW_H  = 24
+      LINK_ALIAS_INDENT = 26
       # What the dialog keeps below the aliases for the machines section and
       # its button, so a long list cannot push them off.
       LINK_ALIAS_RESERVED = 200
-      LINK_PICK_ROW_H =  68
-      LINK_CHIP_H     =  18
-      LINK_BUTTON_H   =  24
-      LINK_OPEN_W     = 150
-      LINK_PICK_W     =  70
-      LINK_FP_X       = 120
-      LINK_FONT_SIZE  =  14
-      LINK_SMALL_SIZE =  12
-      LINK_WORDS_SIZE =  15
-      LINK_NAME_W     = 110
-      LINK_GREEN      = Raylib::Color.new(r: 0x2e, g: 0x7d, b: 0x32, a: 0xff)
-      LINK_GREEN_BG   = Raylib::Color.new(r: 0xe6, g: 0xf4, b: 0xe6, a: 0xff)
-      LINK_PENDING    = Raylib::Color.new(r: 0x9a, g: 0x5b, b: 0x00, a: 0xff)
-      LINK_PENDING_BG = Raylib::Color.new(r: 0xff, g: 0xf4, b: 0xdc, a: 0xff)
-      LINK_ASKS       = Raylib::Color.new(r: 0x2c, g: 0x53, b: 0x6f, a: 0xff)
-      LINK_ASKS_BG    = Raylib::Color.new(r: 0xea, g: 0xf5, b: 0xff, a: 0xff)
-      LINK_LIST_RULE  = Raylib::Color.new(r: 0xcc, g: 0xcc, b: 0xcc, a: 0xff)
-      LINK_ROW_RULE   = Raylib::Color.new(r: 0xe2, g: 0xe2, b: 0xe2, a: 0xff)
+      LINK_PICK_ROW_H     =  68
+      LINK_CHIP_H         =  18
+      LINK_BUTTON_H       =  24
+      LINK_OPEN_W         = 150
+      LINK_PICK_W         =  70
+      LINK_FP_X           = 120
+      LINK_FONT_SIZE      =  14
+      LINK_SMALL_SIZE     =  12
+      LINK_WORDS_SIZE     =  15
+      LINK_NAME_W         = 110
+      LINK_GREEN          = Raylib::Color.new(r: 0x2e, g: 0x7d, b: 0x32, a: 0xff)
+      LINK_GREEN_BG       = Raylib::Color.new(r: 0xe6, g: 0xf4, b: 0xe6, a: 0xff)
+      LINK_PENDING        = Raylib::Color.new(r: 0x9a, g: 0x5b, b: 0x00, a: 0xff)
+      LINK_PENDING_BG     = Raylib::Color.new(r: 0xff, g: 0xf4, b: 0xdc, a: 0xff)
+      LINK_ASKS           = Raylib::Color.new(r: 0x2c, g: 0x53, b: 0x6f, a: 0xff)
+      LINK_ASKS_BG        = Raylib::Color.new(r: 0xea, g: 0xf5, b: 0xff, a: 0xff)
+      LINK_LIST_RULE      = Raylib::Color.new(r: 0xcc, g: 0xcc, b: 0xcc, a: 0xff)
+      LINK_ROW_RULE       = Raylib::Color.new(r: 0xe2, g: 0xe2, b: 0xe2, a: 0xff)
 
       # The machines read last, and what they were read from: this file's
       # root, its halves and its keys. Any of the three changing (a link
@@ -495,6 +495,14 @@ module Burl
       # A script names the row as the list stands when the step runs, so it
       # signs that row's machine, by fingerprint.
       private def run_link_step(step : String) : Bool
+        # `attribute-alias:<name>:<host>:<hhmm>` (ID1-ALIAS-2): the script's
+        # writes as a certified alias's, see `#script_attribute_alias!`
+        # (app_author_card.cr). It sits here, with the identity steps, because
+        # `run_state_step` is at its complexity limit.
+        if step.starts_with?("attribute-alias:")
+          script_attribute_alias!(step.lchop("attribute-alias:"))
+          return true
+        end
         return false unless step.starts_with?("link-machine:")
         machine = link_candidates[step.lchop("link-machine:").to_i]?
         machine ? link_machine!(machine.fingerprint) : identity_say!(LINK_LIST_CHANGED)

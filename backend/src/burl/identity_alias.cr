@@ -147,7 +147,6 @@ module Burl
         certifying
       end
 
-
       # One alias a root certified, as the Identity dialog lists it:
       # `certified_at` is the certificate row's time as the file recorded it
       # (UTC, ISO 8601), which the dialog shows as a clock time.

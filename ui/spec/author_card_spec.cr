@@ -59,7 +59,7 @@ describe Burl::UI::AuthorCard do
 
   it "says in one sentence, in amber, that an alias's certificate does not verify" do
     card(alias_author(false, false, root_name: nil, broken: true)).should eq({Burl::UI::AuthorCard::Tone::Amber,
-      ["burl-44 ?", "this alias's certificate does not verify"]})
+                                                                              ["burl-44 ?", "this alias's certificate does not verify"]})
   end
 
   it "shortens a fingerprint as the frames draw it, and leaves a short one alone" do

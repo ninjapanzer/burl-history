@@ -173,6 +173,65 @@ p12="$(shot after-reject)"
 same "$p11" "$p12" && fail "Reject changed nothing" || ok "Reject changed the page (the request is gone)"
 grep -q "^refused" "$t/ask2.log" && ok "the phone read the answer \"refused\" (its wording is the phone's)" || fail "the phone did not read refused: $(cat "$t/ask2.log")"
 expect_roots phone2 "401 unlinked" "after Reject"
+# --- Receiving (plan 1702) ------------------------------------------------------------------------------------
+# The tick and the Held forks button are the two controls this section presses; their places are the frame's own
+# (REVIEW 1708), and each press is judged by what the router then does with a phone's push, not by what was drawn.
+ctl() { phone control "$1" recipes 2>&1 | tail -1; }
+expect_ctl() { got="$(ctl "$1")"; case "$got" in *"$2"*) ok "$3: $1 says $2" ;; *) fail "$3: wanted $2 in \"$got\" from $1" ;; esac; }
+expect_push() { got="$(phone push recipes "$1" 2>&1 | tail -1)"; [ "$got" = "$2" ] && ok "$3: the router answered the phone's push \"$got\"" || fail "$3: wanted \"$2\" for the push, got \"$got\""; }
+left_of() { # <png> <n>: the n-th grey button to the left of the primary one on its row, nearest first (the question's Cancel)
+  local sx sy; read -r sx sy <<<"$(primary "$1")"; [ -n "${sx:-}" ] || return 0
+  regions "$1" "$GREY" | awk -v sx="$sx" -v sy="$sy" '$1 < sx && $2 - sy < 6 && sy - $2 < 6' | sort -rn -k1,1 | sed -n "${2}p"
+}
+TICK="420 156"; FORKS_BUTTON="611 73"
+r0="$(shot receiving-off)"
+expect_ctl receiving '"receive":false' "by default"
+expect_push "From the phone" "403 receive-off" "absence: Receiving is off until it is ticked"
+sleep 3; r0b="$(shot receiving-off-after-hold)"
+same "$r0" "$r0b" && ok "absence: the page holds with no press" || fail "the page changed with no press"
+click $TICK
+sleep 3
+r1="$(shot receiving-on)"
+same "$r0" "$r1" && fail "the tick changed nothing on the page" || ok "the tick changed the page"
+expect_ctl receiving '"receive":true' "after the tick"
+expect_push "From the phone" "200" "after the tick"
+got="$(phone titles recipes 2>&1 | tail -1)"
+case "$got" in *"From the phone"*) ok "the pushed note is in the notebook (titles: $got)" ;; *) fail "the pushed note did not arrive: titles say \"$got\"" ;; esac
+click $TICK
+sleep 3
+r2="$(shot receiving-off-again)"
+same "$r0" "$r2" && ok "unticking restored the page" || fail "unticking did not restore the page"
+expect_ctl receiving '"receive":false' "after unticking"
+expect_push "Second note" "403 receive-off" "after unticking"
+
+# Held forks: a phone pulls a fork of the note it pushed; the window counts it, lists it, and Forget frees it.
+expect_ctl receiving '"forks":0' "before any pull"
+got="$(phone fork recipes "From the phone" 2>&1 | tail -1)"
+case "$got" in forked*) ok "a phone pulled a fork ($got)" ;; *) fail "the fork pull failed: $got" ;; esac
+expect_ctl receiving '"forks":1' "after the pull"
+sleep 3
+r3="$(shot forks-counted)"
+same "$r2" "$r3" && fail "the held fork did not change the page (the button count)" || ok "the page counts the held fork"
+click $FORKS_BUTTON
+r4="$(shot held-forks)"
+same "$r3" "$r4" && fail "Held forks... opened nothing" || ok "Held forks... opened the page"
+f1="$(regions "$r4" "$GREY" | sed -n 1p)"
+press "Forget" $f1
+r5="$(shot forget-question)"
+same "$r4" "$r5" && fail "Forget asked nothing" || ok "Forget asked first"
+expect_ctl receiving '"forks":1' "absence: asking forgot nothing"
+press "Cancel" $(left_of "$r5" 1)
+r6="$(shot after-cancel-forget)"
+same "$r4" "$r6" && ok "Cancel closed the question and left the page as it was" || fail "Cancel did not restore the page"
+expect_ctl receiving '"forks":1' "absence: Cancel forgot nothing"
+press "Forget" $f1
+r7="$(shot forget-question-again)"
+press "Forget (confirm)" $(primary "$r7")
+sleep 2
+r8="$(shot after-forget)"
+same "$r6" "$r8" && fail "Forget changed nothing" || ok "Forget changed the page (the card is gone)"
+expect_ctl receiving '"forks":0' "after Forget"
+
 kill -0 "$wpid" 2>/dev/null && ok "the window is still running" || fail "the window died"
 echo "shots in $shots"
 if [ "$failed" = 0 ]; then echo "real-display pass: ALL OK"; else echo "real-display pass: FAILURES"; [ -n "${ALWAYS_OK:-}" ] || exit 1; fi

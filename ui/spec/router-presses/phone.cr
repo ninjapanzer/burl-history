@@ -51,7 +51,53 @@ when "roots" # roots NOTEBOOK PHONE_KEY: what the router says to this key's sign
   rescue ex : Burl::Serve::Client::Refused
     puts "#{ex.status} #{ex.refusal}"
   end
+when "titles" # titles NOTEBOOK: the notes a phone can ask a fork of, as the router lists them (plan 1702: always allowed)
+  notebook = ARGV[1]
+  base = base_for(notebook)
+  code = Burl::Router::Control::Client.new.call("code", {"name" => notebook})["code"].as_s
+  host = Burl::Serve::Client.identify(base, code)
+  puts Burl::Serve::Client.titles(base, code, host).map(&.title).join("|")
+when "fork" # fork NOTEBOOK TITLE: pull a fork of one note, which leaves a held fork at home
+  notebook, title = ARGV[1], ARGV[2]
+  base = base_for(notebook)
+  code = Burl::Router::Control::Client.new.call("code", {"name" => notebook})["code"].as_s
+  host = Burl::Serve::Client.identify(base, code)
+  row = Burl::Serve::Client.titles(base, code, host).find { |each| each.title == title } || (puts "no note titled #{title}"; exit 1)
+  path = File.join(Dir.tempdir, "phone-fork-#{Process.pid}.burl")
+  File.delete?(path)
+  begin
+    forked = Burl::Serve::Client.fork(base, code, row.id, path)
+    puts "forked #{forked.copy_id}"
+  rescue ex : Burl::Serve::Client::Refused
+    puts "#{ex.status} #{ex.refusal}"
+  ensure
+    File.delete?(path)
+  end
+when "push" # push NOTEBOOK TITLE: make a note called TITLE in a fetched copy and send it back, as a phone does on Sync
+  notebook, title = ARGV[1], ARGV[2]
+  base = base_for(notebook)
+  code = Burl::Router::Control::Client.new.call("code", {"name" => notebook})["code"].as_s
+  path = File.join(Dir.tempdir, "phone-copy-#{Process.pid}.burl")
+  File.delete?(path)
+  begin
+    Burl::Serve::Client.fetch(base, code, path)
+    copy = Burl::Database.open(path)
+    begin
+      Burl::Notes.new(copy.db).create(nil, title, body: title)
+      copy.save
+    ensure
+      copy.close
+    end
+    Burl::Serve::Client.send(base, code, path)
+    puts "200"
+  rescue ex : Burl::Serve::Client::Refused
+    puts "#{ex.status} #{ex.refusal}"
+  ensure
+    File.delete?(path)
+  end
+when "control" # control COMMAND NOTEBOOK: what the router service answers, as one JSON line
+  puts Burl::Router::Control::Client.new.call(ARGV[1], {"name" => ARGV[2]}).to_json
 else
-  STDERR.puts "usage: phone setup HOME_KEY | ask NOTEBOOK KEY NAME | roots NOTEBOOK KEY"
+  STDERR.puts "usage: phone setup HOME_KEY | ask NOTEBOOK KEY NAME | roots NOTEBOOK KEY | titles NOTEBOOK | fork NOTEBOOK TITLE | push NOTEBOOK TITLE | control COMMAND NOTEBOOK"
   exit 2
 end

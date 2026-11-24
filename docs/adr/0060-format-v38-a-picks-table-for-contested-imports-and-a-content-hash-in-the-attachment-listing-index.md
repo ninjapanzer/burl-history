@@ -2,6 +2,8 @@
 
 ## Status
 
+**Parked 2026-11-24: v38 is deferred by Paul (1.78.0 ships at v37). Picks waits for REVIEW 1029's review-UI design, which should shape the `picks` table; the sqlar index (plan 418, residual A) waits with it. Nothing here is merged. The branch `lane-v38` holds the built migration and its specs as WIP.**
+
 **Proposed — 2026-11-24.** Drafted by routerpair (lane-v38) for burl-coordinator, against master `e8bbddd33`, at Paul's rulings on REVIEW 1739: Q3 (plan 1029 starts recording in v38, scoped to what REVIEW 1029 already ruled) and Q4 (plan 418's residual A rides v38). Nothing here is built. The design questions it needs are ruled; the acceptance is the coordinator's.
 
 This record is for whoever builds the v38 migration, and for anyone who upgrades burl after it merges, because it moves the notebook format from 37 to 38.
@@ -91,6 +93,8 @@ The footer prints the file size, so a new table and a larger index change every 
 - `shape` as free text means a typo is a new shape. The writer holds the list of shapes as constants, and `picks PATH` prints a shape it does not know as itself.
 
 ## Not decided here
+
+- **Which shapes are contested, once the review UI exists.** v38 as drafted records only `reorder-both`, because the other shape 1029 named (a deletion against a move) was ruled "Deletion wins" afterward and a ruled shape keeps its ruling. The review-UI design may add shapes or rule differently; decide the contested set then, before the table is built.
 
 - The review pane for contested items: its frames, its words, who may pick (REVIEW 1029's follow-up). The columns leave room for it; the design does not exist.
 - Any shape beyond `reorder-both`. Adding one is a code change and no migration.

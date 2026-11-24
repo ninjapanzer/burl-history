@@ -135,14 +135,16 @@ module Burl
           SELECT root_fingerprint, signature FROM alias_certificates
           WHERE alias_fingerprint = ? AND alias_name = ?
           SQL
-        rows.compact_map do |(root_fingerprint, signature)|
+        certifying = rows.compact_map do |(root_fingerprint, signature)|
           roots = Identity.keys_for(db, root_fingerprint)
           certifies = alias_keys.any? do |alias_key|
             bytes = statement(root_fingerprint, alias_key, name)
             roots.any? { |root_key| Identity.verify?(root_key, bytes, signature) }
           end
           root_fingerprint if certifies
-        end.uniq
+        end
+        certifying.uniq!
+        certifying
       end
 
       # The alias's seed and public key, from its key file, or newly made.

@@ -105,7 +105,6 @@ describe "Burl::Identity::Alias (ID1-ALIAS)" do
         writes.map { |w| w[1] }.should eq(["burl-44", "burl-44"])
         store.signs.should eq(1)
         db.db.scalar("SELECT count(*) FROM alias_certificates").as(Int64).should eq(1)
-
       end
     end
   end

@@ -582,6 +582,12 @@ check-commit REF="HEAD" *COMPONENTS:
     dir="$(mktemp -d -t burl-check-commit-XXXXXXXX)"
     tree="$dir/tree"
     cleanup() {
+      # A second SIGTERM can arrive while this runs (a supervisor repeating
+      # it), and a signal sent to the group reaches `git` as well as this
+      # shell. Ignored signals are inherited across exec, so ignoring them
+      # here keeps every step below from being cut off; a half-done cleanup
+      # leaves the worktree or the directory behind.
+      trap '' TERM INT HUP
       git worktree remove --force "$tree" >/dev/null 2>&1
       rm -rf "$dir"
       git worktree prune

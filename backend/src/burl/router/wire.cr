@@ -76,10 +76,6 @@ module Burl
 
       def initialize(@copy_id : String, @note : String?, @created_at : String, @consumed_at : String?, @bytes : Int64)
       end
-
-      def drained? : Bool
-        !@consumed_at.nil?
-      end
     end
   end
 end

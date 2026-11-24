@@ -69,9 +69,9 @@ module Burl
       # `forget` without the command line, as the app's panel is, over the control socket. Plain Crystal with no
       # raylib.
       class HeldForksPage
-        TITLE  = "Forks held for"
-        INTRO  = "Forks served to a phone, newest first. Each keeps its notes from being freed here until it is " \
-                 "forgotten. A phone's next Sync retires the fork it holds; one a phone lost stays until you forget it."
+        TITLE = "Forks held for"
+        INTRO = "Forks served to a phone, newest first. Each keeps its notes from being freed here until it is " \
+                "forgotten. A phone's next Sync retires the fork it holds; one a phone lost stays until you forget it."
         EMPTY      = "No forks are held for a phone."
         EMPTY_HINT = "A phone's pull makes one; its next Sync retires it."
         NEWEST     = "the newest: a phone likely holds it"

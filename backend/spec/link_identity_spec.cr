@@ -6,6 +6,10 @@ require "./spec_helper"
 
 private HEX_ID = /\A[0-9a-f]{32}\z/
 
+# What v38 added (ADR-0060), which a v36 build does not declare either; this file
+# measures v37's step, so it leaves v38's objects out.
+private V38_ADDED = ["table picks", "index picks_import_idx"]
+
 private def raw(path : String, &)
   db = DB.open("sqlite3://#{path}")
   begin
@@ -166,7 +170,7 @@ end
 
 describe "Burl::Migrate to v37 (ADR-0059)" do
   it "is the current version" do
-    Burl::Migrate::CURRENT_VERSION.should eq(37)
+    Burl::Migrate::CURRENT_VERSION.should be >= 37 # v38 and later keep every v37 change (migrate_v38_spec holds the current number)
   end
 
   it "gives a v36 file an id and the holder column, leaves every note alone, and is a fresh schema" do
@@ -181,7 +185,7 @@ describe "Burl::Migrate to v37 (ADR-0059)" do
         # The migrated table is the same one page a fresh file has, not a rowid
         # table that happens to carry the same names.
         db.db.scalar("SELECT wr FROM pragma_table_list('notebook_identity')").as(Int64).should eq(1)
-        db.db.scalar("PRAGMA user_version").as(Int64).should eq(37)
+        db.db.scalar("PRAGMA user_version").as(Int64).should eq(Burl::Migrate::CURRENT_VERSION.to_i64) # past 37 since v38; this example is v37's
         # The column is the last one, as `ALTER TABLE ADD COLUMN` puts it, so
         # a migrated file and a fresh one have the same shape.
         columns = [] of String
@@ -221,7 +225,7 @@ describe "Burl::Migrate to v37 (ADR-0059)" do
       raw(path) do |db|
         # A new table is one object to the guard, not its columns; a new column
         # of a table it knows is one object.
-        extra = (declared(db) - v36_declared).reject(&.starts_with?("column notebook_identity."))
+        extra = (declared(db) - v36_declared).reject { |name| name.starts_with?("column notebook_identity.") || V38_ADDED.includes?(name) || name.starts_with?("column picks.") }
         extra.to_a.sort.should eq(["column published_copies.holder", "table notebook_identity"])
       end
     end

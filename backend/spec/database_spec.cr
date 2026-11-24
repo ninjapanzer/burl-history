@@ -179,7 +179,11 @@ describe Burl::Database do
           # `WITHOUT ROWID` table whose primary key is the table itself, so no
           # `sqlite_autoindex_*` is listed for it. `published_copies.holder` is
           # a column, not an object.
-          objects.should eq(104)
+          #
+          # 104 -> 106 with v38 (ADR-0060): `picks` and `picks_import_idx`. Its
+          # `INTEGER PRIMARY KEY` makes no autoindex, and `sqlar_list_idx` gains
+          # a column, not an object.
+          objects.should eq(106)
         ensure
           db.close
         end

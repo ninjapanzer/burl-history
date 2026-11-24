@@ -622,7 +622,12 @@ CREATE INDEX sqlar_note_id_idx ON sqlar (note_id);
 -- to the SELECT without adding it here and the planner falls back to the
 -- table, restoring the 44 ms with every existing test still green --
 -- `attachments_spec.cr` asserts the plan itself for that reason.
-CREATE INDEX sqlar_list_idx ON sqlar (note_id, filename, mime_type, sz, created_at);
+--
+-- **`content_hash` is the sixth column since v38** (ADR-0060, plan 418's
+-- residual A): the inline picture cache keys on it, so a remove-then-add
+-- that reuses the last rowid in the same millisecond still keys apart,
+-- and the listing reads it without reaching past `data`.
+CREATE INDEX sqlar_list_idx ON sqlar (note_id, filename, mime_type, sz, created_at, content_hash);
 
 -- ---- tier 2: large attachments, chunked + content-hash deduped
 
@@ -1437,6 +1442,37 @@ CREATE TABLE merge_conflicts (
 
 CREATE UNIQUE INDEX merge_conflicts_one_per_cell
     ON merge_conflicts (import_id, block_stable_id, IFNULL(cell, -1));
+
+-- What a drain did with each contested item (ADR-0060; plan 1029's
+-- recording, Paul's Q3 on REVIEW 1739). A contested item is a shape where
+-- one rule picks one answer and a person might have picked the other; v38
+-- records one, `reorder-both` (both sides reordered a note's lines
+-- differently, and home's order stands).
+--
+-- `rule_answer` is what the rule did and `applied` what was done, equal
+-- when the rule was followed and NULL while `state` is `pending`.
+-- `decided_by` says who chose: `rule` when nobody was asked (serve's
+-- receive and `burl-backend merge` write only this), else `person` or
+-- `agent`, named in `decider` when there is a name. `pending` is held for
+-- an import design that does not exist yet, so it does not migrate this
+-- table again. `shape` is free text so a new shape needs no migration, and
+-- `note_id` is a note's stable id with no foreign key, so a record outlives
+-- a note deleted later. The table is outside the Merkle hash, travels with
+-- any copy of the file, and no drain merges it.
+CREATE TABLE picks (
+    id           INTEGER PRIMARY KEY,
+    import_id    TEXT NOT NULL REFERENCES imports(import_id) ON DELETE CASCADE,
+    shape        TEXT NOT NULL,
+    note_id      TEXT NOT NULL,
+    rule_answer  TEXT NOT NULL,
+    applied      TEXT,
+    decided_by   TEXT NOT NULL CHECK (decided_by IN ('rule', 'person', 'agent')),
+    decider      TEXT,
+    state        TEXT NOT NULL CHECK (state IN ('applied', 'pending')),
+    recorded_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+) STRICT;
+
+CREATE INDEX picks_import_idx ON picks (import_id);
 
 -- Who sends drains, and what they may settle without a person (ADR-0054,
 -- plan 280 MR-TRUST; Paul, REVIEW 1035 Q8). One row per sender, keyed by
@@ -2332,4 +2368,10 @@ CREATE TRIGGER objects_keep_annotated BEFORE DELETE ON objects
 -- `published_copies.holder`. Nothing hashed moves, so nothing rehashes. This
 -- line and `Migrate::CURRENT_VERSION` moved in the same edit as the table and
 -- the column.
-PRAGMA user_version = 37;
+--
+-- **38 is a record of contested imports and a content hash in the attachment
+-- listing index** (ADR-0060): `picks`, outside the hash, and `content_hash`
+-- as `sqlar_list_idx`'s sixth column. Nothing hashed moves, so nothing
+-- rehashes. This line and `Migrate::CURRENT_VERSION` moved in the same edit
+-- as the table and the index.
+PRAGMA user_version = 38;

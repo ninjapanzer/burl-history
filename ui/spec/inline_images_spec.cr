@@ -67,6 +67,32 @@ describe Burl::UI::InlineImages do
       end
     end
 
+    # Plan 418 residual A (format v38): remove the last-added picture and add
+    # a same-size one in the same millisecond. SQLite reuses the freed rowid
+    # (no AUTOINCREMENT), so the name, size, arrival and row all match, and
+    # only the bytes differ.
+    it "separates a picture from the one that replaced it in the same row, same millisecond" do
+      with_test_db do |db|
+        note = Burl::Notes.new(db.db).create(nil, "Pictures")
+        attachments = Burl::Attachments.new(db.db)
+        attachments.add(note.id, "a.png", "AAAA".to_slice)
+        db.db.exec "UPDATE sqlar SET created_at = '2026-11-20T01:00:00.000Z'"
+        old = attachments.list(note.id).find(&.filename.==("a.png")).not_nil!
+        before = Burl::UI::InlineImages::Key.for(old)
+        attachments.remove(old)
+        attachments.add(note.id, "a.png", "BBBB".to_slice)
+        db.db.exec "UPDATE sqlar SET created_at = '2026-11-20T01:00:00.000Z'"
+        replaced = attachments.list(note.id).find(&.filename.==("a.png")).not_nil!
+        # The fixture fired: the rowid was reused, and every other field of the
+        # old key is unchanged.
+        {replaced.row_id, replaced.size, replaced.created_at}.should eq({old.row_id, old.size, old.created_at})
+        after = Burl::UI::InlineImages::Key.for(replaced)
+        after.should_not eq before
+        # The control: the same picture listed again keeps its key.
+        Burl::UI::InlineImages::Key.for(attachments.list(note.id).find(&.filename.==("a.png")).not_nil!).should eq after
+      end
+    end
+
     it "is the same key for the same attachment read twice" do
       a = Burl::UI::InlineImages::Key.for(attachment("outline.png"))
       b = Burl::UI::InlineImages::Key.for(attachment("outline.png"))

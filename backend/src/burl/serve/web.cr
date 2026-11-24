@@ -1,4 +1,5 @@
 require "html"
+require "json"
 require "../html_export"
 require "../import"
 
@@ -154,6 +155,37 @@ module Burl
 
         HTML
 
+      # What `POST /receive` answers a script with. `picks_defaulted` names
+      # each contested item the rule decided, empty when none was, so a
+      # reader never has to tell "none" from "an older host".
+      def self.receive_result_json(result : Import::Result) : String
+        JSON.build do |json|
+          json.object do
+            json.field "nothing_to_do", result.nothing_to_do
+            if result.nothing_to_do
+              json.field "detail", result.detail
+            else
+              json.field "import_id", result.import_id
+              json.field "merged_root", result.merged_root
+              json.field "conflict_count", result.conflict_count
+              json.field "reorders_declined", result.reorders_declined
+              json.field "picks_defaulted" do
+                json.array do
+                  result.picks_defaulted.each do |item|
+                    json.object do
+                      json.field "shape", item.shape
+                      json.field "note_id", item.note_id
+                      json.field "note", item.note_title
+                      json.field "rule_did", item.rule_answer
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+
       # What `POST /receive` answers a browser's own upload form with --
       # "a page that shows what the drain did" rather than the JSON a
       # script gets for the identical bytes. `Import::Result`'s fields,
@@ -171,6 +203,9 @@ module Burl
             io << "<p>" << result.conflict_count << " conflict(s) queued</p>\n"
             if result.reorders_declined > 0
               io << "<p>" << result.reorders_declined << " reordering(s) declined</p>\n"
+              result.picks_defaulted.each do |item|
+                io << "<p>" << HTML.escape(item.sentence) << "</p>\n"
+              end
             end
           end
           io << "<p><a href=\"" << mount << "/\">Back</a></p>\n"

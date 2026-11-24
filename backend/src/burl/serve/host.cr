@@ -921,19 +921,7 @@ module Burl
           context.response.print(Web.receive_result_page(result, @mount))
         else
           context.response.content_type = "application/json"
-          JSON.build(context.response) do |json|
-            json.object do
-              json.field "nothing_to_do", result.nothing_to_do
-              if result.nothing_to_do
-                json.field "detail", result.detail
-              else
-                json.field "import_id", result.import_id
-                json.field "merged_root", result.merged_root
-                json.field "conflict_count", result.conflict_count
-                json.field "reorders_declined", result.reorders_declined
-              end
-            end
-          end
+          context.response.print(Web.receive_result_json(result))
         end
       end
 

@@ -168,6 +168,7 @@ module Burl
              burl-backend forks PATH
              burl-backend forget PATH COPY_ID
              burl-backend audit-drains PATH
+             burl-backend picks PATH
              burl-backend repair-guidance PATH [--keep=HASH]
              burl-backend stats PATH
              burl-backend tasks PATH [--note=ID] [--project=NAME] [--context=NAME]
@@ -274,6 +275,10 @@ module Burl
       check because their trees have been compacted away. When only the
       tree after a drain is gone, it lists the notes both sides had that are
       not in PATH now, which the drain or a later delete removed.
+
+      picks reads PATH and changes nothing. It counts the contested items
+      PATH's drains decided, by shape and by who decided (the rule, a
+      person or an agent), or says there are none.
 
       absent lists the attachments a stripped export left handles for and
       contacts nothing. rehydrate asks that host for each of those hashes
@@ -444,6 +449,7 @@ module Burl
       when "copies"          then copies(rest, stdout, stderr)
       when "forks"           then forks(rest, stdout, stderr)
       when "audit-drains"    then audit_drains(rest, stdout, stderr)
+      when "picks"           then picks(rest, stdout, stderr)
       when "repair-guidance" then repair_guidance(rest, stdout, stderr)
       when "stats"           then stats(rest, stdout, stderr)
       when "tasks"           then tasks(rest, stdout, stderr)
@@ -733,6 +739,7 @@ module Burl
         if result.reorders_declined > 0
           stdout.puts "#{result.reorders_declined} note(s) reordered on both " \
                       "sides — this file's order kept"
+          result.picks_defaulted.each { |item| stdout.puts item.sentence }
         end
         if result.conflict_count.zero?
           stdout.puts "no conflicts"
@@ -966,6 +973,33 @@ module Burl
                     "#{counts[DrainAudit::State::Unknown]? || 0} cannot be checked, " \
                     "#{counts[DrainAudit::State::Unfinished]? || 0} never finished"
         counts.has_key?(DrainAudit::State::Lossy) || suspect + unreadable > 0 ? LOST : OK
+      end
+    end
+
+    # What drains decided by rule on a contested item, counted by shape and
+    # by who decided (ADR-0060; plan 1029's recording). Opened with
+    # `.with_source`, read-only, like `audit-drains`. A shape this build
+    # does not know is printed as itself, so a notebook a newer build wrote
+    # reads without a guess. A notebook that holds none says so and exits
+    # OK: no contested item is not a failure.
+    private def self.picks(rest : Array(String), stdout : IO, stderr : IO) : Int32
+      return usage(stderr) unless rest.size == 1
+      with_source(rest[0]) do |db|
+        counts = Hash(String, Hash(String, Int64)).new { |hash, shape| hash[shape] = Hash(String, Int64).new(0_i64) }
+        if db.db.scalar("SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = 'picks'").as(Int64) > 0
+          db.db.query("SELECT shape, decided_by, COUNT(*) FROM picks GROUP BY shape, decided_by") do |rs|
+            rs.each { counts[rs.read(String)][rs.read(String)] = rs.read(Int64) }
+          end
+        end
+        if counts.empty?
+          stdout.puts "no contested items recorded"
+        else
+          counts.keys.sort!.each do |shape|
+            by = counts[shape]
+            stdout.puts "#{shape}: rule #{by["rule"]}, person #{by["person"]}, agent #{by["agent"]}"
+          end
+        end
+        OK
       end
     end
 

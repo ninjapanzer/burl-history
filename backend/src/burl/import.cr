@@ -282,6 +282,9 @@ module Burl
       nothing_to_do : Bool = false,
       detail : String? = nil,
       reorders_declined : Int32 = 0,
+      # ADR-0060: each contested item the drain decided by rule, for the
+      # callers with no window to ask in. The same items `picks` holds.
+      picks_defaulted : Array(Contested) = [] of Contested,
       # ADR-0040 §6: the file's pins whose value or presence the drain
       # changed, as `Report#settings_count` predicts.
       settings_carried : Int32 = 0,
@@ -294,6 +297,44 @@ module Burl
       block_count : Int32 = 0,
       attachment_count : Int32 = 0,
       attachment_bytes : Int64 = 0_i64
+
+    # One contested item a drain decided by rule (ADR-0060): a shape where
+    # one rule picks one answer and a person might have picked the other.
+    # `rule_answer` is what the rule did, in the shape's own word.
+    record Contested,
+      shape : String,
+      note_id : String,
+      note_title : String,
+      rule_answer : String do
+      # The sentence every caller with no window says for the item (the
+      # result page, `burl-backend merge`), so they cannot drift apart.
+      # `mine` is home's order, the one answer v38 records.
+      def sentence : String
+        "#{note_title}: your order kept (both sides reordered it)"
+      end
+    end
+
+    # The one shape v38 records: both sides reordered a note's lines,
+    # differently, and home's order stands (`Pass#adopt_theirs_order?`).
+    SHAPE_REORDER_BOTH = "reorder-both"
+
+    # Writes one `picks` row for each note in `declined`, in the drain's own
+    # transaction, and hands the same items back for the result to name.
+    # `decided_by` is `rule` and `state` is `applied`: nobody was asked, and
+    # every caller that reaches this has no window to ask in (ADR-0060 §5).
+    # A note deleted by the same drain has no title left to name, so its
+    # stable id stands in for it.
+    private def self.record_contested!(conn : DB::Connection, import_id : String,
+                                       declined : Array(String)) : Array(Contested)
+      declined.map do |stable_id|
+        title = conn.query_one?("SELECT title FROM notes WHERE stable_id = ?", stable_id, as: String) || stable_id
+        conn.exec(<<-SQL, import_id, SHAPE_REORDER_BOTH, stable_id, "mine", "mine")
+          INSERT INTO picks (import_id, shape, note_id, rule_answer, applied, decided_by, state)
+          VALUES (?, ?, ?, ?, ?, 'rule', 'applied')
+          SQL
+        Contested.new(SHAPE_REORDER_BOTH, stable_id, title, "mine")
+      end
+    end
 
     # One note a drain would touch, in the vocabulary of the tree rather
     # than of the merge — this is read by a person deciding whether to
@@ -895,6 +936,7 @@ module Burl
                 end
                 conflicts = pass.conflicts
                 declined = pass.declined_reorders
+                picks_defaulted = record_contested!(conn, import_id, declined)
                 carried_settings = pass.settings_carried
                 # Before the rebuild, so the merged root this import records
                 # includes the rebound text.
@@ -1079,7 +1121,8 @@ module Burl
           end
 
           result = Result.new(import_id, merged_root, conflicts.size,
-            reorders_declined: declined.size, settings_carried: carried_settings,
+            reorders_declined: declined.size, picks_defaulted: picks_defaulted,
+            settings_carried: carried_settings,
             note_count: note_count, block_count: block_count,
             attachment_count: attachment_count, attachment_bytes: attachment_bytes)
           note_result(span, result)

@@ -304,7 +304,14 @@ module Burl
     # rehash, and both are structure older builds do not declare, so every
     # burl at 36 or older opens a v37 file read-only (ADR-0025). See
     # `#to_v37`.
-    CURRENT_VERSION = 37
+    #
+    # **38 is a record of contested imports and a content hash in the
+    # attachment listing index** (ADR-0060): the table `picks`, and
+    # `content_hash` as `sqlar_list_idx`'s sixth column. Both outside the
+    # hash, so no rehash. The table is structure older builds do not
+    # declare, so every burl at 37 or older opens a v38 file read-only
+    # (ADR-0025). See `#to_v38`.
+    CURRENT_VERSION = 38
 
     # The format a `.burl` is stamped with, read off its SQLite header
     # (`PRAGMA user_version` is the four big-endian bytes at offset 60),
@@ -787,6 +794,11 @@ module Burl
               # served fork. Both outside the hash, so anywhere relative to
               # the rehash.
               migrated = true if step(span, "v37") { to_v37(conn) }
+              # v38 (ADR-0060): the table `picks`, and `content_hash` in
+              # `sqlar_list_idx`. Both outside the hash, so anywhere
+              # relative to the rehash, and after every step that rebuilds
+              # `sqlar` (v20), whose copy of the index is the old one.
+              migrated = true if step(span, "v38") { to_v38(conn) }
               # The `burl-note-v2` -> `burl-note-v3` rehash (ticket #169),
               # and **it has no version number at all** -- not even a
               # skipped one. See `#live_tree_current?` for why the tag on
@@ -4206,6 +4218,58 @@ module Burl
         changed = true
       end
       changed
+    end
+
+    # v38 (ADR-0060; Paul's Q3 and Q4 on REVIEW 1739). Each part is guarded
+    # on its own, `#to_v15`'s lesson, so a file that met a build between
+    # them gains only what it lacks:
+    #
+    # - `picks` and `picks_import_idx`: what a drain did with each contested
+    #   item, outside the Merkle tree. The DDL is `schema.sql`'s,
+    #   literally.
+    # - `sqlar_list_idx` gains `content_hash` as its sixth column, so the
+    #   listing reads the hash without reaching past `data` (plan 418's
+    #   residual A). An index cannot gain a column, so the old one is
+    #   dropped and made again; the guard is the column's absence, not the
+    #   index's name, because every earlier step that makes this index
+    #   makes the five-column one. A file this build's index is already
+    #   in is left alone, so a second open does nothing.
+    private def self.to_v38(conn : DB::Connection) : Bool
+      changed = false
+      unless table?(conn, "picks")
+        conn.exec <<-SQL
+          CREATE TABLE picks (
+              id           INTEGER PRIMARY KEY,
+              import_id    TEXT NOT NULL REFERENCES imports(import_id) ON DELETE CASCADE,
+              shape        TEXT NOT NULL,
+              note_id      TEXT NOT NULL,
+              rule_answer  TEXT NOT NULL,
+              applied      TEXT,
+              decided_by   TEXT NOT NULL CHECK (decided_by IN ('rule', 'person', 'agent')),
+              decider      TEXT,
+              state        TEXT NOT NULL CHECK (state IN ('applied', 'pending')),
+              recorded_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+          ) STRICT
+          SQL
+        changed = true
+      end
+      unless index?(conn, "picks_import_idx")
+        conn.exec "CREATE INDEX picks_import_idx ON picks (import_id)"
+        changed = true
+      end
+      if table?(conn, "sqlar") && !sqlar_list_idx_has_hash?(conn)
+        conn.exec "DROP INDEX IF EXISTS sqlar_list_idx"
+        conn.exec "CREATE INDEX sqlar_list_idx ON sqlar (note_id, filename, mime_type, sz, created_at, content_hash)"
+        changed = true
+      end
+      changed
+    end
+
+    # `sqlar_list_idx` exists and names `content_hash`. A newer build's
+    # index, whatever columns it adds after that, counts as having it.
+    private def self.sqlar_list_idx_has_hash?(conn : DB::Connection) : Bool
+      conn.scalar("SELECT COUNT(*) FROM pragma_index_info('sqlar_list_idx') WHERE name = 'content_hash'")
+        .as(Int64) > 0
     end
 
     # A recipe runs only once a person on this machine has accepted its

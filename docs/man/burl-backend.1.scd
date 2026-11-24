@@ -15,6 +15,7 @@ burl-backend - headless CLI against a .burl notes database
 *burl-backend* *forks* _PATH_++
 *burl-backend* *forget* _PATH_ _COPY_ID_++
 *burl-backend* *audit-drains* _PATH_++
+*burl-backend* *picks* _PATH_++
 *burl-backend* *repair-guidance* _PATH_ [--keep=_HASH_]++
 *burl-backend* *stats* _PATH_++
 *burl-backend* *tasks* _PATH_ [--note=_ID_] [--project=_NAME_] [--context=_NAME_] [--done=true|false] [--due-before=_YYYY-MM-DD_] [--source=todotxt|markdown]++
@@ -117,6 +118,17 @@ assistant: *burl-mcp*(1) offers no tool that merges or resolves.
 	Opens _PATH_ read-only and changes nothing in it,
 	though SQLite may leave an empty _PATH_-wal and a _PATH_-shm beside it.
 	Exits *LOST* (3) when it finds a note that was, or may have been, lost.
+
+*picks* _PATH_
+	Count the contested items _PATH_'s merges have decided, by shape and
+	by who decided. A contested item is a case where one rule picks one
+	answer and a person might have picked the other. This build records
+	one shape, *reorder-both*: both sides reordered a note's lines
+	differently, and the merge kept _PATH_'s order. Every item is
+	recorded as decided by the rule, because *merge* and *burl serve*
+	have no one to ask. A notebook with none prints a line saying so.
+	Opens _PATH_ read-only and changes nothing in it, though SQLite may
+	leave an empty _PATH_-wal and a _PATH_-shm beside it.
 
 *repair-guidance* _PATH_ [--keep=_HASH_]
 	Find a note whose guidance a merge doubled: two versions of it, every

@@ -122,10 +122,18 @@ module Burl
     # tells two same-size pictures apart under one name (plan 418 backlog,
     # `InlineImages::Key`).
     getter row_id : Int64?
+    # The SHA-256 of the bytes, hex, for a tier-1 or tier-2 attachment; nil for
+    # a shortcut, whose bytes are outside the file. Read with the listing
+    # through `sqlar_list_idx`, which carries it since v38, so no blob is
+    # opened. `InlineImages::Key` keys on it, which is what tells two
+    # same-size pictures apart when a removed row's rowid is reused in the
+    # same millisecond (plan 418, residual A).
+    getter content_hash : String?
 
     def initialize(@kind, @note_id, @filename, @mime, @size, @created_at,
                    @file_id = nil, @shortcut_id = nil, @external_path = nil,
-                   @presence : Presence = Presence::Present, @row_id : Int64? = nil)
+                   @presence : Presence = Presence::Present, @row_id : Int64? = nil,
+                   @content_hash : String? = nil)
     end
 
     # True when this attachment's bytes are inside the `.burl` file, i.e.
@@ -181,6 +189,7 @@ module Burl
         external_path: rs.read(String?),
         presence: Presence.from_sql(rs.read(String)),
         row_id: rs.read(Int64?),
+        content_hash: rs.read(String?),
       )
     end
   end

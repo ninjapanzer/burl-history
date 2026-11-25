@@ -361,12 +361,12 @@ end
 # The same home answering at another address: a second Host on home's own
 # database, with its host key, as a laptop's new IP or a move from `burl
 # serve` to the router looks from the phone.
-private def plink_second_host(home : PlinkHome, &)
+private def plink_second_host(home : PlinkHome, stopped : Bool = false, &)
   with_scratch_path(".spool2") do |spool|
     Dir.mkdir_p(spool)
     other = Burl::Serve::Host.new(home.db, home.gate, spool: spool, log: nil, receive_enabled: true, forks_enabled: true,
       home_root: -> { home.signer.root.as(Burl::Identity::Root?) },
-      stopped: ->(_fp : String) { false }, pairing: true, host_key: home.host.host_key)
+      stopped: ->(_fp : String) { stopped }, pairing: true, host_key: home.host.host_key)
     other.bind("127.0.0.1", 0)
     spawn { other.listen }
     Fiber.yield
@@ -404,6 +404,29 @@ describe "Burl::PhoneEngine.move_address (plan 247 change-address, REVIEW 1744)"
           home.host.pair_requests.size.should eq(waiting) # nothing to Accept again
           # And the record is the one kept_at finds at the new address.
           Burl::PhoneEngine.kept_at(other.base_url, app, phone).not_nil!.key.should eq(before.key)
+        end
+      end
+    end
+  end
+
+  it "takes the new address for a notebook home has stopped: 403 stopped is still the same home, and the pairing is kept (c4)" do
+    plink_env do |app|
+      phone = plink_signer("Galaxy S24")
+      dir = File.join(app, "notebooks", "nb1")
+      Dir.mkdir_p(dir)
+      plink_home(plink_signer("nixos")) do |home|
+        plink_add(home, app, dir, phone)
+        before = Burl::PhoneEngine.paired(dir, app).not_nil!
+        plink_second_host(home, stopped: true) do |other|
+          # Control: home does answer this key 403 stopped there.
+          expect_raises(Burl::Serve::Client::Stopped) do
+            Burl::Serve::Client.identify(other.base_url, Burl::Serve::Client::Signed.new(phone, before.host_fingerprint))
+          end
+          Burl::PhoneEngine.move_address(dir, app, other.base_url, phone).should eq(Burl::PhoneEngine::AddressMove::Same)
+          after = Burl::PhoneEngine.paired(dir, app).not_nil!
+          after.address.should eq(other.base_url)
+          after.key.should eq(before.key)
+          after.host_fingerprint.should eq(before.host_fingerprint)
         end
       end
     end

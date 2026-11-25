@@ -231,18 +231,29 @@ module Burl
     # for the new address with the same key and needs no Accept. Another
     # home or another notebook, or home answering 401 for this key (which
     # cannot say which of those it is, as banner c7 says), is `Other` and
-    # saves nothing. Nobody answering raises `Serve::Client::Unreachable`
+    # saves nothing; 403 stopped is the one refusal that is the same home (it
+    # links this key and has stopped it), and is saved. Nobody answering
+    # raises `Serve::Client::Unreachable`
     # and saves nothing. A notebook that is not paired has nothing to sign
     # with, and is refused.
     def self.move_address(dir : String, store : String, new_url : String, signer : Identity::Signs) : AddressMove
       paired = paired(dir, store) || raise Refused.new("this notebook is not paired, so there is nothing to sign with")
       credential = Serve::Client::Signed.new(signer, paired.host_fingerprint)
+      stopped = false
       identity = begin
         reach(new_url) { Serve::Client.identify(new_url, credential) }
+      rescue Serve::Client::Stopped
+        # 403 stopped: this home links this key for this notebook and has
+        # stopped it. Only that home answers so, and the notebook still
+        # reads "stopped" at the new address, as REVIEW 1744 frame c4 says.
+        stopped = true
+        nil
       rescue Serve::Client::Refused
         return AddressMove::Other
       end
-      return AddressMove::Other unless identity.fingerprint == paired.host_fingerprint && identity.notebook == paired.notebook
+      unless stopped
+        return AddressMove::Other unless identity && identity.fingerprint == paired.host_fingerprint && identity.notebook == paired.notebook
+      end
       keep!(store, Paired.new(paired.home_fingerprint, paired.home_name, paired.home_public_key,
         paired.host_fingerprint, new_url, paired.since, paired.notebook))
       AddressMove::Same

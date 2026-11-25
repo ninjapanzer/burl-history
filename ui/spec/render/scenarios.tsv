@@ -8782,3 +8782,11 @@ tree-filter-backspace-empty	down,filter:s,tree-filter-backspace
 # file writable: the footer keeps its file line.
 settings-save-refused	settings-readonly,save-on-close-toggle
 settings-save-ok	save-on-close-toggle
+
+# Plan 412 PREVIEWOVERFLOW: the fork preview's row budget kept no line for
+# "... and N more", so a fork with enough rows drew its base line under
+# Apply and Cancel. Both scenarios are the import-fork-link chain with more
+# rows than the panel can list: four changes beside the link row, and a
+# six-line paste that comes to nine.
+import-fork-link-4	right-click:120:35,popup-down,popup-down,popup-down,popup-down,popup-down,popup-down,popup-enter,browse-confirm,open-database,browse-down,browse-down,browse-open,edit-body,select-all,clipboard:edited in the fork,paste,escape,open-database,browse-down,browse-open,import-copy,browse-down,browse-down,browse-open	4	1000x700
+import-fork-link-many	right-click:120:35,popup-down,popup-down,popup-down,popup-down,popup-down,popup-down,popup-enter,browse-confirm,open-database,browse-down,browse-down,browse-open,edit-body,select-all,clipboard:one\ntwo\nthree\nfour\nfive\nsix,paste,escape,open-database,browse-down,browse-open,import-copy,browse-down,browse-down,browse-open	4	1000x700

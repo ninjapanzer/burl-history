@@ -294,7 +294,11 @@ module Burl
       note_count : Int32 = 0,
       block_count : Int32 = 0,
       attachment_count : Int32 = 0,
-      attachment_bytes : Int64 = 0_i64
+      attachment_bytes : Int64 = 0_i64,
+      # Plan 430 slice 6: the `recipe_runs` rows the drain added, as
+      # `Report#runs` predicts. A drain whose only difference is these is
+      # not `nothing_to_do`.
+      runs_carried : Int32 = 0
 
     # One note a drain would touch, in the vocabulary of the tree rather
     # than of the merge — this is read by a person deciding whether to
@@ -465,7 +469,11 @@ module Burl
       # Plan 412 F4a: each link half the drain brings that home lacks,
       # from the same list `Pass#apply!` unions, so the panel and Apply
       # cannot disagree.
-      identity_links : Array(IdentityLink) = [] of IdentityLink do
+      identity_links : Array(IdentityLink) = [] of IdentityLink,
+      # Plan 430 slice 6 (ADR-0061): the `recipe_runs` rows the drain brings
+      # that home lacks, from the same missing-rows question `Pass#apply!`
+      # asks, so a drain whose only difference is a run is not "nothing to do".
+      runs : Int32 = 0 do
       # Nothing would queue. Deliberately not "nothing would change":
       # most drains change a great deal and ask nothing, which is the
       # answer somebody hovering over the menu item wants.
@@ -487,7 +495,12 @@ module Burl
       # same claim, and this is the one place they come apart.
       def empty? : Bool
         notes.empty? && blocks.empty? && conflict_count.zero? && attachment_count.zero? &&
-          settings_count.zero? && identity_links.empty?
+          settings_count.zero? && identity_links.empty? && runs.zero?
+      end
+
+      # The preview's run-records line, nil when no run arrives.
+      def runs_line : String?
+        runs.zero? ? nil : "#{runs} run record(s)"
       end
 
       def link_statement_count : Int32
@@ -863,10 +876,18 @@ module Burl
             # home lacks: a cross-signature changes no note (plan 411). They
             # land in a window of their own, opened only when home lacks
             # one; the tree has nothing to do.
+            #
+            # A run row is one of them (plan 430 slice 6): it lands, so the
+            # result counts it and is not `nothing_to_do`, which the host
+            # reads as "no need to save".
+            runs = 0
             if db.db.using_connection { |conn| identity_missing?(conn, source.identity) }
-              WriteTransaction.open(db.db) { |conn| union_identity!(conn, source.identity) }
+              WriteTransaction.open(db.db) do |conn|
+                runs = runs_missing(conn, source.identity)
+                union_identity!(conn, source.identity)
+              end
             end
-            already = Result.new(nil, nil, 0, nothing_to_do: true, detail: detail)
+            already = Result.new(nil, nil, 0, nothing_to_do: runs.zero?, detail: detail, runs_carried: runs)
             note_result(span, already)
             return already
           end
@@ -875,6 +896,7 @@ module Burl
           conflicts = [] of Conflict
           declined = [] of String
           carried_settings = 0
+          carried_runs = 0
           merged_root = ""
           note_count = 0
           block_count = 0
@@ -930,6 +952,7 @@ module Burl
                 conflicts = pass.conflicts
                 declined = pass.declined_reorders
                 carried_settings = pass.settings_carried
+                carried_runs = pass.runs_carried
                 # Before the rebuild, so the merged root this import records
                 # includes the rebound text.
                 rebind_renamed_referrers!(conn, titles_before)
@@ -1115,7 +1138,8 @@ module Burl
           result = Result.new(import_id, merged_root, conflicts.size,
             reorders_declined: declined.size, settings_carried: carried_settings,
             note_count: note_count, block_count: block_count,
-            attachment_count: attachment_count, attachment_bytes: attachment_bytes)
+            attachment_count: attachment_count, attachment_bytes: attachment_bytes,
+            runs_carried: carried_runs)
           note_result(span, result)
           result
         ensure
@@ -1264,11 +1288,14 @@ module Burl
       chosen = mirror.merkle.named_tree(prepared.base)
       fork = fork_summary(mirror, source, prepared.base)
       if detail = prepared.consumed_detail
+        # A copy whose tree has not moved can still carry run rows home
+        # lacks (plan 430 slice 6), and then it is not nothing to do.
+        runs = mirror.db.using_connection { |conn| runs_missing(conn, source.identity) }
         return Report.new(source.copy_id, prepared.base, source.theirs_root,
-          nothing_to_do: true, detail: detail,
+          nothing_to_do: runs.zero?, detail: detail,
           notes: [] of NoteChange, blocks: [] of BlockChange, conflict_count: 0,
           base_name: chosen.try(&.name), base_kind: chosen.try(&.kind),
-          base_created_at: chosen.try(&.created_at), fork: fork)
+          base_created_at: chosen.try(&.created_at), fork: fork, runs: runs)
       end
 
       notes = [] of NoteChange
@@ -1278,6 +1305,7 @@ module Burl
       attachment_bytes = 0_i64
       settings = [] of {String, String?}
       identity_links = [] of IdentityLink
+      runs = 0
 
       import_id = UUID.random.hexstring
 
@@ -1335,6 +1363,7 @@ module Burl
         attachment_bytes = pass.attachment_bytes
         settings = pass.settings_changes
         identity_links = pass.identity_links
+        runs = pass.runs_carried
       end
 
       # `conflicts.size`, not the number of rows `merge_conflicts` would
@@ -1349,7 +1378,7 @@ module Burl
         base_name: chosen.try(&.name), base_kind: chosen.try(&.kind),
         base_created_at: chosen.try(&.created_at), fork: fork,
         attachment_count: attachment_count, attachment_bytes: attachment_bytes, settings: settings,
-        identity_links: identity_links)
+        identity_links: identity_links, runs: runs)
     ensure
       prepared.try { |p| discard_scratch(p.scratch) }
     end
@@ -2736,6 +2765,11 @@ module Burl
       !identity_missing_rows(conn, rows).empty?
     end
 
+    # How many `recipe_runs` rows of `rows` home lacks (plan 430 slice 6).
+    def self.runs_missing(conn : DB::Connection, rows : IdentityRows) : Int32
+      identity_missing_rows(conn, rows)["recipe_runs"]?.try { |(_, found)| found.size } || 0
+    end
+
     # `rows` less the ones home holds, per table, in the order given, and
     # no entry for a table with none missing. The one definition of "home
     # lacks it": `.identity_missing?` asks it before a write window opens,
@@ -3401,6 +3435,8 @@ module Burl
       getter settings_changes = [] of {String, String?}
       # The link halves `#apply!` unioned in (plan 412 F4a).
       getter identity_links = [] of IdentityLink
+      # The `recipe_runs` rows it unioned in (plan 430 slice 6).
+      getter runs_carried : Int32 = 0
 
       def settings_carried : Int32
         settings_changes.size
@@ -4378,6 +4414,7 @@ module Burl
         # named after it, so a signer is found whether its key came in
         # this drain or was already here.
         arrived = Import.identity_missing_rows(@conn, @source.identity)["cross_signatures"]?
+        @runs_carried = Import.runs_missing(@conn, @source.identity)
         Import.union_identity!(@conn, @source.identity)
         @identity_links = Import.identity_links(@conn, arrived) if arrived
         merge_settings

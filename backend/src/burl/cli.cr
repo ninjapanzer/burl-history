@@ -694,6 +694,7 @@ module Burl
       report.attachment_line.try { |line| stdout.puts line }
       report.settings_line.try { |line| stdout.puts line }
       report.identity_line.try { |line| stdout.puts line }
+      report.runs_line.try { |line| stdout.puts line }
       # Said outright rather than left to be inferred. The whole hazard of
       # a preview verb is that its output reads exactly like the real
       # one's, and the last line is the one a person scrolls back to.
@@ -714,6 +715,15 @@ module Burl
           # it was asked to, and a script that treated this as failure
           # would page somebody every night the laptop stayed shut.
           stdout.puts "nothing to do: #{result.detail || UNMOVED}"
+          next OK
+        end
+
+        # Only run records arrived (plan 430 slice 6): no tree moved, so
+        # there is no import to name, but they landed and are saved.
+        unless result.import_id
+          db.save
+          stdout.puts "merged #{copy} into #{path}"
+          stdout.puts "#{result.runs_carried} run record(s)"
           next OK
         end
 

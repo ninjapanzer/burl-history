@@ -454,6 +454,13 @@ module Burl
           row += MERGE_PREVIEW_LINE_H
           draw_preview_line(identity, left, row, MENU_FONT_SIZE, Palette.text)
         end
+        # Plan 430 slice 6 (ADR-0061): the run records the drain brings, on
+        # the same kind of line and left out at zero, so a copy that differs
+        # only by a run is not "nothing to do".
+        if runs = report.runs_line
+          row += MERGE_PREVIEW_LINE_H
+          draw_preview_line(runs, left, row, MENU_FONT_SIZE, Palette.text)
+        end
         row += MERGE_PREVIEW_LINE_H + MERGE_PREVIEW_LINE_H // 2
 
         row = draw_merge_preview_rows(report, left, row, text_w, limit)

@@ -96,8 +96,22 @@ describe "Burl::Migrate v38 recipe_runs (plan 430 slice 6)" do
         v38r_run(copy.db, "d2", %({"written": 0}), "2026-11-26T07:03")
         copy.save
         copy.close
-        home.import_from!(copy_path)
+        # Predicted: the preview and the result COUNT the run row, and
+        # neither says "nothing to do" while it lands; the drain after it
+        # has nothing left, and says so.
+        report = Burl::Import.report(home, copy_path)
+        report.nothing_to_do.should be_false
+        report.empty?.should be_false
+        report.runs.should eq(1)
+        report.runs_line.should eq("1 run record(s)")
+        result = home.import_from!(copy_path)
+        result.nothing_to_do.should be_false
+        result.runs_carried.should eq(1)
         home.db.scalar("SELECT count(*) FROM recipe_runs").as(Int64).should eq(1)
+        again = home.import_from!(copy_path)
+        again.nothing_to_do.should be_true
+        again.runs_carried.should eq(0)
+        Burl::Import.report(home, copy_path).runs_line.should be_nil
         # Home's own run of the same occurrence is another device's row.
         v38r_run(home.db, "d1", %({"written": 2}), "2026-11-26T07:00")
         # The same device again, differing in detail and ran_at: one row.

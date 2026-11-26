@@ -135,6 +135,9 @@ describe "Burl::Recipe::Schedule.pending" do
       Burl::Recipe::Schedule.render_pending(list).should eq("2099-01-05T07:00  run   late     Daily\n")
       Burl::Recipe::Schedule.render_pending([] of Burl::Recipe::Schedule::Pending).should eq("nothing is due\n")
       log.add(Burl::Recipe::Schedule::RunRecord.new(daily.stable_id, "2099-01-05T07:00", "device-b", "ran", "x"))
+      # Predicted: a record of an occurrence is a record of its date, for any time on it.
+      log.recorded_on?(daily.stable_id, "2099-01-05").should be_true
+      log.recorded_on?(daily.stable_id, "2099-01-06").should be_false
       Burl::Recipe::Schedule.pending(notes, acceptance, log, future).should be_empty
       Burl::Recipe::Schedule.pending(notes, acceptance, log, Time.utc(2099, 1, 6, 7, 1)).map(&.note.title).should eq(["Daily"])
       # A clock before the acceptance: the occurrence is older than the floor.

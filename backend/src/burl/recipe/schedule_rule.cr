@@ -152,7 +152,7 @@ module Burl
 
       # An occurrence this much past its time is late: one tick of burl-ui
       # (a minute) plus slack. Nothing orders by it; it only picks the word.
-      LATE_AFTER = 2.minutes
+      LATE_AFTER = 5.minutes
 
       # `--now=` for a verb: a stamp as `stamp` writes it, or nil.
       def self.parse_now(text : String) : Time?

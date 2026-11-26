@@ -195,13 +195,13 @@ describe "Burl::Recipe::Schedule.history" do
     add.call("2026-11-23", "me", "failed", "2026-11-23T07:00", %({"written": 1}))
     add.call("2026-11-24", "me", "skipped", "2026-11-24T09:00", "{}")
     add.call("2026-11-25", "me", "ran", "2026-11-25T07:00", %({"written": 2}))
-    add.call("2026-11-25", "a3f9c1", "ran", "2026-11-25T07:01", %({"written": 0}))
+    add.call("2026-11-25", "a3f9c1", "ran", "2026-11-25T07:03", %({"written": 0}))
     add.call("2026-11-26", "me", "ran", "2026-11-26T09:12", %({"written": 2}))
     rows = Burl::Recipe::Schedule.history(log, "rid", "me").map { |r| {r.occurrence, r.outcome, r.who, r.note} }
     rows.should eq([
       {"Thu 2026-11-26 07:00", "ran late 09:12", "this machine", "2 changes"},
       {"Wed 2026-11-25 07:00", "ran 07:00", "this machine", "2 changes"},
-      {"Wed 2026-11-25 07:00", "ran 07:01", "another (a3f9)", "already done"},
+      {"Wed 2026-11-25 07:00", "ran 07:03", "another (a3f9)", "already done"},
       {"Tue 2026-11-24 07:00", "skipped", "this machine", "skip if missed"},
       {"Mon 2026-11-23 07:00", "failed", "this machine", "1 change kept"},
     ])

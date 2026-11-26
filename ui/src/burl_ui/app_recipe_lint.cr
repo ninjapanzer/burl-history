@@ -41,14 +41,22 @@ module Burl
       # Whether the open note's body is linted as a recipe in the mode it
       # is shown in now.
       def recipe_lint_shown? : Bool
-        @body_format == Burl::Recipe::FORMAT || (@body_format == "markdown" && editing_body?)
+        @body_format == Burl::Recipe::FORMAT || (@body_format == "markdown" && editing_body?) || todo_lint_shown?
+      end
+
+      # Lint mark E (plan 430 slice 6, Paul 2026-10-15; the editing view
+      # first, 2026-11-26): a todo.txt line that schedules a recipe this
+      # machine has not accepted says so. The reading view is the
+      # structured renderer, which draws no reason rows yet (slice 6b).
+      def todo_lint_shown? : Bool
+        @body_format == "todotxt" && editing_body?
       end
 
       # Whether this note reserves the body gutter for its lint bars: a
       # recipe note, in every mode, on `#body_gutter_w`'s rule (by format,
       # never mode). A markdown note's fences use the gutter it has.
       def recipe_gutter? : Bool
-        @body_format == Burl::Recipe::FORMAT
+        @body_format == Burl::Recipe::FORMAT || (todo_lint_shown? && !@recipe_lint_all.empty?)
       end
 
       # The slots `#body_rows` adds after the remark cards'.
@@ -71,7 +79,10 @@ module Burl
           return
         end
         text = @body_editor.text
-        key = {id, text.hash, recipe_inputs(id)}
+        # A todo.txt line's mark reads which recipes this machine has
+        # accepted, which is a row and not a note: the commit count says
+        # when it may have changed.
+        key = {id, text.hash, todo_lint_shown? ? "#{recipe_inputs(id)}:#{@db.commits}" : recipe_inputs(id)}
         if key != @recipe_lint_key
           # Defensive. Linting resolves the recipe's links through the
           # database's open connection, which keeps working while the
@@ -81,7 +92,11 @@ module Burl
           # so if a read here ever needs one: the marks it had stand, and
           # the key stays unset, so it lints again once the notebook is back.
           begin
-            issues = Burl::Recipe.lint(text, @body_format || "", recipe_vocabulary(id, text), id)
+            issues = if todo_lint_shown?
+                       Burl::Recipe::TodoLint.check(text, @notes, Burl::Recipe::Acceptance.new(@db.db, @notes))
+                     else
+                       Burl::Recipe.lint(text, @body_format || "", recipe_vocabulary(id, text), id)
+                     end
             @recipe_lint_all = issues.group_by { |issue| issue.line - 1 }
             @recipe_lint_key = key
           rescue Burl::PathEmptyRefused

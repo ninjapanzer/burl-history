@@ -58,3 +58,37 @@ describe Burl::Recipe::Schedule::Rule do
     latest(%(cron "0 0 31 2 *"), at(2026, 11, 26)).should be_nil
   end
 end
+
+describe "Burl::Recipe::Schedule.due_occurrence" do
+  rule = Burl::Recipe::Schedule::Rule.parse("every weekday at 07:00").not_nil!
+  none = ->(_s : String) { false }
+
+  # Predicted: at 07:01 the 07:00 occurrence is due and on time; at 09:12
+  # it is due and late; a stamp already recorded is not due again.
+  it "names the latest occurrence, on time or late, until it is recorded" do
+    d = Burl::Recipe::Schedule.due_occurrence(rule, false, at(2026, 11, 26, 7, 1), none, nil).not_nil!
+    {d.scheduled_for, d.late, d.action}.should eq({"2026-11-26T07:00", false, Burl::Recipe::Schedule::Action::Run})
+    d = Burl::Recipe::Schedule.due_occurrence(rule, false, at(2026, 11, 26, 9, 12), none, nil).not_nil!
+    {d.late, d.action}.should eq({true, Burl::Recipe::Schedule::Action::Run})
+    Burl::Recipe::Schedule.due_occurrence(rule, false, at(2026, 11, 26, 9, 12),
+      ->(s : String) { s == "2026-11-26T07:00" }, nil).should be_nil
+  end
+
+  # Predicted: a week closed is ONE occurrence, the latest (Friday's), not
+  # five; with the opt-out a late one is skipped, but an on-time one runs.
+  it "takes only the latest missed occurrence, and skips it only when late" do
+    d = Burl::Recipe::Schedule.due_occurrence(rule, false, at(2026, 12, 3, 9, 0), none, nil).not_nil!
+    d.scheduled_for.should eq("2026-12-03T07:00")
+    d = Burl::Recipe::Schedule.due_occurrence(rule, true, at(2026, 12, 3, 9, 0), none, nil).not_nil!
+    {d.late, d.action}.should eq({true, Burl::Recipe::Schedule::Action::Skip})
+    d = Burl::Recipe::Schedule.due_occurrence(rule, true, at(2026, 12, 3, 7, 1), none, nil).not_nil!
+    {d.late, d.action}.should eq({false, Burl::Recipe::Schedule::Action::Run})
+  end
+
+  # Predicted: an occurrence before `since` (when this machine accepted
+  # the recipe) is not due, so accepting at noon does not run this morning's.
+  it "does not run an occurrence from before the recipe was accepted" do
+    Burl::Recipe::Schedule.due_occurrence(rule, false, at(2026, 11, 26, 12, 0), none, at(2026, 11, 26, 11, 0)).should be_nil
+    Burl::Recipe::Schedule.due_occurrence(rule, false, at(2026, 11, 26, 12, 0), none, at(2026, 11, 26, 6, 0)).should_not be_nil
+  end
+end

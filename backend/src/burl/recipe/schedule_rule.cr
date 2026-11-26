@@ -123,3 +123,38 @@ module Burl
     end
   end
 end
+
+module Burl
+  module Recipe
+    module Schedule
+      enum Action
+        Run
+        Skip
+      end
+
+      # An occurrence found due: its stamp, whether it is late, and what to
+      # do about it.
+      record Due, scheduled_for : String, late : Bool, action : Action
+
+      # An occurrence this much past its time is late: one tick of burl-ui
+      # (a minute) plus slack. Nothing orders by it; it only picks the word.
+      LATE_AFTER = 2.minutes
+
+      # The latest occurrence of `rule` at or before `now`, when it has no
+      # run record (`recorded` says whether a stamp has one) and is not from
+      # before `since` (the time this machine accepted the recipe). Only the
+      # latest is ever due: a week closed is one occurrence (ADR-0061). A
+      # late occurrence of a recipe that skips if missed is a `Skip`; one
+      # on time runs either way.
+      def self.due_occurrence(rule : Rule, skip_if_missed : Bool, now : Time,
+                              recorded : String -> Bool, since : Time?) : Due?
+        at = rule.latest(now) || return nil
+        return nil if since && at < since
+        stamp = stamp(at)
+        return nil if recorded.call(stamp)
+        late = now - at >= LATE_AFTER
+        Due.new(stamp, late, late && skip_if_missed ? Action::Skip : Action::Run)
+      end
+    end
+  end
+end

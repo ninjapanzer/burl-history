@@ -4359,6 +4359,12 @@ module Burl
     # makes every drain of a file it migrated refuse. That failure is loud:
     # each drain example in `identity_schema_spec` goes red (mutant g5,
     # ID1-SCHEMA-GUARD; burl-support's design note).
+    # A table whose rows are the same row when this key matches, whatever
+    # its other columns say (`Import.identity_missing_rows`). A table not
+    # named here is keyed on every column but `at` and `created_at`, which
+    # is what every identity table before `recipe_runs` is.
+    IDENTITY_KEYS = {} of String => Array(String)
+
     IDENTITY_DDL = {
       "attribution_writes" => <<-SQL,
         CREATE TABLE attribution_writes (

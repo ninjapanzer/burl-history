@@ -2741,10 +2741,18 @@ module Burl
     # lacks it": `.identity_missing?` asks it before a write window opens,
     # and the pass asks it before the union, so what the preview names is
     # what lands.
-    def self.identity_missing_rows(conn : DB::Connection, rows : IdentityRows) : IdentityRows
+    def self.identity_missing_rows(conn : DB::Connection, rows : IdentityRows,
+                                   keys : Hash(String, Array(String)) = Migrate::IDENTITY_KEYS) : IdentityRows
       missing = IdentityRows.new
       rows.each do |table, (columns, found)|
-        keyed = columns.each_index.reject { |i| columns[i].in?("at", "created_at") }.to_a
+        # A table that names its key is asked by that key alone (so a
+        # `detail` or a clock that differs is the same row); every other
+        # table by all its columns but the time ones, as before.
+        keyed = if named = keys[table]?
+                  named.map { |c| columns.index(c) || raise "#{table} has no key column #{c}" }
+                else
+                  columns.each_index.reject { |i| columns[i].in?("at", "created_at") }.to_a
+                end
         sql = "SELECT 1 FROM #{table} WHERE #{keyed.map { |i| "#{columns[i]} IS ?" }.join(" AND ")}"
         lacking = found.select { |row| conn.query_one?(sql, args: keyed.map { |i| row[i] }, as: Int64).nil? }
         missing[table] = {columns, lacking} unless lacking.empty?

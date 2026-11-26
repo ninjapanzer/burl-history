@@ -135,3 +135,18 @@ A todo.txt line `Run [[Tidy the inbox]] due:2026-11-26 rec:1d` uses the same ide
 - The `Skip if missed` spelling, beyond that it is a line of the recipe.
 - The timer units' shape and which notebooks a timer checks.
 - Create and remove triggers, which run inside a write and are a different problem from a clock.
+
+## What slice 6 built, and where it differs from the design above
+
+Written 2026-11-26 by burl-recipes at the end of the slice. Each line is a fact of the built code, with its test.
+
+- **The runner** is `Recipe::Schedule.run_due` (the `When` form) and `Recipe::TodoSchedule.run_due!` (the todo.txt form), joined by `TodoSchedule.run_all!`. `burl-backend recipes due PATH` lists and `recipes run-due PATH` runs; burl-ui calls `run_all!` when it opens and once a minute, and not under an open editor or on a notebook it cannot write. Both take `--now=YYYY-MM-DDTHH:MM` (the verbs only), which is a zone-less stamp.
+- **Late is five minutes** past the occurrence, not two (burl-coordinator, to match the approved frame `sched-5`, where a second machine's 07:03 run reads "ran"). A late occurrence of a recipe with `Skip if missed` is recorded as skipped; an on-time one runs either way.
+- **An occurrence from before this machine accepted the recipe is not due**, so accepting at noon does not run this morning's (`Acceptance#accepted_at`). This is the floor the design left open.
+- **The todo.txt form.** An unticked line with `due:` that links a recipe accepted on this machine runs the recipe once for that date and is ticked; a line with `rec:` (`d`, `b`, `w`, `m`, `y`, with `+` counting from the due date and without it from the day done) gets exactly one next line, and none when the note already has a line for that recipe and date. The occurrence is the date, and it shares run identity with a `When` occurrence on that date (`RunLog#recorded_on?`). Two copies that each wrote a next line while apart still merge into two lines: the duplication risk this record named is narrowed to that case and not closed.
+- **A drain counts the run rows it carries** (`Import::Report#runs`, `Result#runs_carried`). Measured at master `c44882b2f`: a drain whose only difference was a row in an identity table was processed and carried the row, but said "nothing to do", and a table outside `Migrate::IDENTITY_DDL` was not carried at all. `recipe_runs` is in `IDENTITY_DDL`, keyed by `Migrate::IDENTITY_KEYS` on (recipe, occurrence, device), so a second row for the same key with another `detail` or `ran_at` is the row home already has.
+- **A found defect.** The first `recipe_runs` write was `INSERT OR IGNORE`, which also ignores a NOT NULL failure, so a record written with no hash vanished without a word. It is `ON CONFLICT (recipe_stable_id, scheduled_for, device) DO NOTHING` now: only a duplicate key is ignored.
+- **A failed run** is recorded with its reason and what it wrote, and the bar reads "failed HH:MM - see history" until its own frame is drawn (item 4 left that for later).
+- **Lint mark E** is drawn in a todo.txt note's editing view. The reading view is the structured renderer, which draws no reason rows under a line yet: slice 6b, on Paul's answer ("Editing view now, reading view as its own follow-up slice").
+- **Run records and the footer.** v38's new tables grow the scenario notebook, so the footer's file size changes in every render golden; that re-record belongs to the v38 batch and is proven by `ui/spec/render/footer-box-check.sh`.
+- **Not built here:** the systemd and launchd timer units (a later slice), and the calendar (deferred, Paul 2026-10-15).

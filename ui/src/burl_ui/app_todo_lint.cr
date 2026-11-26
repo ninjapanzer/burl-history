@@ -66,6 +66,15 @@ module Burl
 
       NO_TODO_MARKS = {} of Int32 => Burl::Recipe::Issue
 
+      # The marks for a layout about to be built, and the count of reason rows
+      # it will add starts again from none. Here so that every write of the
+      # count is in this file (`checks.burl-seams`: app state is written in
+      # one file).
+      private def begin_todo_layout_marks : Hash(Int32, Burl::Recipe::Issue)
+        @todo_reason_rows_built = 0
+        todo_reading_marks
+      end
+
       # The reading view reserves the gutter while it has a mark, and only
       # then (Paul, 2026-11-26, slice 6b item 1).
       def todo_gutter? : Bool

@@ -37,7 +37,7 @@ module Burl
         @schedule_checked = stamp
         refusing("run due recipes") do
           acceptance = Burl::Recipe::Acceptance.new(@db.db, @notes)
-          done = Burl::Recipe::Schedule.run_due(@notes, acceptance, Burl::Recipe::Schedule::TableRunLog.new(@db.db), now)
+          done = Burl::Recipe::TodoSchedule.run_all!(@notes, acceptance, Burl::Recipe::Schedule::TableRunLog.new(@db.db), now)
           next if done.empty?
           reload_from_disk!
           say_status!(done.size == 1 ? "Ran #{done[0].title} (#{done[0].scheduled_for[11, 5]})" : "Ran #{done.size} scheduled recipes")

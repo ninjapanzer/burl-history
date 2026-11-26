@@ -10,6 +10,10 @@ module Burl
       abstract class RunLog
         # Whether the occurrence has any record, by any machine.
         abstract def recorded?(recipe_stable_id : String, scheduled_for : String) : Bool
+        # Whether any occurrence on `date` (YYYY-MM-DD) has a record: a todo.txt
+        # line's occurrence is a date, and shares the recipe's run identity with
+        # a `When` occurrence on that date.
+        abstract def recorded_on?(recipe_stable_id : String, date : String) : Bool
         # Every record of the recipe, newest occurrence first.
         abstract def list(recipe_stable_id : String) : Array(RunRecord)
       end
@@ -23,6 +27,10 @@ module Burl
 
         def recorded?(recipe_stable_id : String, scheduled_for : String) : Bool
           @records.any? { |r| r.recipe_stable_id == recipe_stable_id && r.scheduled_for == scheduled_for }
+        end
+
+        def recorded_on?(recipe_stable_id : String, date : String) : Bool
+          @records.any? { |r| r.recipe_stable_id == recipe_stable_id && r.scheduled_for.starts_with?(date) }
         end
 
         def list(recipe_stable_id : String) : Array(RunRecord)

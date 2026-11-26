@@ -62,3 +62,34 @@ describe "burl-backend recipes" do
     end
   end
 end
+
+describe "burl-backend recipes with a todo.txt line" do
+  # Predicted: `due` lists the line, `run-due` runs the recipe for the
+  # line's date, ticks it and writes the next line, and `due` is then empty.
+  it "lists, runs and ticks a due todo.txt line" do
+    with_scratch_path do |path|
+      db = Burl::Database.create(path)
+      notes = Burl::Notes.new(db.db)
+      recipe = notes.create(nil, "Tidy", body: "Recipe: r\n  Archive [[Inbox]]", format: "recipe")
+      notes.create(nil, "Inbox")
+      todo = notes.create(nil, "Todo", body: "Run [[Tidy]] due:2099-01-05 rec:1d", format: "todotxt")
+      Burl::Recipe::Acceptance.new(db.db, notes).accept!(recipe.id)
+      db.save
+      db.close
+      due = recipes_cli(["recipes", "due", path, "--now=2099-01-05T09:12"])
+      due.stdout.should eq("2099-01-05T00:00  run    todo.txt  Tidy\n")
+      ran = recipes_cli(["recipes", "run-due", path, "--now=2099-01-05T09:12"])
+      ran.stdout.should eq("2099-01-05T00:00  ran      Tidy (1 change)\n")
+      recipes_cli(["recipes", "due", path, "--now=2099-01-05T09:13"]).stdout.should eq("nothing is due\n")
+      again = Burl::Database.open(path)
+      begin
+        lines = Burl::Notes.new(again.db).find(todo.id).not_nil!.body.split('\n')
+        lines.size.should eq(2)
+        lines[0].should start_with("x 2099-01-05 ")
+        lines[1].should eq("Run [[Tidy]] due:2099-01-06 rec:1d")
+      ensure
+        again.close
+      end
+    end
+  end
+end

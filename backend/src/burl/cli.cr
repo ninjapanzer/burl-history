@@ -1224,14 +1224,17 @@ module Burl
       if positional[0] == "due"
         with_reader(path) do |db|
           notes = Notes.new(db.db)
-          stdout.print Recipe::Schedule.render_pending(
-            Recipe::Schedule.pending(notes, Recipe::Acceptance.new(db.db, notes), Recipe::Schedule::TableRunLog.new(db.db), now))
+          acceptance = Recipe::Acceptance.new(db.db, notes)
+          log = Recipe::Schedule::TableRunLog.new(db.db)
+          whens = Recipe::Schedule.pending(notes, acceptance, log, now)
+          todos = Recipe::TodoSchedule.render_due(notes, acceptance, log, now.to_s("%F"))
+          stdout.print(whens.empty? && todos.empty? ? "nothing is due\n" : (whens.empty? ? "" : Recipe::Schedule.render_pending(whens)) + todos)
         end
       else
         with_reader(path) { |_| }
         with_database(path) do |db|
           notes = Notes.new(db.db)
-          done = Recipe::Schedule.run_due(notes, Recipe::Acceptance.new(db.db, notes), Recipe::Schedule::TableRunLog.new(db.db), now)
+          done = Recipe::TodoSchedule.run_all!(notes, Recipe::Acceptance.new(db.db, notes), Recipe::Schedule::TableRunLog.new(db.db), now)
           db.save
           stdout.print Recipe::Schedule.render_done(done)
         end

@@ -13,6 +13,11 @@ module Burl
             recipe_stable_id, scheduled_for, as: Int64).nil?
         end
 
+        def recorded_on?(recipe_stable_id : String, date : String) : Bool
+          !@db.query_one?("SELECT 1 FROM recipe_runs WHERE recipe_stable_id = ? AND substr(scheduled_for, 1, 10) = ? LIMIT 1",
+            recipe_stable_id, date, as: Int64).nil?
+        end
+
         def list(recipe_stable_id : String) : Array(RunRecord)
           @db.query_all(<<-SQL, recipe_stable_id, as: {String, String, String, String, String, String}).map do |row|
             SELECT recipe_stable_id, scheduled_for, device, outcome, ran_at, detail
@@ -28,8 +33,8 @@ module Burl
           wrote = false
           WriteTransaction.open(@db) do |conn|
             hash = recipe_hash.empty? ? Bytes.empty : Merkle.bin(recipe_hash)
-            wrote = conn.exec("INSERT OR IGNORE INTO recipe_runs (recipe_stable_id, scheduled_for, device, outcome, ran_at, recipe_hash, detail) " \
-                              "VALUES (?, ?, ?, ?, ?, ?, ?)", record.recipe_stable_id, record.scheduled_for, record.device,
+            wrote = conn.exec("INSERT INTO recipe_runs (recipe_stable_id, scheduled_for, device, outcome, ran_at, recipe_hash, detail) " \
+                              "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (recipe_stable_id, scheduled_for, device) DO NOTHING", record.recipe_stable_id, record.scheduled_for, record.device,
               record.outcome, record.ran_at, hash, record.detail).rows_affected > 0
           end
           wrote
@@ -50,34 +55,36 @@ module Burl
                        device : String = DeviceId.current) : Array(Done)
         done = [] of Done
         pending(notes, acceptance, log, now).each do |p|
-          note = p.note
-          scheduled = p.due.scheduled_for
-          ran_at = stamp(now)
-          hash = acceptance.hash_of(note.body)
-          if p.due.action.skip?
-            log.record!(RunRecord.new(note.stable_id, scheduled, device, "skipped", ran_at, %({"reason": "skip if missed"})), hash)
-            done << Done.new(note.title, scheduled, "skipped", 0, "skip if missed")
-            next
-          end
-          vocabulary = Vocabulary.of(notes)
-          plan = Run.plan(note.body, FORMAT, vocabulary, note.id)
-          if plan.is_a?(String)
-            log.record!(RunRecord.new(note.stable_id, scheduled, device, "failed", ran_at, {reason: plan, written: 0}.to_json), hash)
-            done << Done.new(note.title, scheduled, "failed", 0, plan)
-            next
-          end
-          day = parse_now(scheduled).not_nil!
-          run = Run.new(notes, plan, vocabulary, Time.utc(day.year, day.month, day.day))
-          run.run!
-          written = run.records.count(&.outcome.written?)
-          failed = run.records.find(&.outcome.failed?)
-          outcome = failed ? "failed" : "ran"
-          reason = failed.try { |r| "line #{r.step.line}: #{r.reason}" }
-          detail = {written: written, reason: reason}.to_json
-          log.record!(RunRecord.new(note.stable_id, scheduled, device, outcome, ran_at, detail), hash)
-          done << Done.new(note.title, scheduled, outcome, written, reason)
+          done << run_occurrence(notes, acceptance, log, p.note, p.due.scheduled_for, stamp(now), device, p.due.action.skip?)
         end
         done
+      end
+
+      # One occurrence of `note`, run (or skipped) and recorded as this
+      # machine's row: the work `run_due` does for a `When` line and
+      # `TodoSchedule` for a todo.txt line.
+      def self.run_occurrence(notes : Notes, acceptance : Acceptance, log : TableRunLog, note : Note,
+                              scheduled : String, ran_at : String, device : String, skip : Bool) : Done
+        hash = acceptance.hash_of(note.body)
+        if skip
+          log.record!(RunRecord.new(note.stable_id, scheduled, device, "skipped", ran_at, %({"reason": "skip if missed"})), hash)
+          return Done.new(note.title, scheduled, "skipped", 0, "skip if missed")
+        end
+        vocabulary = Vocabulary.of(notes)
+        plan = Run.plan(note.body, FORMAT, vocabulary, note.id)
+        if plan.is_a?(String)
+          log.record!(RunRecord.new(note.stable_id, scheduled, device, "failed", ran_at, {reason: plan, written: 0}.to_json), hash)
+          return Done.new(note.title, scheduled, "failed", 0, plan)
+        end
+        day = parse_now(scheduled).not_nil!
+        run = Run.new(notes, plan, vocabulary, Time.utc(day.year, day.month, day.day))
+        run.run!
+        written = run.records.count(&.outcome.written?)
+        failed = run.records.find(&.outcome.failed?)
+        outcome = failed ? "failed" : "ran"
+        reason = failed.try { |r| "line #{r.step.line}: #{r.reason}" }
+        log.record!(RunRecord.new(note.stable_id, scheduled, device, outcome, ran_at, {written: written, reason: reason}.to_json), hash)
+        Done.new(note.title, scheduled, outcome, written, reason)
       end
     end
   end

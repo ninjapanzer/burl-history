@@ -245,7 +245,8 @@ module Burl
       change the saved list it serves when it starts.
       router pairs lists the phones waiting to pair with a notebook, and
       router accept ID signs for one with your own agent key.
-      router remove-link NAME KEY deletes a phone's link from one notebook;
+      router revoke-key NAME KEY ends a machine's key in one notebook, signed with
+      your own agent key: it cannot be undone, and the key cannot link again;
       router stop, with no arguments, stops the running router;
       router lan on|off|status saves whether the router reaches the LAN at
       its next start.

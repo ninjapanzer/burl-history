@@ -55,6 +55,13 @@ module Burl
       @link_machines_cache : Tuple(Tuple(String, Int64, Int64, Int64), Array(Burl::Identity::Link::Machine))? = nil
       @link_aliases_cache : Tuple(Tuple(String, Int64, Int64), Array(Burl::Identity::Alias::Listed))? = nil
 
+      # Forgets the machines and aliases read last, so the next frame reads them again. The one place the
+      # two caches are written, for every action that changes who is linked (Link, Revoke key).
+      def link_forget! : Nil
+        @link_machines_cache = nil
+        @link_aliases_cache = nil
+      end
+
       # The root this file signs as: its pin, else the global choice, else
       # nil, which is identity off for this file and no machines row.
       def link_home : Burl::Identity::Root?
@@ -239,8 +246,7 @@ module Burl
         Burl::WriteTransaction.with_busy_timeout(0) do
           Burl::Identity::Link.sign_half!(@db.db, identity_store.signer(home), fingerprint)
         end
-        @link_machines_cache = nil
-        @link_aliases_cache = nil
+        link_forget!
         identity_show!("machines")
       rescue ex : Burl::Identity::SignRefused
         identity_say!(sign_refusal_line(ex) || ex.message)

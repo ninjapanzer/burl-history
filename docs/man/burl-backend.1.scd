@@ -25,7 +25,7 @@ burl-backend - headless CLI against a .burl notes database
 *burl-backend* *serve* _PATH_ [--bind=_ADDRESS_] [--port=_N_] [--receive=true|false] [--forks=true|false] [--no-migrate=true|false]++
 *burl-backend* *router* [--bind=_ADDRESS_] [--port=_N_]++
 *burl-backend* *router* (attach _PATH_[=_NAME_]|detach _NAME_|pause _NAME_|resume _NAME_|receive _NAME_ (on|off)|compact [_NAME_]|list)++
-*burl-backend* *router* (pairs|accept _ID_|refuse _ID_|stop|stop _NAME_ _KEY_|start _NAME_ _KEY_|remove-link _NAME_ _KEY_)++
+*burl-backend* *router* (pairs|accept _ID_|refuse _ID_|stop|stop _NAME_ _KEY_|start _NAME_ _KEY_|revoke-key _NAME_ _KEY_)++
 *burl-backend* *router* lan (on|off|status)++
 *burl-backend* *router* menu++
 *burl-backend* *roots* _URL_ --code=_NNNNNN_ [--fingerprint=_SHA256:..._]++
@@ -398,15 +398,21 @@ assistant: *burl-mcp*(1) offers no tool that merges or resolves.
 	nothing. A phone you already paired in burl-ui syncs with the same
 	notebook on the router, with no new pairing, when the router runs as you.
 
-*router* *remove-link* _NAME_ _KEY_
-	Delete the link between this router's root and the phone with root
-	fingerprint _KEY_ from notebook _NAME_, and nothing else: its Stop, its
-	writes, and every other notebook are untouched. The phone's signed
-	requests are then refused with no code. *A copy of the notebook made
-	before this, sent back to it, brings the link back*, and the phone signs
-	in again; *stop* is what a returning copy does not undo. It needs the
-	running router, which holds the notebook open, and refuses a _KEY_ that is
-	not linked there.
+*router* *revoke-key* _NAME_ _KEY_
+	End the key with root fingerprint _KEY_ in notebook _NAME_, for good. It
+	signs a revocation with your own ssh-agent key, as *accept* signs a
+	half, and the router records it in that notebook. The two link rows stay
+	in the file. Every machine that reads the notebook then stops counting
+	that key's writes as yours, old and new, and refuses its signed
+	requests with no code. *A copy of the notebook sent back cannot bring the
+	key back*, because the record travels with every copy, and the key cannot
+	be linked again: that machine needs a new key. A copy that has not yet
+	met the record still reads the key as linked until a file carrying it
+	reaches it, and a burl older than notebook format 38 never learns of it.
+	Its Stop, its writes and every other notebook are untouched. It needs the
+	running router, which holds the notebook open, and refuses a _KEY_ that
+	is not linked there. A key that is not in your ssh-agent is refused with
+	"Run ssh-add, then retry."
 
 *router* *lan* (*on*|*off*|*status*)
 	Whether the router listens on every interface (the LAN) when it starts

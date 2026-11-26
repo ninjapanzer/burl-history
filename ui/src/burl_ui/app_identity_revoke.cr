@@ -86,8 +86,7 @@ module Burl
         Burl::WriteTransaction.with_busy_timeout(0) do
           Burl::Identity::Link.revoke_key!(@db.db, identity_store.signer(home), machine.fingerprint)
         end
-        @link_machines_cache = nil
-        @link_aliases_cache = nil
+        link_forget!
         @revoke_target = nil
       rescue ex : Burl::Identity::SignRefused
         identity_say!(sign_refusal_line(ex) || ex.message)
@@ -184,7 +183,7 @@ module Burl
         Burl::Identity::Link.sign_half!(@db.db, identity_store.signer(home), other.fingerprint)
         Burl::Identity::Link.sign_half!(@db.db, signer, home.fingerprint)
         Burl::Identity::Link.revoke_key!(@db.db, signer, home.fingerprint)
-        @link_machines_cache = nil
+        link_forget!
       end
 
       # The Revoke... button on a linked row, left of the chip.

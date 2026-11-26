@@ -182,3 +182,28 @@ describe "Burl::Recipe::Schedule.status" do
     Burl::Recipe::Schedule::Rule.parse(%(cron "*/15 * * * *")).not_nil!.next_after(at(2026, 11, 26, 9, 12)).should eq(at(2026, 11, 26, 9, 15))
   end
 end
+
+describe "Burl::Recipe::Schedule.history" do
+  # Predicted: the rows of frame sched-5-history, word for word: newest
+  # occurrence first; the same occurrence run on two machines is two rows;
+  # skipped carries its reason, failed what it kept, a re-run "already done".
+  it "lists every record as the schedule panel draws it" do
+    log = Burl::Recipe::Schedule::MemoryRunLog.new
+    add = ->(day : String, device : String, outcome : String, ran_at : String, detail : String) do
+      log.add(Burl::Recipe::Schedule::RunRecord.new("rid", "#{day}T07:00", device, outcome, ran_at, detail))
+    end
+    add.call("2026-11-23", "me", "failed", "2026-11-23T07:00", %({"written": 1}))
+    add.call("2026-11-24", "me", "skipped", "2026-11-24T09:00", "{}")
+    add.call("2026-11-25", "me", "ran", "2026-11-25T07:00", %({"written": 2}))
+    add.call("2026-11-25", "a3f9c1", "ran", "2026-11-25T07:01", %({"written": 0}))
+    add.call("2026-11-26", "me", "ran", "2026-11-26T09:12", %({"written": 2}))
+    rows = Burl::Recipe::Schedule.history(log, "rid", "me").map { |r| {r.occurrence, r.outcome, r.who, r.note} }
+    rows.should eq([
+      {"Thu 2026-11-26 07:00", "ran late 09:12", "this machine", "2 changes"},
+      {"Wed 2026-11-25 07:00", "ran 07:00", "this machine", "2 changes"},
+      {"Wed 2026-11-25 07:00", "ran 07:01", "another (a3f9)", "already done"},
+      {"Tue 2026-11-24 07:00", "skipped", "this machine", "skip if missed"},
+      {"Mon 2026-11-23 07:00", "failed", "this machine", "1 change kept"},
+    ])
+  end
+end

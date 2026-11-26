@@ -119,3 +119,40 @@ module Burl
     end
   end
 end
+
+module Burl
+  module Recipe
+    module Schedule
+      # One row of the schedule panel (frame sched-5-history).
+      record HistoryRow, occurrence : String, outcome : String, who : String, note : String
+
+      # The panel's rows for one recipe, newest occurrence first, one per
+      # record: a second machine's run of one occurrence is a row of its own
+      # beside the first (item 2). `detail` is the record's JSON:
+      # `{"written": N}` for what a run wrote, `{"reason": "..."}` for why it
+      # skipped or failed.
+      def self.history(log : RunLog, recipe_stable_id : String, device : String) : Array(HistoryRow)
+        log.list(recipe_stable_id).map do |r|
+          at = parse_now(r.scheduled_for)
+          ran = parse_now(r.ran_at[0, Math.min(16, r.ran_at.size)])
+          clock = r.ran_at.size >= 16 ? r.ran_at[11, 5] : "?"
+          late = at && ran && ran - at >= LATE_AFTER
+          detail = (JSON.parse(r.detail) rescue JSON.parse("{}"))
+          written = detail["written"]?.try(&.as_i?) || 0
+          outcome = case r.outcome
+                    when "skipped" then "skipped"
+                    when "failed"  then "failed"
+                    else                late ? "ran late #{clock}" : "ran #{clock}"
+                    end
+          note = case r.outcome
+                 when "skipped" then detail["reason"]?.try(&.as_s?) || "skip if missed"
+                 when "failed"  then written.zero? ? "nothing written" : "#{written} #{written == 1 ? "change" : "changes"} kept"
+                 else                written.zero? ? "already done" : "#{written} #{written == 1 ? "change" : "changes"}"
+                 end
+          who = r.device == device ? "this machine" : "another (#{r.device[0, 4]})"
+          HistoryRow.new(at ? at.to_s("%a %Y-%m-%d %H:%M") : r.scheduled_for, outcome, who, note)
+        end
+      end
+    end
+  end
+end

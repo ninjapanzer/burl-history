@@ -92,9 +92,27 @@ module Burl
 
         # The latest occurrence on `day`, no later than `limit` when given.
         private def on_day(day : Time, limit : Time?) : Time?
+          times_on_day(day).reverse_each.find { |t| limit.nil? || t <= limit }
+        end
+
+        # The first occurrence after `now`, or nil.
+        def next_after(now : Time) : Time?
+          day = Time.utc(now.year, now.month, now.day)
+          LOOKBACK_DAYS.times do
+            if found = times_on_day(day).find { |t| t > now }
+              return found
+            end
+            day += 1.day
+          end
+          nil
+        end
+
+        # Every occurrence on `day`, earliest first.
+        private def times_on_day(day : Time) : Array(Time)
+          found = [] of Time
           dow = day.day_of_week.value % 7
           if cron = @cron
-            return nil unless cron.months.includes?(day.month)
+            return found unless cron.months.includes?(day.month)
             dom_ok = cron.days.includes?(day.day)
             dow_ok = cron.weekdays.includes?(dow)
             ok = if cron.any_day && cron.any_weekday
@@ -106,18 +124,14 @@ module Burl
                  else
                    dom_ok || dow_ok
                  end
-            return nil unless ok
-            cron.hours.reverse_each do |h|
-              cron.minutes.reverse_each do |mi|
-                at = Time.utc(day.year, day.month, day.day, h, mi)
-                return at if limit.nil? || at <= limit
-              end
+            return found unless ok
+            cron.hours.each do |h|
+              cron.minutes.each { |mi| found << Time.utc(day.year, day.month, day.day, h, mi) }
             end
-            return nil
+            return found
           end
-          return nil unless @weekdays.includes?(dow)
-          at = Time.utc(day.year, day.month, day.day, @hour, @minute)
-          limit.nil? || at <= limit ? at : nil
+          found << Time.utc(day.year, day.month, day.day, @hour, @minute) if @weekdays.includes?(dow)
+          found
         end
       end
     end

@@ -143,3 +143,42 @@ describe "Burl::Recipe::Schedule.pending" do
   end
 end
 
+
+describe "Burl::Recipe::Schedule.status" do
+  rule = Burl::Recipe::Schedule::Rule.parse("every weekday at 07:00").not_nil!
+  record = ->(log : Burl::Recipe::Schedule::MemoryRunLog, day : String, outcome : String, ran_at : String) do
+    log.add(Burl::Recipe::Schedule::RunRecord.new("rid", "#{day}T07:00", "me", outcome, ran_at))
+  end
+  status = ->(log : Burl::Recipe::Schedule::MemoryRunLog, now : Time) do
+    Burl::Recipe::Schedule.status(rule, log, "rid", "me", now)
+  end
+
+  # Predicted: the four bar statuses of the approved frames, word for word
+  # (Thu 2026-11-26), plus the unrecorded-and-due and the failed ones.
+  it "says what the approved frames say" do
+    log = Burl::Recipe::Schedule::MemoryRunLog.new
+    record.call(log, "2026-11-25", "ran", "2026-11-25T07:00")
+    status.call(log, at(2026, 11, 26, 6, 10)).should eq("next Thu 07:00 - not run yet")
+    record.call(log, "2026-11-26", "ran", "2026-11-26T07:00")
+    status.call(log, at(2026, 11, 26, 7, 1)).should eq("ran 07:00 - next Fri 07:00")
+    late = Burl::Recipe::Schedule::MemoryRunLog.new
+    record.call(late, "2026-11-26", "ran", "2026-11-26T09:12")
+    status.call(late, at(2026, 11, 26, 9, 13)).should eq("ran 09:12, due 07:00 - next Fri 07:00")
+    skipped = Burl::Recipe::Schedule::MemoryRunLog.new
+    record.call(skipped, "2026-11-26", "skipped", "2026-11-26T09:12")
+    status.call(skipped, at(2026, 11, 26, 9, 13)).should eq("missed 07:00, skipped - next Fri 07:00")
+    failed = Burl::Recipe::Schedule::MemoryRunLog.new
+    record.call(failed, "2026-11-26", "failed", "2026-11-26T07:00")
+    status.call(failed, at(2026, 11, 26, 7, 1)).should eq("failed 07:00 - see history")
+    status.call(Burl::Recipe::Schedule::MemoryRunLog.new, at(2026, 11, 26, 9, 0)).should eq("due 07:00 - not run yet")
+    # Accepted this morning at 08:00: today's 07:00 is not due, the next is.
+    Burl::Recipe::Schedule.status(rule, Burl::Recipe::Schedule::MemoryRunLog.new, "rid", "me",
+      at(2026, 11, 26, 9, 0), at(2026, 11, 26, 8, 0)).should eq("next Fri 07:00 - not run yet")
+  end
+
+  # Predicted: next_after steps over the weekend, and a cron answers its own.
+  it "finds the next occurrence" do
+    rule.next_after(at(2026, 11, 27, 8, 0)).should eq(at(2026, 11, 30, 7, 0))
+    Burl::Recipe::Schedule::Rule.parse(%(cron "*/15 * * * *")).not_nil!.next_after(at(2026, 11, 26, 9, 12)).should eq(at(2026, 11, 26, 9, 15))
+  end
+end

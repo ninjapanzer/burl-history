@@ -75,3 +75,47 @@ module Burl
     end
   end
 end
+
+module Burl
+  module Recipe
+    module Schedule
+      # What the RUN bar says on the right for a scheduled recipe (the
+      # frames of Slice 6 item 4, approved 2026-11-26), at wall-clock
+      # `now`:
+      #
+      #     next Thu 07:00 - not run yet
+      #     ran 07:00 - next Fri 07:00
+      #     ran 09:12, due 07:00 - next Fri 07:00
+      #     missed 07:00, skipped - next Fri 07:00
+      #
+      # Today's occurrence speaks when it has a record; otherwise the next
+      # one does. An occurrence that is due and not recorded says so. A
+      # failed run reads "failed 07:00 - see history" until its own frame
+      # is drawn (item 4: "the failed status gets drawn later").
+      def self.status(rule : Rule, log : RunLog, recipe_stable_id : String, device : String,
+                      now : Time, since : Time? = nil) : String
+        latest = rule.latest(now)
+        upcoming = rule.next_after(now).try { |t| "next #{t.to_s("%a %H:%M")}" }
+        later = upcoming ? " - #{upcoming}" : ""
+        return "#{upcoming || "no more occurrences"} - not run yet" unless latest
+        stamp = stamp(latest)
+        records = log.list(recipe_stable_id).select { |r| r.scheduled_for == stamp }
+        record = records.find { |r| r.device == device } || records.first?
+        unless record
+          return "due #{stamp[11, 5]} - not run yet" unless since && latest < since
+          return "#{upcoming || "no more occurrences"} - not run yet"
+        end
+        return "#{upcoming || "no more occurrences"} - not run yet" unless latest.day == now.day && latest.month == now.month
+        ran = record.ran_at.size >= 16 ? record.ran_at[11, 5] : "?"
+        case record.outcome
+        when "skipped" then "missed #{stamp[11, 5]}, skipped#{later}"
+        when "failed"  then "failed #{ran} - see history"
+        else
+          at = parse_now(record.ran_at[0, 16])
+          late = at && at - latest >= LATE_AFTER
+          late ? "ran #{ran}, due #{stamp[11, 5]}#{later}" : "ran #{ran}#{later}"
+        end
+      end
+    end
+  end
+end

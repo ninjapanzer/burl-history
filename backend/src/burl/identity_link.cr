@@ -234,7 +234,6 @@ module Burl
       # agrees. The earliest row by revoker fingerprint is named, so the
       # name does not depend on arrival order either.
       def self.ended_by(db : DB::Database | DB::Connection, fingerprint : String) : String?
-        notebook = notebook_of(db) || return nil
         rows = db.query_all(<<-SQL, fingerprint, as: {String, Bytes})
           SELECT revoker_fingerprint, signature FROM key_revocations
           WHERE revoked_fingerprint = ? ORDER BY revoker_fingerprint

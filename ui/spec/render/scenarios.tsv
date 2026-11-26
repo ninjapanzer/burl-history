@@ -8854,3 +8854,4 @@ todo-lint-unaccepted	edit-body	4	1280x800
 # Plan 430 slice 6b (frames todo6b-1-gutter, todo6b-3-wrapped): lint mark E in a todo.txt note's reading view.
 todo-lint-unaccepted-read	-	4	1280x800
 todo-lint-unaccepted-wrapped	-	4
+todo-lint-accepted-read	recipe-accept,down	4	1280x800

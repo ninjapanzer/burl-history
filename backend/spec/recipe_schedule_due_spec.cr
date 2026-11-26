@@ -143,7 +143,6 @@ describe "Burl::Recipe::Schedule.pending" do
   end
 end
 
-
 describe "Burl::Recipe::Schedule.status" do
   rule = Burl::Recipe::Schedule::Rule.parse("every weekday at 07:00").not_nil!
   record = ->(log : Burl::Recipe::Schedule::MemoryRunLog, day : String, outcome : String, ran_at : String) do

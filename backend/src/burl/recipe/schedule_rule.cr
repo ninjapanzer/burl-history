@@ -140,6 +140,14 @@ module Burl
       # (a minute) plus slack. Nothing orders by it; it only picks the word.
       LATE_AFTER = 2.minutes
 
+      # `--now=` for a verb: a stamp as `stamp` writes it, or nil.
+      def self.parse_now(text : String) : Time?
+        return nil unless m = text.match(/\A(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)\z/)
+        y, mo, d, h, mi = m[1].to_i, m[2].to_i, m[3].to_i, m[4].to_i, m[5].to_i
+        return nil unless 1 <= mo <= 12 && 1 <= d <= Time.days_in_month(y, mo) && h <= 23 && mi <= 59
+        Time.utc(y, mo, d, h, mi)
+      end
+
       # The latest occurrence of `rule` at or before `now`, when it has no
       # run record (`recorded` says whether a stamp has one) and is not from
       # before `since` (the time this machine accepted the recipe). Only the

@@ -92,3 +92,17 @@ describe "Burl::Recipe::Schedule.due_occurrence" do
     Burl::Recipe::Schedule.due_occurrence(rule, false, at(2026, 11, 26, 12, 0), none, at(2026, 11, 26, 6, 0)).should_not be_nil
   end
 end
+
+describe "Burl::Recipe::Schedule.parse_now" do
+  # Predicted: `--now=` takes exactly the stamp's own form and no other,
+  # so a script cannot pass a zoned time that two machines would read
+  # differently; an impossible date is nil, not a rolled-over one.
+  it "reads a zone-less stamp and nothing else" do
+    Burl::Recipe::Schedule.parse_now("2026-11-26T07:05").should eq(Time.utc(2026, 11, 26, 7, 5))
+    Burl::Recipe::Schedule.parse_now("2026-11-26T07:05Z").should be_nil
+    Burl::Recipe::Schedule.parse_now("2026-11-26 07:05").should be_nil
+    Burl::Recipe::Schedule.parse_now("2026-02-30T07:05").should be_nil
+    Burl::Recipe::Schedule.parse_now("2026-11-26T24:00").should be_nil
+    Burl::Recipe::Schedule.parse_now("").should be_nil
+  end
+end

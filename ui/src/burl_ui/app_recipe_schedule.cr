@@ -54,6 +54,76 @@ module Burl
         Burl::Recipe::Schedule.status(rule, Burl::Recipe::Schedule::TableRunLog.new(@db.db), note.stable_id,
           Burl::DeviceId.current, schedule_now, acceptance.accepted_at(id))
       end
+
+      # --- the history panel (frame sched-5-history) ---------------------
+
+      # What the panel drew, for the manifest: the `When` line, the
+      # caption, one `occurrence | outcome | whose | note` line per record,
+      # then the sentences under them.
+      @drawn_run_schedule = [] of String
+
+      # Opens the schedule's history over the recipe, or closes it. The bar's
+      # status is what a person clicks; this is the action behind it.
+      def recipe_schedule! : Nil
+        @body_note_id || return
+        return unless recipe_run_bar?
+        return say_status!("This recipe has no schedule.") unless recipe_schedule_status
+        state = recipe_state!
+        return say_status!("A run is paused: continue or stop it first.") if recipe_paused?(state)
+        state.panel = state.panel.schedule? ? RecipePanel::None : RecipePanel::Schedule
+      end
+
+      # A click on the bar's status words opens the history. True when that
+      # was the click.
+      def recipe_schedule_status_clicked!(px : Int32, py : Int32, top : Int32) : Bool
+        _, _, right = recipe_run_bar_parts
+        return false if right.empty? || right != recipe_schedule_status
+        return false unless py >= top && py < top + RUN_BAR_H
+        left = @body_pane_x + @body_pane_width - RUN_PAD - measure_text(right, MENU_FONT_SIZE)
+        return false unless px >= left
+        recipe_schedule!
+        true
+      end
+
+      # The records of the open recipe, newest occurrence first.
+      def recipe_history_rows : Array(Burl::Recipe::Schedule::HistoryRow)
+        id = @body_note_id || return [] of Burl::Recipe::Schedule::HistoryRow
+        note = @notes.find(id) || return [] of Burl::Recipe::Schedule::HistoryRow
+        Burl::Recipe::Schedule.history(Burl::Recipe::Schedule::TableRunLog.new(@db.db), note.stable_id, Burl::DeviceId.current)
+      end
+
+      private def draw_recipe_history(top : Int32) : Nil
+        x = @body_pane_x + RUN_PAD
+        rows = recipe_history_rows
+        schedule = @body_editor.text.split('\n').find { |l| l.strip.starts_with?("When ") }.try(&.strip) || ""
+        caption = "Occurrences on this notebook, newest first. Times are each machine's own; nothing is ordered by them."
+        drawn = [schedule, caption] of String
+        y = top
+        draw_text(schedule, x, y, MENU_FONT_SIZE, Chrome.ink, Fonts::Face::Bold)
+        y += RUN_DOC_ROW
+        recipe_run_wrap(caption, @body_pane_width - 2 * RUN_PAD).each do |piece|
+          draw_text(piece, x, y, MENU_FONT_SIZE, link_picker_detail_color)
+          y += RUN_DOC_ROW
+        end
+        y += RUN_DOC_ROW // 2
+        cells = rows.map { |r| [r.occurrence, r.outcome, r.who, r.note] }
+        widths = (0..3).map { |c| (cells.max_of? { |row| measure_text(row[c], MENU_FONT_SIZE) } || 0) + 28 }
+        cells.each_with_index do |row, i|
+          break if y > content_h - 3 * RUN_DOC_ROW
+          cx = x
+          ink = rows[i].failed ? LINT_INK : (rows[i].outcome == "skipped" ? link_picker_detail_color : Chrome.ink)
+          row.each_with_index do |text, c|
+            draw_text(text, cx, y, MENU_FONT_SIZE, c == 1 ? ink : Chrome.ink)
+            cx += widths[c]
+          end
+          drawn << row.join(" | ")
+          y += RUN_DOC_ROW
+        end
+        notes = Burl::Recipe::Schedule.history_notes(rows)
+        drawn.concat(notes)
+        draw_recipe_lines(notes.map { |t| {0, t, :hint} }, x, y + RUN_DOC_ROW // 2)
+        @drawn_run_schedule = drawn
+      end
     end
   end
 end

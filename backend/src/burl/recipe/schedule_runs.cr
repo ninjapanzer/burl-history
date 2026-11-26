@@ -124,7 +124,11 @@ module Burl
   module Recipe
     module Schedule
       # One row of the schedule panel (frame sched-5-history).
-      record HistoryRow, occurrence : String, outcome : String, who : String, note : String
+      # `day` is the occurrence's date as a note reads it (Wed 25 Nov); `key` is the
+      # occurrence itself, so rows of one occurrence can be told; `written` and
+      # `reason` are what the record's detail says.
+      record HistoryRow, occurrence : String, outcome : String, who : String, note : String,
+        day : String = "", key : String = "", written : Int32 = 0, reason : String? = nil, failed : Bool = false
 
       # The panel's rows for one recipe, newest occurrence first, one per
       # record: a second machine's run of one occurrence is a row of its own
@@ -132,7 +136,15 @@ module Burl
       # `{"written": N}` for what a run wrote, `{"reason": "..."}` for why it
       # skipped or failed.
       def self.history(log : RunLog, recipe_stable_id : String, device : String) : Array(HistoryRow)
-        log.list(recipe_stable_id).map do |r|
+        # Newest occurrence first; within one, this machine's row first, then
+        # the others by device, so the order is the same on every machine.
+        ordered = log.list(recipe_stable_id).sort do |a, b|
+          by_day = b.scheduled_for <=> a.scheduled_for
+          next by_day unless by_day.zero?
+          mine = (a.device == device ? 0 : 1) <=> (b.device == device ? 0 : 1)
+          mine.zero? ? a.device <=> b.device : mine
+        end
+        ordered.map do |r|
           at = parse_now(r.scheduled_for)
           ran = parse_now(r.ran_at[0, Math.min(16, r.ran_at.size)])
           clock = r.ran_at.size >= 16 ? r.ran_at[11, 5] : "?"
@@ -150,8 +162,28 @@ module Burl
                  else                written.zero? ? "already done" : "#{written} #{written == 1 ? "change" : "changes"}"
                  end
           who = r.device == device ? "this machine" : "another (#{r.device[0, 4]})"
-          HistoryRow.new(at ? at.to_s("%a %Y-%m-%d %H:%M") : r.scheduled_for, outcome, who, note)
+          HistoryRow.new(at ? at.to_s("%a %Y-%m-%d %H:%M") : r.scheduled_for, outcome, who, note,
+            day: at ? at.to_s("%a %-d %b") : r.scheduled_for, key: r.scheduled_for, written: written,
+            reason: detail["reason"]?.try(&.as_s?), failed: r.outcome == "failed")
         end
+      end
+
+      # The sentences under the panel's rows: an occurrence two machines ran
+      # while apart (item 2: one occurrence, two records), and a failed run
+      # (what it wrote is kept, and nothing retries it), newest first.
+      def self.history_notes(rows : Array(HistoryRow)) : Array(String)
+        notes = [] of String
+        rows.group_by(&.key).each_value do |same|
+          first = same[0]
+          notes << "#{first.day}: #{same.size == 2 ? "two" : same.size.to_s} machines ran one occurrence while apart: one occurrence, #{same.size == 2 ? "two" : same.size.to_s} records." if same.size > 1
+          same.each do |r|
+            next unless r.failed
+            what = r.reason.try { |text| text.starts_with?("line ") ? " at #{text.partition(':')[0]}" : ": #{text}" } || ""
+            kept = r.written.zero? ? "nothing was written" : "what it wrote was kept"
+            notes << "#{r.day} failed#{what}; #{kept}; no automatic retry."
+          end
+        end
+        notes
       end
     end
   end

@@ -191,7 +191,7 @@ describe "Burl::Recipe::Schedule.history" do
     add = ->(day : String, device : String, outcome : String, ran_at : String, detail : String) do
       log.add(Burl::Recipe::Schedule::RunRecord.new("rid", "#{day}T07:00", device, outcome, ran_at, detail))
     end
-    add.call("2026-11-23", "me", "failed", "2026-11-23T07:00", %({"written": 1}))
+    add.call("2026-11-23", "me", "failed", "2026-11-23T07:00", %({"written": 1, "reason": "line 5: no such note"}))
     add.call("2026-11-24", "me", "skipped", "2026-11-24T09:00", "{}")
     add.call("2026-11-25", "me", "ran", "2026-11-25T07:00", %({"written": 2}))
     add.call("2026-11-25", "a3f9c1", "ran", "2026-11-25T07:03", %({"written": 0}))
@@ -203,6 +203,11 @@ describe "Burl::Recipe::Schedule.history" do
       {"Wed 2026-11-25 07:00", "ran 07:03", "another (a3f9)", "already done"},
       {"Tue 2026-11-24 07:00", "skipped", "this machine", "skip if missed"},
       {"Mon 2026-11-23 07:00", "failed", "this machine", "1 change kept"},
+    ])
+    # Predicted: the two sentences under the rows in frame sched-5, newest first.
+    Burl::Recipe::Schedule.history_notes(Burl::Recipe::Schedule.history(log, "rid", "me")).should eq([
+      "Wed 25 Nov: two machines ran one occurrence while apart: one occurrence, two records.",
+      "Mon 23 Nov failed at line 5; what it wrote was kept; no automatic retry.",
     ])
   end
 end

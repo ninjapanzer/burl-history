@@ -83,6 +83,9 @@ module Burl
           j.field "accept" do
             j.array { state.try { |s| s.panel.accept? && bar ? @drawn_accept_lines.each { |t| j.string t } : nil } }
           end
+          j.field "schedule" do
+            j.array { state.try { |s| s.panel.schedule? && bar ? @drawn_run_schedule.each { |t| j.string t } : nil } }
+          end
           j.field "preview" do
             j.array { state.try { |s| s.panel.preview? && bar ? @drawn_run_preview.each { |t| j.string t } : nil } }
           end

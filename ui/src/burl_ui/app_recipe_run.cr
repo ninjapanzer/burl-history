@@ -29,6 +29,9 @@ module Burl
         # "read and accept" on a recipe that calls verb notes: everything
         # the acceptance covers, before it is given (slice 4a).
         Accept
+        # The schedule's history: every record of the open recipe's occurrences
+        # (plan 430 slice 6, frame sched-5-history).
+        Schedule
       end
 
       # One recipe's run as the app holds it: the run (nil for a preview

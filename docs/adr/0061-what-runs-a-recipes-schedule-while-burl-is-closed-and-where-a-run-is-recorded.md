@@ -4,6 +4,8 @@
 
 **Accepted — 2026-11-26.** Drafted by burl-recipes for plan 430, slice 6, against master `9ce485697`. Paul answered all five questions of the review in note 430 (*Slice 6 review for Paul (2026-11-26)*), each with the recommended option: (1) burl-ui runs due recipes on open and each minute, plus the `recipes run-due` verb, with timer units a later slice; (2) two machines that ran the same occurrence keep both rows, and the occurrence is done when any row exists, so the AC's "one run" reads "one occurrence"; (3) `recipe_runs` rides F4b's v38, which ships once when slice 6 and F4b are both merged, the release note leading with the format change; (4) the schedule states and the `Skip if missed` line are built as drawn; (5) the lint mark is built as drawn. Nothing in it is built.
 
+**Renumbered 2026-11-26.** The review under plan 430 and the first commits called this ADR-0060. The parked branch lane-v38 already holds `0060-format-v38-a-picks-table-...` (unmerged, parked by Paul), so on burl-coordinator's word this record is 0061 and that one keeps 0060.
+
 This record is for whoever builds slice 6 and for whoever later adds a second kind of scheduled work, such as plan 430's create and remove triggers.
 
 ## Context and Problem Statement

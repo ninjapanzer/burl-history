@@ -170,6 +170,7 @@ module Burl
              burl-backend audit-drains PATH
              burl-backend repair-guidance PATH [--keep=HASH]
              burl-backend stats PATH
+             burl-backend recipes (due|run-due) PATH [--now=YYYY-MM-DDTHH:MM]
              burl-backend tasks PATH [--note=ID] [--project=NAME] [--context=NAME]
                                      [--done=true|false] [--due-before=YYYY-MM-DD]
                                      [--source=todotxt|markdown]
@@ -446,6 +447,7 @@ module Burl
       when "audit-drains"    then audit_drains(rest, stdout, stderr)
       when "repair-guidance" then repair_guidance(rest, stdout, stderr)
       when "stats"           then stats(rest, stdout, stderr)
+      when "recipes"         then recipes(rest, stdout, stderr)
       when "tasks"           then tasks(rest, stdout, stderr)
       when "export"          then export(rest, stdout, stderr)
         # "Publish HTML..." in the File menu (Paul, REVIEW 1519: export is
@@ -1201,6 +1203,40 @@ module Burl
                     "the object naming them is not"
       end
       # No text. Deliberately — see `#guidance_verb`'s header.
+    end
+
+    # `burl-backend recipes due PATH` lists the scheduled recipes with an
+    # occurrence due now and writes nothing; `recipes run-due PATH` runs
+    # them and records each (plan 430 slice 6, ADR-0061). `--now` pins the
+    # clock, as a zone-less stamp, for a script or a spec; without it the
+    # machine's local time. A notebook older than this burl's format is
+    # refused in one line for both: neither upgrades it.
+    private def self.recipes(argv : Array(String), stdout : IO, stderr : IO) : Int32
+      positional, flags = options(argv, %w[now])
+      return usage(stderr) unless positional.size == 2 && {"due", "run-due"}.includes?(positional[0])
+      now = if text = flags["now"]?
+              Recipe::Schedule.parse_now(text) || raise BadArgument.new("--now is written YYYY-MM-DDTHH:MM, without a zone")
+            else
+              local = Time.local
+              Time.utc(local.year, local.month, local.day, local.hour, local.minute)
+            end
+      path = positional[1]
+      if positional[0] == "due"
+        with_reader(path) do |db|
+          notes = Notes.new(db.db)
+          stdout.print Recipe::Schedule.render_pending(
+            Recipe::Schedule.pending(notes, Recipe::Acceptance.new(db.db, notes), Recipe::Schedule::TableRunLog.new(db.db), now))
+        end
+      else
+        with_reader(path) { |_| }
+        with_database(path) do |db|
+          notes = Notes.new(db.db)
+          done = Recipe::Schedule.run_due(notes, Recipe::Acceptance.new(db.db, notes), Recipe::Schedule::TableRunLog.new(db.db), now)
+          db.save
+          stdout.print Recipe::Schedule.render_done(done)
+        end
+      end
+      OK
     end
 
     private def self.stats(argv : Array(String), stdout : IO, stderr : IO) : Int32

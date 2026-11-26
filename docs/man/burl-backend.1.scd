@@ -17,6 +17,7 @@ burl-backend - headless CLI against a .burl notes database
 *burl-backend* *audit-drains* _PATH_++
 *burl-backend* *repair-guidance* _PATH_ [--keep=_HASH_]++
 *burl-backend* *stats* _PATH_++
+*burl-backend* *recipes* (due|run-due) _PATH_ [--now=_YYYY-MM-DDTHH:MM_]++
 *burl-backend* *tasks* _PATH_ [--note=_ID_] [--project=_NAME_] [--context=_NAME_] [--done=true|false] [--due-before=_YYYY-MM-DD_] [--source=todotxt|markdown]++
 *burl-backend* *export* _PATH_ _NOTE_ [--depth=_N_|--depth=all]++
 *burl-backend* *publish-html* _PATH_ _DIRECTORY_ [--root=_NOTE_] [--depth=_N_|--depth=all] [--links=relative|absolute] [--base-url=_URL_]++
@@ -125,6 +126,23 @@ assistant: *burl-mcp*(1) offers no tool that merges or resolves.
 	Opens _PATH_ read-only and changes nothing in it,
 	though SQLite may leave an empty _PATH_-wal and a _PATH_-shm beside it.
 	Exits *LOST* (3) when it finds a note that was, or may have been, lost.
+
+*recipes due* _PATH_ [--now=_YYYY-MM-DDTHH:MM_]
+	List the scheduled recipes with an occurrence due now: accepted on
+	this machine, with a *When* line, whose latest occurrence has no run
+	record. Only the latest occurrence is ever due, so a notebook left
+	closed for a week lists one. It writes nothing and refuses a notebook
+	older than this burl's format in one line, without upgrading it.
+	*--now* pins the clock, written without a zone; the default is this
+	machine's local time.
+
+*recipes run-due* _PATH_ [--now=_YYYY-MM-DDTHH:MM_]
+	Run what *recipes due* lists and record each in the notebook: *ran*,
+	*skipped* (a late occurrence of a recipe with a *Skip if missed*
+	line) or *failed* (the recipe no longer plans, or a step failed; what
+	it wrote is kept, and it is not tried again). A run's *{today}* is the
+	occurrence's own date. This is the entry point for a timer you write
+	yourself; burl-ui does the same when it is open.
 
 *repair-guidance* _PATH_ [--keep=_HASH_]
 	Find a note whose guidance a merge doubled: two versions of it, every

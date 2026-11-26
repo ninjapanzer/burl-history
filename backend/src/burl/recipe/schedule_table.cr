@@ -82,3 +82,29 @@ module Burl
     end
   end
 end
+
+module Burl
+  module Recipe
+    module Schedule
+      # `recipes run-due` prints one line per occurrence it ran or skipped:
+      #
+      #     2026-11-26T07:00  ran      Tidy the inbox (2 changes)
+      #     2026-11-26T07:00  skipped  Tidy the inbox (skip if missed)
+      #     2026-11-26T07:00  failed   Tidy the inbox: 1 problem
+      def self.render_done(done : Array(Done)) : String
+        return "nothing is due\n" if done.empty?
+        String.build do |io|
+          done.each do |d|
+            io << d.scheduled_for << "  " << d.outcome.ljust(7) << "  " << d.title
+            case d.outcome
+            when "ran"     then io << " (" << d.written << (d.written == 1 ? " change)" : " changes)")
+            when "skipped" then io << " (" << d.reason << ")"
+            else                io << ": " << d.reason
+            end
+            io << '\n'
+          end
+        end
+      end
+    end
+  end
+end

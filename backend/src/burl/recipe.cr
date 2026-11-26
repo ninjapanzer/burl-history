@@ -58,6 +58,7 @@ end
 
 require "./recipe/phrase"
 require "./recipe/schedule"
+require "./recipe/schedule_rule"
 require "./recipe/document"
 require "./recipe/vocabulary"
 require "./recipe/graph"

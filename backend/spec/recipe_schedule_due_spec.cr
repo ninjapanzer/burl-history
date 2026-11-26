@@ -1,0 +1,60 @@
+require "./spec_helper"
+
+# Plan 430, slice 6 (ADR-0061): when a `When` line's latest occurrence was.
+# Times are wall-clock and zone-less: `Time.utc` is only a carrier for the
+# fields. 2026-11-26 is a Thursday. Each example says what was predicted.
+
+private def at(y, mo, d, h = 0, mi = 0)
+  Time.utc(y, mo, d, h, mi)
+end
+
+private def latest(text : String, now : Time) : String?
+  rule = Burl::Recipe::Schedule::Rule.parse(text)
+  rule.try(&.latest(now)).try { |t| Burl::Recipe::Schedule.stamp(t) }
+end
+
+describe Burl::Recipe::Schedule::Rule do
+  # Predicted: a day starts at 00:00 of the local date, so any time that
+  # day answers that day; the stamp has no zone.
+  it "reads 'a day starts' as 00:00 of the date" do
+    latest("a day starts", at(2026, 11, 26, 9, 12)).should eq("2026-11-26T00:00")
+  end
+
+  # Predicted: before today's 07:00 the latest is the previous weekday's;
+  # on a Saturday it is Friday's; on or after 07:00 it is today's.
+  it "finds the latest weekday occurrence" do
+    latest("every weekday at 07:00", at(2026, 11, 26, 6, 0)).should eq("2026-11-25T07:00")
+    latest("every weekday at 07:00", at(2026, 11, 26, 7, 0)).should eq("2026-11-26T07:00")
+    latest("every weekday at 07:00", at(2026, 11, 28, 10, 0)).should eq("2026-11-27T07:00")
+  end
+
+  # Predicted: a named day, a weekend and a bare `every day` (00:00).
+  it "finds the latest named-day, weekend and daily occurrence" do
+    latest("every monday at 07:00", at(2026, 11, 26, 9, 0)).should eq("2026-11-23T07:00")
+    latest("Every Weekend", at(2026, 11, 26, 9, 0)).should eq("2026-11-22T00:00")
+    latest("every day", at(2026, 11, 26, 9, 0)).should eq("2026-11-26T00:00")
+  end
+
+  # Predicted: cron fields; a step, a day of month, and both day fields
+  # restricted (either matches, as cron does: the 13th or a Friday).
+  it "finds the latest cron occurrence" do
+    latest(%(cron "0 7 * * 1-5"), at(2026, 11, 28, 10, 0)).should eq("2026-11-27T07:00")
+    latest(%(cron "*/15 * * * *"), at(2026, 11, 26, 9, 12)).should eq("2026-11-26T09:00")
+    latest(%(cron "30 8 1 * *"), at(2026, 11, 26, 9, 0)).should eq("2026-11-01T08:30")
+    latest(%(cron "0 7 13 * 5"), at(2026, 11, 26, 9, 0)).should eq("2026-11-20T07:00")
+    latest(%(cron "0 7 * * 7"), at(2026, 11, 26, 9, 0)).should eq("2026-11-22T07:00")
+  end
+
+  # Predicted: a line the linter would mark reads as no schedule at all.
+  it "reads nothing from a line that is not a schedule" do
+    latest("every fortnight", at(2026, 11, 26)).should be_nil
+    latest("every monday at 7", at(2026, 11, 26)).should be_nil
+    latest(%(cron "0 7 * *"), at(2026, 11, 26)).should be_nil
+    latest("", at(2026, 11, 26)).should be_nil
+  end
+
+  # Predicted: a cron that never matches (31 February) is nil, not a hang.
+  it "gives up on a cron that cannot match within a year" do
+    latest(%(cron "0 0 31 2 *"), at(2026, 11, 26)).should be_nil
+  end
+end

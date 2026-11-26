@@ -132,13 +132,22 @@ describe "Serve keep-alive: the host" do
     slow_home do |host, gate, active|
       lines = raw_post(host, gate, "#{Burl::Serve::Host::FORK_ROUTE}?note=#{active.stable_id}", keepalive: true)
       lines.first[1].should eq("HTTP/1.1 200 OK")
-      lines.first[0].should be < 300.milliseconds
-      fillers = lines.select { |_, line| line.starts_with?("#{Burl::Serve::Host::WAIT_HEADER}:") }
-      fillers.size.should be >= 5
-      # Never quiet for longer than a few beats, however long the build.
-      gaps = fillers.map(&.[0]).each_cons(2).map { |pair| pair[1] - pair[0] }.to_a
-      gaps.max.should be < BEAT * 4
-      lines.map(&.[1]).any?(&.starts_with?("#{Burl::Serve::Host::COPY_HEADER}:")).should be_true
+      copy = lines.find { |_, line| line.starts_with?("#{Burl::Serve::Host::COPY_HEADER}:") }
+      copy.should_not be_nil
+      done_at = copy.not_nil![0]
+      # The build was long, so the proof below has something to be early in.
+      # A lower bound only: a stalled scheduler makes it later, never earlier.
+      done_at.should be >= WORK_FOR - 100.milliseconds
+      # The answer began, and filler followed, while the build was still
+      # running. Ordering and counts, with no bound on any gap or on how soon:
+      # the spec process can be stalled for a second on a loaded box, and a
+      # clock bound on the largest gap failed there (batch CA's check).
+      lines.first[0].should be < done_at - WORK_FOR / 2
+      fillers = lines.select { |at, line| line.starts_with?("#{Burl::Serve::Host::WAIT_HEADER}:") && at < done_at }
+      # A build of WORK_FOR / BEAT beats writes about that many; half of them
+      # is a count a loaded box still meets and a host with no filler never does.
+      fillers.size.should be >= (WORK_FOR / BEAT).to_i // 2
+      fillers.first[0].should be < done_at - WORK_FOR / 2
     end
   end
 

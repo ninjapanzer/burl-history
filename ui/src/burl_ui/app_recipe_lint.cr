@@ -56,7 +56,7 @@ module Burl
       # recipe note, in every mode, on `#body_gutter_w`'s rule (by format,
       # never mode). A markdown note's fences use the gutter it has.
       def recipe_gutter? : Bool
-        @body_format == Burl::Recipe::FORMAT || (todo_lint_shown? && !@recipe_lint_all.empty?)
+        @body_format == Burl::Recipe::FORMAT || (todo_lint_shown? && !@recipe_lint_all.empty?) || todo_gutter?
       end
 
       # The slots `#body_rows` adds after the remark cards'.
@@ -65,7 +65,12 @@ module Burl
       end
 
       def recipe_lint_issues : Array(Burl::Recipe::Issue)
-        @recipe_lint_rows.values.flatten
+        @recipe_lint_rows.values.flatten + @drawn_todo_marks
+      end
+
+      # The reason rows the last frame laid out, in either view.
+      def recipe_reason_row_count : Int32
+        recipe_lint_slots.sum(&.rows) + @drawn_todo_reason_rows
       end
 
       # Before the plain path lays the body out: the marks for the text
@@ -238,7 +243,13 @@ module Burl
       # spells every verb on it) is read whole, never clipped at the edge.
       private def recipe_reason_lines(row : Int32) : Array(String)
         text = (@recipe_lint_rows[row]? || [] of Burl::Recipe::Issue).map(&.message).join(' ')
-        room = {body_text_x + body_text_width - recipe_reason_x(row), 80}.max
+        wrap_lint_reason(text, {body_text_x + body_text_width - recipe_reason_x(row), 80}.max)
+      end
+
+      # `text` wrapped at word breaks to `room` pixels in the chrome font:
+      # one entry per row. The editing view's reasons and the todo.txt
+      # reading view's share it.
+      private def wrap_lint_reason(text : String, room : Int32) : Array(String)
         lines = [""]
         text.split(' ').each do |word|
           trial = lines[-1].empty? ? word : "#{lines[-1]} #{word}"

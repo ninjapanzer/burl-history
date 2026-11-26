@@ -8851,3 +8851,6 @@ recipe-sched-missed	recipe-accept	4	1280x800
 recipe-sched-history	recipe-accept,recipe-schedule	4	1280x800
 # Plan 430 slice 6 (ADR-0061; frame sched-6, editing view): lint mark E on a todo.txt line that schedules an unaccepted recipe.
 todo-lint-unaccepted	edit-body	4	1280x800
+# Plan 430 slice 6b (frames todo6b-1-gutter, todo6b-3-wrapped): lint mark E in a todo.txt note's reading view.
+todo-lint-unaccepted-read	-	4	1280x800
+todo-lint-unaccepted-wrapped	-	4

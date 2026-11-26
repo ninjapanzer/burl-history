@@ -21,7 +21,7 @@ module Burl
                 end
               end
             end
-            j.field "reason_rows", recipe_lint_slots.sum(&.rows)
+            j.field "reason_rows", recipe_reason_row_count
             j.field "run" { manifest_recipe_run(j) }
             # The completer: whether it is up, at a step or a slot, each
             # row as `text  detail` (the detail after two spaces, none when

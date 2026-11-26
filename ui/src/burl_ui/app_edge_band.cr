@@ -42,7 +42,7 @@ module Burl
         return unless ShaderFeature.on?
         return unless EdgeBand.edge?(name)
         refresh_edge_bindings!
-        shader_name = bind_preview_for(name) || @edge_bindings[name]? || return
+        shader_name = bind_preview_for(name) || EdgeBand.binding_for(@edge_bindings, name) || return
         shader = icon_shader(shader_name) || return
         bx, by, bw, bh = EdgeBand.rect(x, y, w, h)
         return if bw < 1 || bh < 1

@@ -8810,3 +8810,12 @@ markdown-table-columns-remove-offer	expand-all,down,down,edit-body,clipboard:# R
 # six-line paste that comes to nine.
 import-fork-link-4	right-click:120:35,popup-down,popup-down,popup-down,popup-down,popup-down,popup-down,popup-enter,browse-confirm,open-database,browse-down,browse-down,browse-open,edit-body,select-all,clipboard:edited in the fork,paste,escape,open-database,browse-down,browse-open,import-copy,browse-down,browse-down,browse-open	4	1000x700
 import-fork-link-many	right-click:120:35,popup-down,popup-down,popup-down,popup-down,popup-down,popup-down,popup-enter,browse-confirm,open-database,browse-down,browse-down,browse-open,edit-body,select-all,clipboard:one\ntwo\nthree\nfour\nfive\nsix,paste,escape,open-database,browse-down,browse-open,import-copy,browse-down,browse-down,browse-open	4	1000x700
+
+# Plan 1857 DECOR-BIND (#250, 2026-09-25): a binding on `panel` or `panel.<mode>` reaches
+# that panel's border, and `context.header_rule` can be bound. The help panel stands for any
+# panel, as in edge-border-drift. The third is the absence control: another panel's name
+# paints nothing here.
+edge-bind-panel	edge-shader:drift,shader-feature-on,expand-all,down,help	30	1280x800
+edge-bind-panel-mode	edge-shader:drift,shader-feature-on,expand-all,down,help	30	1280x800
+edge-bind-other-panel	edge-shader:drift,shader-feature-on,expand-all,down,help	30	1280x800
+edge-header-rule	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800

@@ -179,7 +179,10 @@ describe Burl::Database do
           # `WITHOUT ROWID` table whose primary key is the table itself, so no
           # `sqlite_autoindex_*` is listed for it. `published_copies.holder` is
           # a column, not an object.
-          objects.should eq(104)
+          #
+          # 104 -> 106 with v38 (plan 411, F4b): `key_revocations` and the
+          # `sqlite_autoindex_*` its composite primary key lists.
+          objects.should eq(106)
         ensure
           db.close
         end
@@ -295,11 +298,11 @@ describe Burl::Database do
           DB.open("sqlite3://#{created}?mode=ro") do |db|
             db.scalar("SELECT count(*) FROM sqlite_schema WHERE sql LIKE '%--%'").as(Int64).should eq(0)
           end
-          # The commented source is 102 pages and the stripped one 96
-          # (measured with sqlite3 on schema.sql at v37); what `.create`
+          # The commented source is 104 pages and the stripped one 98
+          # (measured with sqlite3 on schema.sql at v38); what `.create`
           # adds beyond the script is the same either way, so the
           # difference is the stripped comments and nothing else.
-          sqlite_image_bytes(commented).should eq(102_i64 * 4096)
+          sqlite_image_bytes(commented).should eq(104_i64 * 4096)
           (sqlite_image_bytes(commented) - sqlite_image_bytes(created)).should eq(6_i64 * 4096)
         end
       end

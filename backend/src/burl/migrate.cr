@@ -304,7 +304,13 @@ module Burl
     # rehash, and both are structure older builds do not declare, so every
     # burl at 36 or older opens a v37 file read-only (ADR-0025). See
     # `#to_v37`.
-    CURRENT_VERSION = 37
+    #
+    # **38 is a key revocation** (plan 411, SLICE F4b, note 1862): the table
+    # `key_revocations`, new and empty, one row per signed revocation of a
+    # machine's key. Outside the hash, so no rehash, and structure older
+    # builds do not declare, so every burl at 37 or older opens a v38 file
+    # read-only (ADR-0025). See `#to_v38`.
+    CURRENT_VERSION = 38
 
     # The format a `.burl` is stamped with, read off its SQLite header
     # (`PRAGMA user_version` is the four big-endian bytes at offset 60),
@@ -787,6 +793,9 @@ module Burl
               # served fork. Both outside the hash, so anywhere relative to
               # the rehash.
               migrated = true if step(span, "v37") { to_v37(conn) }
+              # v38 (plan 411, F4b): `key_revocations`. A new table outside
+              # the hash, so anywhere relative to the rehash.
+              migrated = true if step(span, "v38") { to_v38(conn) }
               # The `burl-note-v2` -> `burl-note-v3` rehash (ticket #169),
               # and **it has no version number at all** -- not even a
               # skipped one. See `#live_tree_current?` for why the tag on
@@ -4208,6 +4217,16 @@ module Burl
       changed
     end
 
+    # Plan 411, SLICE F4b: `key_revocations`, created empty when absent
+    # and nothing else. The DDL is `IDENTITY_DDL`'s, so a migrated file and
+    # a fresh one store the same text, which is what a drain compares. The
+    # guard asks the schema, not the number (ADR-0025).
+    private def self.to_v38(conn : DB::Connection) : Bool
+      return false if table?(conn, "key_revocations")
+      conn.exec IDENTITY_DDL["key_revocations"]
+      true
+    end
+
     # A recipe runs only once a person on this machine has accepted its
     # text (Paul, 2026-10-11: "Yes, per machine, as guidance is"). The
     # table is `guidance_acceptance`'s shape and follows its travel rule:
@@ -4400,6 +4419,16 @@ module Burl
             signature       BLOB NOT NULL,
             created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             PRIMARY KEY (root_hash, key_fingerprint, signature)
+        ) STRICT
+        SQL
+      "key_revocations" => <<-SQL,
+        CREATE TABLE key_revocations (
+            revoker_fingerprint TEXT NOT NULL,
+            revoked_fingerprint TEXT NOT NULL,
+            signature           BLOB NOT NULL CHECK (length(signature) = 64),
+            created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+            PRIMARY KEY (revoker_fingerprint, revoked_fingerprint, signature),
+            CHECK (revoker_fingerprint <> revoked_fingerprint)
         ) STRICT
         SQL
     }

@@ -1608,6 +1608,20 @@ CREATE TABLE root_signatures (
     PRIMARY KEY (root_hash, key_fingerprint, signature)
 ) STRICT;
 
+-- One machine root's signed statement that another's key is ended (F4b,
+-- note 1862). It counts when its revoker holds a complete pair in
+-- `cross_signatures` with the key it names; a row that does not verify, or
+-- whose revoker has no pair, is skipped when read, as a junk half is. No
+-- notebook column: the notebook id is inside what is signed.
+CREATE TABLE key_revocations (
+    revoker_fingerprint TEXT NOT NULL,
+    revoked_fingerprint TEXT NOT NULL,
+    signature           BLOB NOT NULL CHECK (length(signature) = 64),
+    created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (revoker_fingerprint, revoked_fingerprint, signature),
+    CHECK (revoker_fingerprint <> revoked_fingerprint)
+) STRICT;
+
 -- ------------------------------------------ live-write conflicts (#338)
 --
 -- The *other* kind of conflict, and it is deliberately not the table
@@ -2332,4 +2346,9 @@ CREATE TRIGGER objects_keep_annotated BEFORE DELETE ON objects
 -- `published_copies.holder`. Nothing hashed moves, so nothing rehashes. This
 -- line and `Migrate::CURRENT_VERSION` moved in the same edit as the table and
 -- the column.
-PRAGMA user_version = 37;
+--
+-- **38 is a key revocation** (plan 411, SLICE F4b): `key_revocations`, new
+-- and empty, outside the hash. Nothing hashed moves, so nothing rehashes.
+-- This line and `Migrate::CURRENT_VERSION` moved in the same edit as the
+-- table.
+PRAGMA user_version = 38;

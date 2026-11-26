@@ -106,3 +106,40 @@ describe "Burl::Recipe::Schedule.parse_now" do
     Burl::Recipe::Schedule.parse_now("").should be_nil
   end
 end
+
+describe "Burl::Recipe::Schedule.pending" do
+  # Predicted: of three recipes (a schedule, none, an unaccepted one) only
+  # the accepted scheduled one is pending; once any machine's record of
+  # the occurrence exists it is not; and the next morning's occurrence is
+  # pending again. The accepted_at floor is the real acceptance row's: a
+  # recipe accepted just now is not due for an occurrence before now.
+  it "lists accepted, scheduled, unrecorded recipes only" do
+    with_test_db do |db|
+      notes = Burl::Notes.new(db.db)
+      daily = notes.create(nil, "Daily", body: "Recipe: r\n  When every day at 07:00\n  Archive [[Inbox]]", format: "recipe")
+      plain = notes.create(nil, "Plain", body: "Recipe: r\n  Archive [[Inbox]]", format: "recipe")
+      notes.create(nil, "Waiting", body: "Recipe: r\n  When every day\n  Archive [[Inbox]]", format: "recipe")
+      notes.create(nil, "Inbox")
+      acceptance = Burl::Recipe::Acceptance.new(db.db, notes, "device-a")
+      acceptance.accept!(daily.id)
+      acceptance.accept!(plain.id)
+      log = Burl::Recipe::Schedule::MemoryRunLog.new
+      # Accepted "now" in real time, so a clock far ahead has a due occurrence
+      # after the floor.
+      future = Time.utc(2099, 1, 5, 9, 0)
+      list = Burl::Recipe::Schedule.pending(notes, acceptance, log, future)
+      list.map(&.note.title).should eq(["Daily"])
+      list[0].due.scheduled_for.should eq("2099-01-05T07:00")
+      list[0].due.late.should be_true
+      # Predicted: one fixed-column line per occurrence; a sentence when none.
+      Burl::Recipe::Schedule.render_pending(list).should eq("2099-01-05T07:00  run   late     Daily\n")
+      Burl::Recipe::Schedule.render_pending([] of Burl::Recipe::Schedule::Pending).should eq("nothing is due\n")
+      log.add(Burl::Recipe::Schedule::RunRecord.new(daily.stable_id, "2099-01-05T07:00", "device-b", "ran", "x"))
+      Burl::Recipe::Schedule.pending(notes, acceptance, log, future).should be_empty
+      Burl::Recipe::Schedule.pending(notes, acceptance, log, Time.utc(2099, 1, 6, 7, 1)).map(&.note.title).should eq(["Daily"])
+      # A clock before the acceptance: the occurrence is older than the floor.
+      Burl::Recipe::Schedule.pending(notes, acceptance, log, Time.utc(2000, 1, 1, 9, 0)).should be_empty
+    end
+  end
+end
+

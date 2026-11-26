@@ -8842,3 +8842,9 @@ edge-header-rule	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
 edge-preview-help	edge-shader:drift,shader-feature-on,expand-all,down,decorate,decorate-panels,decorate-panels-down,decorate-panels-choose,click:640:390,bind-down	30	1280x800
 edge-preview-panel	edge-shader:drift,shader-feature-on,expand-all,down,decorate,decorate-panels,decorate-panels-choose,bind-down	30	1280x800
 edge-preview-none	edge-shader:drift,shader-feature-on,expand-all,down,decorate,decorate-panels,decorate-panels-choose	30	1280x800
+# Plan 430 slice 6 (ADR-0061; frames sched-1 to sched-4): the RUN bar's schedule status for an accepted recipe
+# with a When line, on the harness's Sunday 14:32: nothing run yet, ran on time, ran late, and skipped.
+recipe-sched-new	recipe-accept	4	1280x800
+recipe-sched-ran	recipe-accept	4	1280x800
+recipe-sched-ran-late	recipe-accept	4	1280x800
+recipe-sched-missed	recipe-accept	4	1280x800

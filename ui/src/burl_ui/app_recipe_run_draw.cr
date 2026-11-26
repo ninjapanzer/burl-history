@@ -285,7 +285,9 @@ module Burl
         text = @body_editor.text
         count = Burl::Recipe.lint(text, @body_format || "", recipe_vocabulary(id, text), id).size
         return Burl::Recipe::Run.problems(count) if count > 0
-        return "accepted on this machine" if recipe_accepted?
+        if recipe_accepted?
+          return recipe_schedule_status || "accepted on this machine"
+        end
         recipe_changed_verb ? RUN_VERB_CHANGED : "not accepted"
       end
 

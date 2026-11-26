@@ -1,6 +1,7 @@
 require "./app"
 require "./app_recipe_lint"
 require "./app_recipe_run_draw"
+require "./app_recipe_schedule"
 
 module Burl
   module UI

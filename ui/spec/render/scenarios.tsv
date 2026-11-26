@@ -8855,3 +8855,4 @@ todo-lint-unaccepted	edit-body	4	1280x800
 todo-lint-unaccepted-read	-	4	1280x800
 todo-lint-unaccepted-wrapped	-	4
 todo-lint-accepted-read	recipe-accept,down	4	1280x800
+todo-lint-read-then-edit	frame:3,edit-body	8	1280x800

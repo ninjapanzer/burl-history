@@ -65,12 +65,12 @@ module Burl
       end
 
       def recipe_lint_issues : Array(Burl::Recipe::Issue)
-        @recipe_lint_rows.values.flatten + @drawn_todo_marks
+        @recipe_lint_rows.values.flatten + (todo_reading_marks? ? @drawn_todo_marks : [] of Burl::Recipe::Issue)
       end
 
       # The reason rows the last frame laid out, in either view.
       def recipe_reason_row_count : Int32
-        recipe_lint_slots.sum(&.rows) + @drawn_todo_reason_rows
+        recipe_lint_slots.sum(&.rows) + (todo_reading_marks? ? @drawn_todo_reason_rows : 0)
       end
 
       # Before the plain path lays the body out: the marks for the text

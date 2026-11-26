@@ -220,3 +220,32 @@ describe "Burl::Identity::Link key revocation (F4b)" do
     end
   end
 end
+
+# Plan 411 F4b, AC 1: ending a key un-reads its lines, old and new alike, and an
+# alias reads as yours only through its root (`Attribution.line_author` asks
+# `yours?` of the root that certified it), so an ended root takes its aliases
+# with it. The alias path is `yours?` on the root's fingerprint, which is what
+# this asks.
+describe "who reads as yours after a key is ended (F4b)" do
+  it "stops counting an ended machine's key as yours, and keeps this machine's own" do
+    rev_machines(%w[lenovo mac]) do |(lenovo, mac)|
+      rev_file([lenovo, mac]) do |db|
+        saved = Burl::Attribution.identity
+        Burl::Attribution.identity = lenovo.store
+        begin
+          rev_link(db, lenovo, mac)
+          Burl::Attribution.yours?(db.db, mac.fp).should be_true
+          Burl::Attribution.yours?(db.db, lenovo.fp).should be_true
+
+          Burl::Identity::Link.revoke_key!(db.db, lenovo.signer, mac.fp)
+
+          Burl::Attribution.yours?(db.db, mac.fp).should be_false
+          # Home's own key is the file's own: it still reads as yours.
+          Burl::Attribution.yours?(db.db, lenovo.fp).should be_true
+        ensure
+          Burl::Attribution.identity = saved
+        end
+      end
+    end
+  end
+end

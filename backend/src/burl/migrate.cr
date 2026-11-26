@@ -4222,9 +4222,20 @@ module Burl
     # a fresh one store the same text, which is what a drain compares. The
     # guard asks the schema, not the number (ADR-0025).
     private def self.to_v38(conn : DB::Connection) : Bool
-      return false if table?(conn, "key_revocations")
-      conn.exec IDENTITY_DDL["key_revocations"]
-      true
+      changed = false
+      unless table?(conn, "key_revocations")
+        conn.exec IDENTITY_DDL["key_revocations"]
+        changed = true
+      end
+      # Plan 430, slice 6 (ADR-0061): `recipe_runs`, one row per run of one
+      # occurrence of a scheduled recipe, created empty when absent. Outside
+      # the hash, and carried by a drain as an identity table (`IDENTITY_KEYS`
+      # says which columns make a row).
+      unless table?(conn, "recipe_runs")
+        conn.exec IDENTITY_DDL["recipe_runs"]
+        changed = true
+      end
+      changed
     end
 
     # A recipe runs only once a person on this machine has accepted its
@@ -4359,12 +4370,6 @@ module Burl
     # makes every drain of a file it migrated refuse. That failure is loud:
     # each drain example in `identity_schema_spec` goes red (mutant g5,
     # ID1-SCHEMA-GUARD; burl-support's design note).
-    # A table whose rows are the same row when this key matches, whatever
-    # its other columns say (`Import.identity_missing_rows`). A table not
-    # named here is keyed on every column but `at` and `created_at`, which
-    # is what every identity table before `recipe_runs` is.
-    IDENTITY_KEYS = {} of String => Array(String)
-
     IDENTITY_DDL = {
       "attribution_writes" => <<-SQL,
         CREATE TABLE attribution_writes (
@@ -4437,6 +4442,29 @@ module Burl
             CHECK (revoker_fingerprint <> revoked_fingerprint)
         ) STRICT
         SQL
+      "recipe_runs" => <<-SQL,
+        CREATE TABLE recipe_runs (
+            recipe_stable_id TEXT NOT NULL,
+            scheduled_for    TEXT NOT NULL,
+            device           TEXT NOT NULL,
+            outcome          TEXT NOT NULL CHECK (outcome IN ('ran', 'skipped', 'failed')),
+            ran_at           TEXT NOT NULL,
+            recipe_hash      BLOB NOT NULL,
+            detail           TEXT NOT NULL DEFAULT '{}',
+            PRIMARY KEY (recipe_stable_id, scheduled_for, device)
+        ) STRICT
+        SQL
+    }
+
+    # A table whose rows are the same row when this key matches, whatever
+    # its other columns say (`Import.identity_missing_rows`). A table not
+    # named here is keyed on every column but `at` and `created_at`, which
+    # is what every identity table before `recipe_runs` is. `recipe_runs`
+    # (plan 430 slice 6, ADR-0061): two machines' rows for one occurrence
+    # are two rows, and one machine's row is one row, whatever its `detail`
+    # or clock says.
+    IDENTITY_KEYS = {
+      "recipe_runs" => %w[recipe_stable_id scheduled_for device],
     }
 
     # `merge_conflicts` rebuilt, because its UNIQUE has to take the cell

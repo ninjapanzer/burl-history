@@ -221,8 +221,8 @@ describe "Burl::Migrate to v37 (ADR-0059)" do
       raw(path) do |db|
         # A new table is one object to the guard, not its columns; a new column
         # of a table it knows is one object.
-        # v38's `key_revocations` is later than the step under test.
-        extra = (declared(db) - v36_declared).reject { |name| name.starts_with?("column notebook_identity.") || name.includes?("key_revocations") }
+        # v38's `key_revocations` and `recipe_runs` are later than the step under test.
+        extra = (declared(db) - v36_declared).reject { |name| name.starts_with?("column notebook_identity.") || name.includes?("key_revocations") || name.includes?("recipe_runs") }
         extra.to_a.sort.should eq(["column published_copies.holder", "table notebook_identity"])
       end
     end

@@ -1622,6 +1622,27 @@ CREATE TABLE key_revocations (
     CHECK (revoker_fingerprint <> revoked_fingerprint)
 ) STRICT;
 
+-- One run of one occurrence of a scheduled recipe (plan 430, slice 6,
+-- ADR-0061). The occurrence is (`recipe_stable_id`, `scheduled_for`), the
+-- scheduled local time written without a zone, `2026-11-26T07:00`; a run is
+-- that occurrence on one `device`. Two machines that both ran an occurrence
+-- while apart leave two rows, and a drain adds the other's by set union
+-- (`Migrate::IDENTITY_KEYS`); the occurrence is done when any row exists.
+-- `ran_at` is that machine's clock, for display only: nothing orders by it.
+-- `recipe_hash` is the text and reach it ran under (`Acceptance`'s
+-- fingerprint). `detail` is JSON: what a run wrote, or why it skipped or
+-- failed. Outside the hash.
+CREATE TABLE recipe_runs (
+    recipe_stable_id TEXT NOT NULL,
+    scheduled_for    TEXT NOT NULL,
+    device           TEXT NOT NULL,
+    outcome          TEXT NOT NULL CHECK (outcome IN ('ran', 'skipped', 'failed')),
+    ran_at           TEXT NOT NULL,
+    recipe_hash      BLOB NOT NULL,
+    detail           TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (recipe_stable_id, scheduled_for, device)
+) STRICT;
+
 -- ------------------------------------------ live-write conflicts (#338)
 --
 -- The *other* kind of conflict, and it is deliberately not the table
@@ -2351,4 +2372,8 @@ CREATE TRIGGER objects_keep_annotated BEFORE DELETE ON objects
 -- and empty, outside the hash. Nothing hashed moves, so nothing rehashes.
 -- This line and `Migrate::CURRENT_VERSION` moved in the same edit as the
 -- table.
+--
+-- **38 also carries a recipe run** (plan 430, slice 6, ADR-0061):
+-- `recipe_runs`, new and empty, outside the hash. Paul ruled that v38 carries
+-- both tables and ships once.
 PRAGMA user_version = 38;

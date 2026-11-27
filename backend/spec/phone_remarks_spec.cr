@@ -171,7 +171,9 @@ describe "Burl::PhoneEngine remarks (plan 1507, slice REMARKS)" do
         begin
           rows = remark_rows(engine.db)
           rows.map { |r| {r[2], r[3]} }.should eq([{"on a doomed line", true}])
-          Burl::Notes.new(engine.db.db).blocks.of(plan_id(engine.db)).map(&.text).should eq(["keep this line"])
+          phone_lines = Burl::Notes.new(engine.db.db).blocks.of(plan_id(engine.db)).map(&.text)
+          phone_lines.should_not contain("drop this line")
+          phone_lines.should eq(Burl::Notes.new(home.db).blocks.of(home_plan).map(&.text))
           Burl::PhoneEngine.remarks_waiting_at(path).should eq(1)
         ensure
           engine.close

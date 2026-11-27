@@ -2,6 +2,6 @@
 # a fire sticker, with its caption, mid-play (a once-sticker of 8 frames at
 # 80 ms: 0.64 s).
 mode Tree
-stamps fire drawn, picture drawn
+stamps fire drawn, picture drawn captioned
 # No forced_repaints rule: placing writes an attachment, so the footer's
 # autosave countdown redraws every frame and the gate never has to force one.

@@ -71,12 +71,14 @@ module Burl
 
       # A caption at a sticker's foot: one line in burl's own font on a
       # translucent band, shrunk to fit and then cut (`CaptionFit`).
-      private def paint_stamp_caption(caption : String?, x : Int32, y : Int32, side : Int32) : Nil
-        text = caption || return
-        fit = CaptionFit.fit(text, side - 4) { |t, size| measure_text(t, size) } || return
+      # True when it drew one.
+      private def paint_stamp_caption(caption : String?, x : Int32, y : Int32, side : Int32) : Bool
+        text = caption || return false
+        fit = CaptionFit.fit(text, side - 4) { |t, size| measure_text(t, size) } || return false
         band = fit.size + 4
         Raylib.draw_rectangle(x, y + side - band, side, band, CAPTION_BAND)
         draw_text(fit.text, x + (side - measure_text(fit.text, fit.size)) // 2, y + side - band + 2, fit.size, Chrome.ink)
+        true
       end
 
       # The texture for `hash`, loaded on first use, or nil when the file

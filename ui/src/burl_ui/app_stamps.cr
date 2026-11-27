@@ -37,6 +37,9 @@ module Burl
       # render rules' witness that a picture sticker's row is never
       # resolved as a shader (`stamp_shader_asked picture no`).
       @stamp_shader_asks = Set(String).new
+      # Whether the last `#paint_stamp` drew a caption: read off the draw
+      # itself, so the manifest says what was drawn and not what should be.
+      @stamp_caption_drew = false
 
       # The live stamps of the note the body shows, or none.
       private def live_stamps : Array(Burl::Stamps::Stamp)
@@ -112,7 +115,8 @@ module Burl
           x, y, side = stamp_screen_rect(stamp)
           next unless stamp_on_page?(x, y, side)
           drew = paint_stamp(stamp.shader, stamp.image_hash, stamp.caption, stamp.lineage, stamp.animation, x, y, side)
-          @stamps_drawn << "#{stamp.shader} #{drew ? "drawn" : "waiting"}"
+          captioned = @stamp_caption_drew
+          @stamps_drawn << "#{stamp.shader} #{drew ? "drawn" : "waiting"}#{captioned ? " captioned" : ""}"
         end
         draw_stamp_hover
         Raylib.end_scissor_mode
@@ -135,7 +139,11 @@ module Burl
                else
                  paint_shader_stamp(shader, clock_key, animation, x, y, side, starter)
                end
-        paint_stamp_caption(caption, x, y, side)
+        # A caption is part of its sticker: a sticker that waits for Enable
+        # shows nothing, its caption included (the coordinator's ruling,
+        # 2026-11-27, A; found on the real-display pass as a caption floating
+        # alone over a waiting fire sticker).
+        @stamp_caption_drew = drew && paint_stamp_caption(caption, x, y, side)
         drew
       end
 
@@ -207,7 +215,8 @@ module Burl
         j.field "stamp_shader_asks" { j.array { @stamp_shader_asks.to_a.sort!.each { |s| j.string s } } }
       end
 
-      # The `stamp-place:<shader>:<x>:<y>:<animation>:<size>` step: pins a
+      # The `stamp-place:<shader>:<x>:<y>:<animation>:<size>[:<caption>]` step
+      # (underscores in the caption stand for spaces): pins a
       # stamp at (`x`, `y`), in eighths of a cell, on the note the body shows,
       # with the time pinned. Run after the shader is in the file and
       # `shader-feature-on` has adopted it.
@@ -226,10 +235,10 @@ module Burl
       end
 
       def place_stamp_for_scenario!(args : String) : Nil
-        shader, x, y, animation, size = args.split(':')
+        shader, x, y, animation, size, caption = (args.split(':') + [""]).first(6)
         id = @body_note_id || raise ArgumentError.new("stamp-place: no note is shown")
         Burl::Stamps.new(@db.db).place(id, shader, x.to_i, y.to_i, animation, size.to_i,
-          at: "2026-01-01T00:00:00.000Z")
+          caption: caption.tr("_", " ").presence, at: "2026-01-01T00:00:00.000Z")
       end
     end
   end

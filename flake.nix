@@ -211,6 +211,25 @@
                 # keys a second; each queue is an int array, 2 KB.
                 NIX_CFLAGS_COMPILE = (old.NIX_CFLAGS_COMPILE or "")
                   + " -DMAX_CHAR_PRESSED_QUEUE=512 -DMAX_KEY_PRESSED_QUEUE=512";
+                # Plan 1857 S1d: the GIF decoder raylib 6.0 vendors
+                # (src/external/stb_image.h, v2.30, stbi__load_gif_main)
+                # keeps a pointer to the frame two back for a frame whose
+                # disposal is "restore to previous" (method 3), and sets it to
+                # `out - 2 * stride`: two frames BEFORE its own buffer, not
+                # two frames into it. Such a frame then copies whatever heap
+                # memory lies there into its transparent pixels. Measured
+                # 2026-11-27: burl's GIF stickers drew other pictures' pixels
+                # in their tiles (stamp-picture-scrolled), and a decode-only
+                # probe crashed with signal 11 in LoadImageAnimFromMemory on
+                # the first GIF with that disposal. The frames are laid at
+                # `out + i * stride`, so the frame two back from the next is
+                # at `out + (layers - 2) * stride`. A person's GIF can use any
+                # disposal, so this is patched here, where every GIF is
+                # decoded, and not by writing burl's own GIFs differently.
+                postPatch = (old.postPatch or "") + ''
+                  substituteInPlace src/external/stb_image.h \
+                    --replace-fail "two_back = out - 2 * stride;" "two_back = out + (layers - 2) * stride;"
+                '';
               });
             })
             # #569: Crystal 1.21.0 from Paul's nixpkgs PR 563879

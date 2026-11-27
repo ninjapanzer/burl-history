@@ -3004,6 +3004,33 @@ class Rules
         check "region_count #{count_name}: expected #{count_want}, got #{count_got}" do
           count_got == count_want
         end
+      when "rect_fill"
+        # `rect_fill <x> <y> <w> <h> <rrggbb>`: every pixel of the rectangle is
+        # that colour, and the count of those that are not is the evidence
+        # (plan 1857 S1d). Written for the transparent corners of a picture
+        # sticker's tile: raylib 6.0's GIF decoder (stb_image v2.30) read
+        # "restore to previous" frames from before its own buffer and painted
+        # foreign pixels there, and a golden "viewed" at full-frame scale
+        # did not show them.
+        # The locals carry a `rectf_` prefix for the reason `region_ink` gives
+        # below: a name another branch also assigns is nilable here.
+        rectf_x, rectf_y, rectf_w, rectf_h = parts[1].to_i, parts[2].to_i, parts[3].to_i, parts[4].to_i
+        rectf_hex = parts[5]
+        rectf_want = RGB.new(rectf_hex[0, 2].to_u8(16), rectf_hex[2, 2].to_u8(16), rectf_hex[4, 2].to_u8(16))
+        rectf_off = 0
+        rectf_seen = rectf_want
+        rectf_h.times do |dy|
+          rectf_w.times do |dx|
+            next unless @frame.in_bounds?(rectf_x + dx, rectf_y + dy)
+            rectf_got = @frame.at(rectf_x + dx, rectf_y + dy)
+            next if rectf_got == rectf_want
+            rectf_off += 1
+            rectf_seen = rectf_got
+          end
+        end
+        check "rect_fill #{rectf_x} #{rectf_y} #{rectf_w} #{rectf_h}: expected every pixel #{rectf_want}, #{rectf_off} differ (one is #{rectf_seen})" do
+          rectf_off == 0
+        end
       when "region_ink"
         # `region_ink <name>`: every rectangle drawn under `name` holds
         # pixels other than its own most common colour. A recorded region
@@ -4021,7 +4048,8 @@ class Rules
       when "stamps"
         # `stamps <list>` or `stamps none` -- the page stickers this frame
         # drew or left waiting, in drawing order, as "<shader> drawn" or
-        # "<shader> waiting", comma-separated (plan 1857 S1d). A picture
+        # "<shader> waiting", with " captioned" when its caption drew too,
+        # comma-separated (plan 1857 S1d). A picture
         # sticker's shader is `picture`. The pixels show a sticker that drew;
         # only this says one was there and did not.
         stamps_want = line.split(' ', 2)[1]? || ""

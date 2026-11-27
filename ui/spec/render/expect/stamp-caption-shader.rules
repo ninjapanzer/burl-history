@@ -2,4 +2,4 @@
 # choice a): fire placed with the caption "on fire", drawn at its foot.
 mode Tree
 forced_repaints >0
-stamps fire drawn
+stamps fire drawn captioned

@@ -1514,13 +1514,16 @@ def gif_atlas(bytes : Bytes) : GifAtlas
   GifAtlas.new(texture, columns, cell_w, cell_h, frames)
 end
 
-load_ms = [] of Float64
-GIFS = Burl::UI::StickerPictures::ALL.map do |sticker|
+# Each bundled GIF loaded once, with how long the load took. A constant,
+# because the arms below are methods; it is first read here, after the
+# window is up.
+GIF_LOADS = Burl::UI::StickerPictures::ALL.map do |sticker|
   t0 = Time.instant
   atlas = gif_atlas(sticker.bytes)
-  load_ms << (Time.instant - t0).total_milliseconds
-  atlas
+  {atlas, (Time.instant - t0).total_milliseconds}
 end
+GIFS = GIF_LOADS.map(&.[0])
+load_ms = GIF_LOADS.map(&.[1])
 gif_bytes = GIFS.sum(0_i64) { |g| g.texture.width.to_i64 * g.texture.height * 4 }
 
 def gif_quad(g : GifAtlas, i : Int32, frame : Float32) : Nil

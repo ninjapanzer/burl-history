@@ -113,11 +113,21 @@ done
 
 # Rasterize, and assemble. Delays in hundredths: once-stickers 8 a frame
 # (they rest on the last frame by the clock, not by a long delay); loops 12.
+# Every frame is whole and disposed to background, with no `-layers
+# Optimize`: an optimized GIF uses "restore to previous" frames, which the
+# stb_image in raylib 6.0 decodes from outside its buffer and which stb
+# v2.34 still restores wrongly after a "restore to background" frame
+# (measured 2026-11-27 against ImageMagick's coalesce). Whole frames decode
+# the same in every decoder.
 for name in shipit sideeye done coffee zzz allfine; do
   for i in $(seq 0 7); do rsvg-convert -w 96 -h 96 "$F/$name-$i.svg" -o "$F/$name-$i.png"; done
   case $name in shipit | sideeye | done) delay=8 ;; *) delay=12 ;; esac
   magick -delay $delay -dispose Background $(for i in $(seq 0 7); do echo "$F/$name-$i.png"; done) \
-    -channel A -threshold 50% +channel -loop 0 -layers Optimize "$O/$name.gif"
+    -channel A -threshold 50% +channel -loop 0 "$O/$name.gif"
+  # The reference frames ui/spec/gif_decode_spec.cr compares raylib's decode
+  # with: ImageMagick's composite of each frame.
+  rm -f "$D/../spec/gif/$name-ref-"*.png
+  magick "$O/$name.gif" -coalesce "$D/../spec/gif/$name-ref-%d.png"
 done
 for g in "$O"/*.gif; do
   printf '%s %s bytes, %s frames, delays %s\n' "$(basename "$g")" "$(stat -c %s "$g")" \

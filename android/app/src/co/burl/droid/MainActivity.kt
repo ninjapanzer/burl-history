@@ -43,6 +43,11 @@ object Engine {
     external fun bell(): String
     external fun questions(note: Long): String
     external fun answerText(note: Long, question: Int, option: Int, text: String, key: PhoneKey?, raw: ByteArray?, name: String?): String
+    // REMARKS (REVIEW 1908): write a remark on a line, a note's remarks as
+    // JSON, and how many remarks in a copy home does not hold yet.
+    external fun remark(note: Long, line: String, text: String): String
+    external fun remarks(note: Long): String
+    external fun remarksWaiting(path: String): String
     // DROID-KEY (REVIEW 1625): this phone's key and pairing. `key` signs
     // through the Keystore; `raw` is its public half and `name` the phone's
     // own name. syncSigned can also answer "stopped:<words>" (k8).

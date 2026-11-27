@@ -8,11 +8,12 @@
 # note 1895). The hash is NVIDIA's own published sha256 for
 # https://download.nvidia.com/XFree86/Linux-x86_64/<version>/NVIDIA-Linux-x86_64-<version>.run
 #
-# acceptLicense is Paul's answer to NVIDIA's driver license, which nixpkgs
+# acceptLicense is Paul's answer to NVIDIA's driver license (yes, 2026-11-27,
+# note 1895, DESKGPU item 1), which nixpkgs
 # asks for before it builds the userspace
 # (https://www.nvidia.com/content/DriverDownloads/licence.php?lang=us).
 {
   version = "595.99.02";
   sha256_64bit = "sha256-6HR3lYv3YwcFSTJL1a1slI66btIQ5EAFs+/4SUD24ew=";
-  acceptLicense = false;
+  acceptLicense = true;
 }

@@ -222,3 +222,26 @@ describe "Burl::PhoneEngine remarks (plan 1507, slice REMARKS)" do
     end
   end
 end
+
+# M1 (Paul, REVIEW 1908 item 1: "each root says phone.burl"): every copy on
+# the phone is a file called phone.burl, so the index page is headed with
+# the notebook's name, the title of the note the copy is a fork of.
+describe "Burl::PhoneEngine pages (plan 1507, M1)" do
+  it "heads the index page with the forked note's title, not the file's name" do
+    with_phone_env do |app|
+      with_home do |_home, host, gate, active|
+        path = File.join(app, "phone.burl")
+        Burl::PhoneEngine.pull_first(host.base_url, gate.code, active.stable_id, path)
+        engine = Burl::PhoneEngine.open(path, "SM-S921U", app)
+        begin
+          engine.notebook_title.should eq("Active")
+          index = File.read(engine.publish(File.join(app, "pages")))
+          index.should contain("<h1>Active</h1>")
+          index.should_not contain("<h1>phone.burl</h1>")
+        ensure
+          engine.close
+        end
+      end
+    end
+  end
+end

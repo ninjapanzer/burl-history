@@ -235,10 +235,10 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     private var pasteView: View? = null
     // DROID-IMAGE: the full-screen picture viewer over the page (Pictures.kt).
     private var pictureViewer: PictureViewer? = null
-    // REVIEW 1588's chrome (DROID-SCREENS): the bar's bell, the pill at the
-    // foot, the sheet open over the page (one at a time), and what shows at
-    // the foot above the pill: the snackbar after a sync, or the banner
-    // when home did not answer.
+    // REVIEW 1588's chrome (DROID-SCREENS), as REVIEW 1908 item 1 changed it:
+    // the bar's question mark, the sheet open over the page (one at a time),
+    // the answers strip, and what shows at the foot above it: the snackbar
+    // after a sync, or the banner when home did not answer.
     private val views by lazy { MobileViews(this, screens) }
     // DROID-KEY (REVIEW 1625): k2-k6 and k9, and the home this phone is
     // paired with as Engine.paired last read it, for k1's row.
@@ -272,7 +272,6 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     @Volatile private var addPairProblem: String? = null
     private val ui by lazy { android.os.Handler(mainLooper) }
     private var bellBox: FrameLayout? = null
-    private var pill: MobileViews.Pill? = null
     private var sheet: Sheet? = null
     private var footView: View? = null
     // A sync running: what it sends, how far its pull is, and the strip
@@ -365,12 +364,15 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         setContentView(root)
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
             // The paste box sits over every screen, so Back closes it first,
-            // then a sheet over the page.
+            // then a sheet over the page, then the answers sheet back to its
+            // strip (REVIEW 1908 item 1).
             val open = sheet
+            val answers = answerStrip?.takeIf { !it.closed && it.stop == SheetGeometry.Stop.FULL }
             when {
                 pictureViewer?.isOpen == true -> pictureViewer?.close()
                 pasteView != null -> closeLinkBox()
                 open != null && !open.closed -> open.close()
+                answers != null -> answers.back()
                 else -> back?.invoke() ?: finish()
             }
         }
@@ -533,36 +535,6 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         if (!LinkPolicy.isLocal(href, pagesDir)) return null
         val row = tree?.byPage(href) ?: return null
         return BurlLink(row.sid, null).address
-    }
-
-    // Swipe up from the pill's Answer to answer (1588 §3), beside its tap:
-    // the touch is the Answer's own, so a tap still answers it as a button.
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
-    private fun swipeUpToAnswer(p: MobileViews.Pill) {
-        val density = resources.displayMetrics.density
-        var downX = 0f; var downY = 0f
-        p.answer.setOnTouchListener { v, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY }
-                MotionEvent.ACTION_UP -> {
-                    val dx = e.rawX - downX; val dy = e.rawY - downY
-                    // The window's own height, in the screen coordinates rawY is
-                    // in. displayMetrics.heightPixels leaves out the navigation
-                    // bar, and the home zone below is that bar again under
-                    // three-button navigation, so the Answer target sat on the
-                    // line it was refused at (S24 run 1, D7; to confirm by
-                    // this log on the next run).
-                    val height = windowManager.currentWindowMetrics.bounds.height().toFloat()
-                    val home = systemGestures().bottom.toFloat()
-                    val swipe = Gestures.swipeToAnswer(true, downY, height, home, dx, dy, 48 * density)
-                    Log.d(TAG, "gesture answer: down=($downX,$downY) d=($dx,$dy) height=$height metrics=${resources.displayMetrics.heightPixels} home=$home swipe=$swipe")
-                    if (swipe) openAnswers()
-                    else if (kotlin.math.abs(dx) < 12 * density && kotlin.math.abs(dy) < 12 * density) v.performClick()
-                }
-                MotionEvent.ACTION_CANCEL -> Log.d(TAG, "gesture answer: cancelled")
-            }
-            true
-        }
     }
 
     // A burl link while the app is running (launchMode singleTask), or a
@@ -1878,12 +1850,13 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             whyLabel = "What does stopped mean? ›"), hideAfterMs = SyncWords.BANNER_HIDE_MS)
     }
 
-    // The page under REVIEW 1588 §2 C's chrome: the top bar as ruled (the
-    // title, the bell with its count, and the chip that reads the copy's
-    // age and syncs when tapped), the sync strip while one runs, and a
-    // floating pill at the foot for the tree, search and the note's next
-    // open question. The menu left the top bar for the pill. The age ticks
-    // over while the page shows: "just now" becomes the time.
+    // The page under its chrome (Paul, REVIEW 1908 item 1): the top bar
+    // (the button that opens the tree, the notebook's name, the question
+    // mark with its count, and the chip that reads the copy's age and syncs
+    // when tapped), the sync strip while one runs, the page, and, on a note
+    // with open questions, the answers strip at the foot. Nothing floats
+    // over the page any more: the pill is gone. The age ticks over while
+    // the page shows: "just now" becomes the time.
     private fun showNotebook(strip: View? = null) {
         val (words, ok) = if (syncing) CopyAge.chip("", pulledAt, CopyAge.State.SYNCING, java.time.Instant.now(),
             java.time.ZoneId.systemDefault()) else chipWords()
@@ -1900,7 +1873,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         val bell = views.bell(tree?.rows?.sumOf { it.open } ?: 0) { openBell() }
         bellBox = bell
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(views.topBar("burl", bell, chip))
+        column.addView(views.topBar(prefs.getString("label", null) ?: "burl", bell, chip, onMenu = { pillTap(search = false) }))
         // LINK-A (o3): the add's pair request, still waiting above the new notebook.
         column.addView(newPairSlot())
         syncStrip = if (syncing) views.strip(onCancel = { requestCancelPull() }).also { column.addView(it.view) } else null
@@ -1908,16 +1881,16 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         if (strip != null) column.addView(strip)
         (web.parent as? ViewGroup)?.removeView(web)
         column.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // The room the answers strip takes at the foot, so the page ends
+        // above it rather than under it; 0 with no strip.
+        stripSpace = View(this).also { column.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)) }
         val frame = FrameLayout(this)
         frame.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val p = views.pill(onTree = { pillTap(search = false) }, onSearch = { pillTap(search = true) }, onAnswer = { openAnswers() })
-        frame.addView(p.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, screens.dp(56),
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = screens.dp(20) })
-        pill = p
-        swipeUpToAnswer(p)
         notebookFrame = frame
         drawerView = null
         sheet = null
+        answerStrip = null
+        answerNote = null
         footView?.let { (it.parent as? ViewGroup)?.removeView(it); frame.addView(it, footParams()) }
         // Back goes note -> tree -> out of the app (Paul, 2026-11-19, on
         // note 1564: "Note → tree → exit").
@@ -1926,18 +1899,88 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         if (syncing) frame.post { paintSync() }
     }
 
-    // The bell's count (every open question in the copy) and the pill's
-    // "Answer N" (the note showing), from the tree's rows.
+    // The question mark's count (every open question in the copy) and the
+    // answers strip (the note showing), from the tree's rows.
     private fun paintCounts() {
         val model = tree
         bellBox?.let { views.paintBell(it, model?.rows?.sumOf { r -> r.open } ?: 0) }
-        pill?.let { views.paintPill(it, model?.byPage(pageUrl)?.open ?: 0) }
+        paintAnswerStrip(model?.byPage(pageUrl))
     }
 
-    // --- The foot: the snackbar or the banner, above the pill ---
+    // --- The answers strip (Paul, REVIEW 1908 items 1 and 2) ---
+
+    private var answerStrip: Sheet? = null
+    private var answerPeek: LinearLayout? = null
+    private var answerNote: Long? = null
+    private var stripSpace: View? = null
+
+    // On a note with open questions the answers sheet waits at the foot as
+    // a strip; with none, there is no strip. A note that changed gets its
+    // own strip, its questions read again.
+    private fun paintAnswerStrip(row: TreeModel.Row?) {
+        val open = row?.open ?: 0
+        val current = answerStrip?.takeIf { !it.closed }
+        if (row == null || open == 0) { dropAnswerStrip(); return }
+        if (current != null && answerNote == row.id) { answerPeek?.let { views.paintPeek(it, open) }; return }
+        dropAnswerStrip()
+        loadAnswerStrip(row, open, expand = false)
+    }
+
+    private fun dropAnswerStrip() {
+        answerStrip?.takeIf { !it.closed }?.close()
+        answerStrip = null
+        answerNote = null
+        setStripSpace(0)
+    }
+
+    private fun setStripSpace(px: Int) {
+        stripSpace?.let { v -> v.layoutParams = v.layoutParams.apply { height = px } }
+    }
+
+    // Reads the note's questions on the engine thread and puts the strip at
+    // the foot, opened at full height when `expand`. The sheet steps
+    // through them: "Save, next" writes the picks, redraws the page and the
+    // counts, and moves on; Skip moves on. Past the last it closes.
+    private fun loadAnswerStrip(row: TreeModel.Row, open: Int, expand: Boolean) {
+        val frame = notebookFrame ?: return
+        engine.execute {
+            val answer = Engine.questions(row.id)
+            if (!answer.startsWith("ok:")) { runOnUiThread { Toast.makeText(this, answer.removePrefix("error:"), Toast.LENGTH_LONG).show() }; return@execute }
+            val steps = AnswerModel.Steps(EngineJson.questions(answer.removePrefix("ok:")))
+            if (steps.done) return@execute
+            runOnUiThread {
+                // The page or the frame moved on while the questions were read.
+                if (notebookFrame !== frame || tree?.byPage(pageUrl)?.id != row.id) return@runOnUiThread
+                if (answerStrip?.takeIf { !it.closed } != null && answerNote == row.id) return@runOnUiThread
+                val peek = views.answerPeek(open)
+                var opened: Sheet? = null
+                lateinit var show: () -> Unit
+                val onSkip = { steps.next(); show() }
+                val onSave = { writes: List<AnswerModel.Write> -> saveAnswers(row.id, steps, writes) { show() } }
+                show = {
+                    val s = opened
+                    if (steps.done) s?.close() else s?.replace(views.answerBody(steps, onSkip, onSave))
+                }
+                val strip = Sheet(this, screens, frame, views.answerBody(steps, onSkip, onSave),
+                    halfStop = false, startFull = expand, peek = peek) {
+                    if (answerStrip === opened) { answerStrip = null; answerNote = null; setStripSpace(0) }
+                }
+                opened = strip
+                answerStrip = strip
+                answerPeek = peek
+                answerNote = row.id
+                strip.open()
+                setStripSpace(strip.peekHeight)
+            }
+        }
+    }
+
+    // --- The foot: the snackbar or the banner, above the answers strip ---
 
     private fun footParams() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-        Gravity.BOTTOM).apply { setMargins(screens.dp(12), 0, screens.dp(12), screens.dp(88)) }
+        Gravity.BOTTOM).apply {
+        setMargins(screens.dp(12), 0, screens.dp(12), screens.dp(12) + (answerStrip?.takeIf { !it.closed }?.peekHeight ?: 0))
+    }
 
     private fun showFoot(view: View, hideAfterMs: Long, frame: FrameLayout? = notebookFrame) {
         clearFoot()
@@ -2024,33 +2067,6 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         }
     }
 
-    // The answer sheet (4-answer.png B), over the note showing, stepping
-    // through its open questions. "Save, next" writes the picks on the
-    // engine thread, redraws the page and the counts, and moves on; Skip
-    // moves on. Past the last question the sheet closes.
-    private fun openAnswers() {
-        val row = tree?.byPage(pageUrl) ?: return
-        engine.execute {
-            val answer = Engine.questions(row.id)
-            if (!answer.startsWith("ok:")) { runOnUiThread { Toast.makeText(this, answer.removePrefix("error:"), Toast.LENGTH_LONG).show() }; return@execute }
-            val steps = AnswerModel.Steps(EngineJson.questions(answer.removePrefix("ok:")))
-            if (steps.done) return@execute
-            runOnUiThread {
-                var opened: Sheet? = null
-                lateinit var show: () -> Unit
-                val onSkip = { steps.next(); show() }
-                val onSave = { writes: List<AnswerModel.Write> -> saveAnswers(row.id, steps, writes) { show() } }
-                show = {
-                    val s = opened
-                    if (steps.done) s?.close()
-                    else if (s == null) opened = openSheet(views.answerBody(steps, onSkip, onSave))
-                    else s.replace(views.answerBody(steps, onSkip, onSave))
-                }
-                show()
-            }
-        }
-    }
-
     // On the engine thread: the sheet's writes for the question showing, in
     // order. A refusal stops there and says why, and the sheet stays on the
     // question; otherwise the page and the counts are redrawn and `then`
@@ -2082,8 +2098,8 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         }
     }
 
-    // android-tree.svg, over the page. `focusSearch` is the pill's Search:
-    // the drawer opens with its search box focused and the keyboard up.
+    // android-tree.svg, over the page. `focusSearch` opens it with its
+    // search box focused and the keyboard up.
     private fun openDrawer(focusSearch: Boolean = false) {
         val frame = notebookFrame ?: return
         val model = tree ?: return
@@ -2102,9 +2118,6 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             onOpenLink = { link -> closeDrawer(); openLink(link) },
             onClose = { closeDrawer() },
             focusSearch = focusSearch,
-            // The pill stays over the drawer as its way out (D1), so the
-            // drawer keeps room for it: the pill, its margin, and a gap.
-            bottomRoom = screens.dp(56 + 20 + 8),
             history = HistoryRow(SyncLog.last(SyncLog.read(logFile()))) { closeDrawer(); openHistory() },
             count = Notebooks.headCount(books),
             onNotebooks = { showNotebooks() })
@@ -2112,8 +2125,8 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         drawerView = view
     }
 
-    // The pill's Tree and magnifier: open the drawer, or close it when it
-    // is open (Gestures.pillTap; S24 run 1, D1).
+    // The top bar's tree button (REVIEW 1908 item 1; once the pill's Tree):
+    // open the drawer, or close it when it is open (Gestures.pillTap).
     private fun pillTap(search: Boolean) {
         when (Gestures.pillTap(drawerView != null, search)) {
             Gestures.Drawer.OPEN -> openDrawer()

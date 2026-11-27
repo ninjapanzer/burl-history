@@ -111,12 +111,26 @@ module Burl
     end
 
     # Publishes the whole copy into `directory`, replacing what was there,
-    # and returns the path of its index page.
+    # and returns the path of its index page, headed with `#notebook_title`.
     def publish(directory : String) : String
       FileUtils.rm_rf(directory)
-      @db.export_html(directory, answerable: true)
+      @db.export_html(directory, answerable: true, title: notebook_title)
       @pages_dir = directory
       File.join(directory, HtmlExport::INDEX_FILE)
+    end
+
+    # The notebook's name for the index page (Paul, REVIEW 1908 item 1, M1:
+    # "each root says phone.burl"): the title of the note this copy is a
+    # fork of, or of its one root note; nil, so the file's name, when there
+    # is neither.
+    def notebook_title : String?
+      db = @db.db
+      if top = db.query_one?("SELECT value FROM file_settings WHERE key = 'fork_of'", as: String)
+        title = db.query_one?("SELECT title FROM notes WHERE stable_id = ?", top, as: String)
+        return title if title && !title.strip.empty?
+      end
+      roots = db.query_all("SELECT title FROM notes WHERE parent_id IS NULL AND archived = 0 LIMIT 2", as: String)
+      roots.size == 1 && !roots[0].strip.empty? ? roots[0] : nil
     end
 
     # Answers option `option` of question `question` (its place among the

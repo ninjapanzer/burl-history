@@ -170,7 +170,7 @@ touch "$work/go"; wait "$cpid"
 # The default log command reads this machine's store, never the pinned one.
 mkdir "$work/stub"
 cat >"$work/stub/nix" <<EOF
-#!/usr/bin/env bash
+#!$(command -v bash)
 echo "\$*" >>"$work/nix.args"
 exit 1
 EOF

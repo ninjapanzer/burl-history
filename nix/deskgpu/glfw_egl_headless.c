@@ -5,6 +5,9 @@
  * derivation, where there is no X server, on a real GPU when the builder
  * exposes one and on Mesa's software device otherwise.
  *
+ * NVIDIA's libEGL advertises EGL_EXT_device_base, which contains device
+ * enumeration, and not EGL_EXT_device_enumeration by name; either will do.
+ *
  * It is loaded with LD_PRELOAD under the soname libglfw.so.3, so raylib's
  * own dependency on GLFW resolves to it and the real GLFW is never loaded.
  * It implements the 74 GLFW functions raylib 6.0 imports (`nm -D
@@ -78,7 +81,8 @@ static void open_display(void) {
     exit(1);
   }
   const char *client = eglQueryString(EGL_NO_DISPLAY, EGL_EXTENSIONS);
-  if (!has(client, "EGL_EXT_device_enumeration") || !has(client, "EGL_EXT_platform_device")) {
+  if (!(has(client, "EGL_EXT_device_enumeration") || has(client, "EGL_EXT_device_base")) ||
+      !has(client, "EGL_EXT_platform_device")) {
     fprintf(stderr, "glfw-egl-headless: EGL lacks device enumeration or the device platform; client extensions: %s\n",
             client ? client : "(none)");
     exit(1);

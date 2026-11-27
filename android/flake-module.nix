@@ -284,6 +284,9 @@
           # SLEEP-1: a sync belongs to the process, not to the Activity.
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/SyncRunner.kt test/SyncRunnerTest.kt -d syncrunner-test.jar
           java -cp syncrunner-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar SyncRunnerTestKt
+          # M8 (REVIEW 1908 item 4): syncs wait their turn, and Sync all walks the list.
+          kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/SyncQueue.kt test/SyncQueueTest.kt -d syncqueue-test.jar
+          java -cp syncqueue-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar SyncQueueTestKt
           # SLEEP-3: the first sync asks about notifications once.
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/NotifyAsk.kt app/src/co/burl/droid/SyncWords.kt app/src/co/burl/droid/SyncOutcome.kt app/src/co/burl/droid/TreeModel.kt app/src/co/burl/droid/BurlLink.kt app/src/co/burl/droid/Patterns.kt test/NotifyAskTest.kt -d notifyask-test.jar
           java -cp notifyask-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar NotifyAskTestKt

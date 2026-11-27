@@ -1294,25 +1294,48 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     }
 
     // m2: every notebook on this phone, read on the engine thread.
+    // M7 (REVIEW 1908 item 4): drawn at once on the UI thread, from each
+    // notebook's last known waiting count. It used to read every count on
+    // the engine thread first, so it waited behind a running sync (9 s
+    // behind a 252 MB one on the S24, NOTE 1907). The counts are then read
+    // afresh on the engine thread, kept, and the list drawn again if one
+    // changed while it is still the screen showing.
     private fun showNotebooks(then: ((FrameLayout) -> Unit)? = null) {
         closeDrawer()
+        val frame = drawNotebooks(books.ids.associateWith { cachedWaiting(it) })
+        then?.invoke(frame)
         engine.execute {
-            val cards = books.ids.map { id ->
-                val pending = if (copyFile(id).exists()) SyncOutcome.count(Engine.pending(copyFile(id).path)) else 0
-                MultiScreens.Card(book(id), pairingOf(id), syncedWords(id), pending.coerceAtLeast(0), id == nb)
-            }
-            runOnUiThread {
-                val frame = multi.notebooks(cards, back = { showNotebook() },
-                    onOpen = { id -> switchTo(id) },
-                    onPair = { id -> if (id == nb) pairScreen(PairFrom.Phone, null) else pairAfterSwitch(id) },
-                    onChange = { id -> askChange(id, fromList = true) },
-                    onRemove = { id -> askRemove(id) },
-                    onAdd = { startAdd() })
-                listFrame = frame
-                showScreen(frame) { showNotebook() }
-                then?.invoke(frame)
-            }
+            val before = books.ids.associateWith { cachedWaiting(it) }
+            val now = books.ids.associateWith { refreshWaiting(it) }
+            if (now != before && then == null) runOnUiThread { if (listFrame === frame) drawNotebooks(now) }
         }
+    }
+
+    private fun drawNotebooks(waiting: Map<String, Int>): FrameLayout {
+        val cards = books.ids.map { id ->
+            MultiScreens.Card(book(id), pairingOf(id), syncedWords(id), waiting[id] ?: 0, id == nb)
+        }
+        val frame = multi.notebooks(cards, back = { showNotebook() },
+            onOpen = { id -> switchTo(id) },
+            onPair = { id -> if (id == nb) pairScreen(PairFrom.Phone, null) else pairAfterSwitch(id) },
+            onChange = { id -> askChange(id, fromList = true) },
+            onRemove = { id -> askRemove(id) },
+            onAdd = { startAdd() })
+        listFrame = frame
+        showScreen(frame) { showNotebook() }
+        return frame
+    }
+
+    // A notebook's answers waiting to go home, as last read: kept in its
+    // prefs so the Notebooks list can draw without the engine.
+    private fun cachedWaiting(id: String): Int =
+        getSharedPreferences(Notebooks.prefsName(id), MODE_PRIVATE).getInt("waiting", 0)
+
+    // On the engine thread: reads the count again (Engine.pending) and keeps it.
+    private fun refreshWaiting(id: String): Int {
+        val n = if (copyFile(id).exists()) SyncOutcome.count(Engine.pending(copyFile(id).path)).coerceAtLeast(0) else 0
+        getSharedPreferences(Notebooks.prefsName(id), MODE_PRIVATE).edit().putInt("waiting", n).apply()
+        return n
     }
 
     private fun pairAfterSwitch(id: String) {

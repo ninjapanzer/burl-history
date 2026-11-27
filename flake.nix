@@ -89,6 +89,7 @@
         ./nix/docs/flake-module.nix
         ./nix/diagrams/flake-module.nix
         ./nix/adr/flake-module.nix
+        ./nix/deskgpu/flake-module.nix
         ./nix/handoff/flake-module.nix
         ./nix/arch/flake-module.nix
         ./nix/mutation/flake-module.nix

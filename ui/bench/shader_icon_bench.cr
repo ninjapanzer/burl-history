@@ -617,6 +617,23 @@ puts
 #     which is what proves the K programs are genuinely different rather
 #     than K handles on one.
 
+# Every correctness frame, written raw (RGBA, WIN_W by WIN_H) to
+# `BURL_BENCH_FRAMES_DIR` as frame-NNN.rgba in the order they are drawn,
+# when that is set (plan 1857, DESKGPU). Two runs that wrote the same
+# files drew the same frames: it is how the headless EGL run is checked
+# against the windowed one.
+module KeptFrames
+  @@count = 0
+
+  def self.keep(bytes : Bytes) : Bytes
+    if dir = ENV["BURL_BENCH_FRAMES_DIR"]?
+      File.write(File.join(dir, "frame-%03d.rgba" % @@count), bytes)
+      @@count += 1
+    end
+    bytes
+  end
+end
+
 def render_arm(font, rows, tex, icons, arm : Arm) : Bytes
   target = Raylib.load_render_texture(WIN_W, WIN_H)
   Raylib.begin_texture_mode(target)
@@ -629,7 +646,7 @@ def render_arm(font, rows, tex, icons, arm : Arm) : Bytes
   bytes.copy_to(copy)
   Raylib.unload_image(image)
   Raylib.unload_render_texture(target)
-  copy
+  KeptFrames.keep(copy)
 end
 
 def differing(a : Bytes, b : Bytes) : Int32
@@ -1235,7 +1252,7 @@ def chrome_render(font, rows, icon_rows, tex, arm : ChromeArm) : Bytes
   bytes.copy_to(copy)
   Raylib.unload_image(image)
   Raylib.unload_render_texture(target)
-  copy
+  KeptFrames.keep(copy)
 end
 
 NE           = EDGES.size

@@ -56,6 +56,7 @@ module Burl
           frame = StampClock.frame_for(reading.time.to_f64, picture.delays)
           running = reading.running
         end
+        @stamp_running = running
         sx, sy, sw, sh = PictureAtlas.frame_rect(frame, picture.columns, picture.cell_w, picture.cell_h)
         scale = side / {sw, sh}.max.to_f32
         dw, dh = sw * scale, sh * scale

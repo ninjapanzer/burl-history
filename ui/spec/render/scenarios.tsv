@@ -8940,3 +8940,9 @@ stamp-picture-gif-rested	stamp-stickers,shader-feature-on,expand-all,down,down,d
 stamp-picture-unenabled	stamp-stickers,shader-feature-untrusted,expand-all,down,down,down,frame:2,stamp-place:fire:160:16:perpetual:3:on_fire,stamp-place-picture:sideeye.gif:112:136:once:3:side_eye	90	1280x800
 stamp-caption-shader	stamp-stickers,shader-feature-on,expand-all,down,down,down,frame:2,stamp-open,stamp-tile:1,stamp-caption:on_fire,stamp-place-now	30	1280x800
 stamp-picture-name-reserved	edge-shader:picture,stamp-stickers,shader-feature-on,expand-all,down,down,down,frame:2,stamp-place:fire:160:16:perpetual:3,stamp-place-picture:sideeye.gif:112:136:once:3	30	1280x800
+stamp-replay-rested	shader-feature-on,down,frame:2,stamp-place-picture:done.gif:112:80:once:3	70	1280x800
+stamp-replay-revisit	shader-feature-on,down,frame:2,stamp-place-picture:done.gif:112:80:once:3,frame:60,up,frame:62,down	70	1280x800
+stamp-replay-scrolled-back	shader-feature-on,down,frame:2,stamp-place-picture:done.gif:112:80:once:3,frame:60,stamp-scroll:30,frame:62,stamp-scroll:0	70	1280x800
+stamp-replay-still	shader-feature-on,down,frame:2,stamp-place-picture:done.gif:112:80:once:3,frame:60,stamp-scroll:2	70	1280x800
+stamp-replay-below-fold	shader-feature-on,down,frame:2,stamp-place-picture:done.gif:112:400:once:3,frame:80,stamp-scroll:30	88	1280x800
+stamp-replay-below-fold-unseen	shader-feature-on,down,frame:2,stamp-place-picture:done.gif:112:400:once:3	88	1280x800

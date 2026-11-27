@@ -952,6 +952,9 @@ class Manifest
   # Every shader name the sticker path asked for (plan 1857 S1d). Nil
   # before the field existed.
   getter stamp_shader_asks : Array(String)?
+  # Each page sticker the frame drew, as "<shader> playing" or "<shader>
+  # resting" (plan 1857 REPLAY). Nil before the field existed.
+  getter stamp_plays : Array(String)?
   # What the open file pins (ADR-0040, #49), key => value as text. Empty
   # for a file with no pins and for a manifest that predates the field;
   # `pinned <key> none` on the second still fails because the `pinned`
@@ -1336,6 +1339,7 @@ class Manifest
     @forced_repaints = j["animation"]?.try(&.["forced_repaints"]?).try(&.as_i64?) || -1_i64
     @stamps = j["stamps"]?.try(&.as_a?).try(&.map(&.as_s))
     @stamp_shader_asks = j["stamp_shader_asks"]?.try(&.as_a?).try(&.map(&.as_s))
+    @stamp_plays = j["stamp_plays"]?.try(&.as_a?).try(&.map(&.as_s))
     @settings = {} of String => String
     j["settings"]?.try(&.as_h.each { |k, v| @settings[k] = v.raw.to_s })
     @settings_pinned = {} of String => String
@@ -4057,6 +4061,18 @@ class Rules
         stamps_got = "none" if stamps_got == ""
         check "stamps: expected #{stamps_want}, got #{stamps_got.inspect}" do
           stamps_got == stamps_want
+        end
+      when "stamp_plays"
+        # `stamp_plays <list>` or `stamp_plays none` -- each page sticker the
+        # frame drew, in drawing order, as "<shader> playing" or "<shader>
+        # resting", comma-separated (plan 1857 REPLAY: a play-once sticker
+        # plays again each time it comes on screen). A golden of a GIF's
+        # frame cannot say whether it is still playing; this can.
+        plays_want = line.split(' ', 2)[1]? || ""
+        plays_got = @manifest.stamp_plays.try(&.join(", "))
+        plays_got = "none" if plays_got == ""
+        check "stamp_plays: expected #{plays_want}, got #{plays_got.inspect}" do
+          plays_got == plays_want
         end
       when "stamp_shader_asked"
         # `stamp_shader_asked <name> yes|no` -- whether the sticker path ever

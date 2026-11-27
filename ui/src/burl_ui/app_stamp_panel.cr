@@ -450,6 +450,10 @@ module Burl
           editor.insert_text(step[14..].tr("_", " "))
           clamp_stamp_caption!
         when "stamp-caption-focus" then @stamp_caption_focused = true
+        when .starts_with?("stamp-scroll:")
+          # Scrolls the note body to row N, as the wheel would, so a sticker
+          # can leave the screen and come back (plan 1857 REPLAY).
+          @body_scroll.scroll_to(step[13..].to_i)
         when "stamp-release"
           mx, my = stamp_pointer
           finish_stamp_drag!(mx, my)

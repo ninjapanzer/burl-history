@@ -74,12 +74,13 @@ describe Burl::UI::StampClock do
       clock.read("L", "once", 500.0, 2.0).should eq(Burl::UI::StampClock::Reading.new(2f32, false))
     end
 
-    it "does not replay a once-stamp that scrolls out of view and back, within the session" do
+    it "does not replay a once-stamp that stays on screen" do
       clock = Burl::UI::StampClock.new
       clock.read("L", "once", 10.0, 2.0)
+      clock.settle!(Set{"L"})
+      clock.settle!(Set{"L"})
       clock.read("L", "once", 30.0, 2.0).running.should be_false
     end
-
     it "wraps a perpetual stamp at the duration, always running" do
       clock = Burl::UI::StampClock.new
       clock.read("L", "perpetual", 10.0, 2.0)
@@ -108,6 +109,47 @@ describe Burl::UI::StampClock do
       clock = Burl::UI::StampClock.new
       clock.read("L", "once", 10.0, 2.0)
       clock.read("L", "once", 5.0, 2.0).time.should eq(0f32)
+    end
+  end
+
+  # Paul, 2026-11-27: "If I add the green check and then navigate away and
+  # back it plays once again", and "scrolling would reply it when it first
+  # enters the screen".
+  describe "#settle!" do
+    it "replays a once-stamp that left the screen and came back" do
+      clock = Burl::UI::StampClock.new
+      clock.read("L", "once", 10.0, 2.0)
+      clock.settle!(Set{"L"})
+      clock.settle!(Set(String).new) # another note, or scrolled away
+      clock.started?("L").should be_false
+      clock.read("L", "once", 30.0, 2.0).should eq(Burl::UI::StampClock::Reading.new(0f32, true))
+      clock.read("L", "once", 31.0, 2.0).should eq(Burl::UI::StampClock::Reading.new(1f32, true))
+    end
+
+    it "forgets only the stamps that left, not the ones still shown" do
+      clock = Burl::UI::StampClock.new
+      clock.read("L", "once", 10.0, 2.0)
+      clock.read("M", "once", 10.0, 2.0)
+      clock.settle!(Set{"L", "M"})
+      clock.settle!(Set{"M"})
+      clock.started?("L").should be_false
+      clock.started?("M").should be_true
+      clock.read("M", "once", 30.0, 2.0).running.should be_false
+    end
+
+    it "leaves a stamp it never saw on screen alone (a below-the-fold stamp starts when it first scrolls in)" do
+      clock = Burl::UI::StampClock.new
+      clock.settle!(Set(String).new)
+      clock.settle!(Set(String).new)
+      clock.started?("L").should be_false
+      clock.read("L", "once", 50.0, 2.0).should eq(Burl::UI::StampClock::Reading.new(0f32, true))
+    end
+
+    it "leaves keys that are not page stamps alone, as a panel tile's" do
+      clock = Burl::UI::StampClock.new
+      clock.read("tile:fire", "perpetual", 10.0, 2.0)
+      clock.settle!(Set(String).new)
+      clock.started?("tile:fire").should be_true
     end
   end
 end

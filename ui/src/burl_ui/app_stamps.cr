@@ -40,6 +40,11 @@ module Burl
       # Whether the last `#paint_stamp` drew a caption: read off the draw
       # itself, so the manifest says what was drawn and not what should be.
       @stamp_caption_drew = false
+      # Whether the last `#paint_stamp` drew a sticker that is still playing,
+      # read off its clock reading; and, per frame, each page sticker's state
+      # for the render rules ("picture playing", "fire resting").
+      @stamp_running = false
+      @stamp_plays = [] of String
 
       # The live stamps of the note the body shows, or none.
       private def live_stamps : Array(Burl::Stamps::Stamp)
@@ -105,19 +110,31 @@ module Burl
       def draw_page_stamps(rows : Int32) : Nil
         @stamp_page_rows = rows
         @stamps_drawn.clear
-        return unless page_stamps_shown?
-        stamps = live_stamps
-        return if stamps.empty?
+        @stamp_plays.clear
+        on_screen = Set(String).new
+        # A sticker being dragged is still on screen: moving it must not
+        # replay it.
+        @stamp_drag.try(&.lineage).try { |lineage| on_screen << lineage }
+        stamps = page_stamps_shown? ? live_stamps : [] of Burl::Stamps::Stamp
+        if stamps.empty?
+          @stamp_clock.settle!(on_screen)
+          return
+        end
         px, py, pw, ph = stamp_page_rect
         Raylib.begin_scissor_mode(px, py, pw, ph)
         stamps.each do |stamp|
           next if stamp_being_moved?(stamp.lineage)
           x, y, side = stamp_screen_rect(stamp)
           next unless stamp_on_page?(x, y, side)
+          on_screen << stamp.lineage
           drew = paint_stamp(stamp.shader, stamp.image_hash, stamp.caption, stamp.lineage, stamp.animation, x, y, side)
           captioned = @stamp_caption_drew
           @stamps_drawn << "#{stamp.shader} #{drew ? "drawn" : "waiting"}#{captioned ? " captioned" : ""}"
+          @stamp_plays << "#{stamp.shader} #{@stamp_running ? "playing" : "resting"}" if drew
         end
+        # Which stickers left the screen since the last pass, so a play-once
+        # one plays again when it comes back (`StampClock#settle!`).
+        @stamp_clock.settle!(on_screen)
         draw_stamp_hover
         Raylib.end_scissor_mode
         # The body surface's own scissor, which this one replaced.
@@ -134,6 +151,7 @@ module Burl
       # and as a shader sticker. True when its picture or shader drew.
       private def paint_stamp(shader : String, image_hash : String?, caption : String?, clock_key : String,
                               animation : String, x : Int32, y : Int32, side : Int32, starter : Bool = false) : Bool
+        @stamp_running = false
         drew = if image_hash
                  paint_picture_stamp(image_hash, clock_key, animation, x, y, side)
                else
@@ -176,6 +194,7 @@ module Burl
         Raylib.end_shader_mode
 
         cells = @mode == Mode::Composition ? [{x, y, side, side}] of AnimationGate::Rect : nil
+        @stamp_running = reading.running
         @animation_gate.record!(name, "stamp", (Time.instant - started).total_milliseconds,
           uniforms.animated? && reading.running, cells)
         true
@@ -213,6 +232,7 @@ module Burl
       private def manifest_stamps(j : JSON::Builder) : Nil
         j.field "stamps" { j.array { @stamps_drawn.each { |s| j.string s } } }
         j.field "stamp_shader_asks" { j.array { @stamp_shader_asks.to_a.sort!.each { |s| j.string s } } }
+        j.field "stamp_plays" { j.array { @stamp_plays.each { |s| j.string s } } }
       end
 
       # The `stamp-place:<shader>:<x>:<y>:<animation>:<size>[:<caption>]` step

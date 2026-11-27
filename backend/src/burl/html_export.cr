@@ -690,6 +690,11 @@ module Burl
         # page renders exactly as it did: a `[^x]` a person typed stays text.
         citations = Citations.of(note.body)
         options = citations.empty? ? Cmark::Option::None : Cmark::Option::Footnotes
+        # The phone's page names each block's source line (`data-sourcepos`),
+        # so a remark finds its line and a line shows its remarks (slice
+        # REMARKS; Paul, REVIEW 1908 items 5 and 6). The rewrites below
+        # keep the body's line numbers (html_export_sourcepos_spec).
+        options |= Cmark::Option::Sourcepos if site.answerable
         anchors = [] of String
         body = map_attachments(note.body, note.id, site)
         body, cards, marks = question_cards(body, note.id, site)

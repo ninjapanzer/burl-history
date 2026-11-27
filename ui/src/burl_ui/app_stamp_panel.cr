@@ -6,6 +6,9 @@ require "./stamp_panel"
 require "./stamp_button"
 require "./stamp_panel_layout"
 require "./sticker_shaders"
+require "./app_stamp_pictures"
+require "./caption_fit"
+require "./sticker_pictures"
 
 module Burl
   module UI
@@ -44,6 +47,15 @@ module Burl
       # What the panel was opened on, so a different note closes it.
       @stamp_panel_note : Int64? = nil
       @stamp_panel_title : String = ""
+      # The caption row's field (frame pic-1-tile), for every sticker, and
+      # whether it has the keys. It keeps its text while the panel is open.
+      @stamp_caption_editor : RaylibWidgets::TextEditor? = nil
+      @stamp_caption_focused = false
+
+      STAMP_CAPTION_LABEL = "caption"
+      STAMP_CAPTION_HINT  = "optional, up to 60 letters"
+      STAMP_ADD_PLUS      = "+"
+      STAMP_ADD_WORD      = "picture"
 
       def stamp_panel : StampPanel?
         @stamp_panel
@@ -94,7 +106,16 @@ module Burl
         own = StickerShaders::ALL.keys.select { |name| names.includes?(name) }
         files = (own + (names - own).sort!).map { |name| stamp_choice(name, false) }
         starters = StickerShaders::ALL.keys.reject { |name| @shader_sources.has_key?(name) }
-        files + starters.map { |name| stamp_choice(name, true) }
+        files + starters.map { |name| stamp_choice(name, true) } + bundled_picture_choices
+      end
+
+      # burl's picture stickers (`StickerPictures`), after the shader ones:
+      # starters too, copied into the note's attachments when placed.
+      private def bundled_picture_choices : Array(StampPanel::Choice)
+        StickerPictures::ALL.map do |sticker|
+          StampPanel::Choice.new(StampPanel::PICTURE, sticker.label, "#{sticker.feeling} - #{sticker.motion}",
+            sticker.animation, true, image_hash: sticker.hash_hex, default_caption: sticker.caption)
+        end
       end
 
       private def stamp_choice(name : String, starter : Bool) : StampPanel::Choice
@@ -122,11 +143,46 @@ module Burl
         @stamp_panel = StampPanel.new(stamp_choices)
         @stamp_panel_note = note
         @stamp_panel_title = @db.db.query_one?("SELECT title FROM notes WHERE id = :id", note, as: String) || ""
+        @stamp_caption_editor = RaylibWidgets::TextEditor.new("")
+        @stamp_caption_focused = false
       end
 
       def close_stamp_panel! : Nil
         @stamp_panel = nil
         @stamp_panel_note = nil
+        @stamp_caption_editor = nil
+        @stamp_caption_focused = false
+      end
+
+      # The caption typed in the panel, cleaned, or nil when there is none.
+      def stamp_caption_text : String?
+        CaptionFit.clean(@stamp_caption_editor.try(&.text) || "").presence
+      end
+
+      def stamp_caption_focused? : Bool
+        @stamp_caption_focused && !@stamp_caption_editor.nil?
+      end
+
+      # Enter and Escape in the field give the keys back to the panel; the
+      # text stays.
+      def leave_stamp_caption! : Nil
+        @stamp_caption_focused = false
+      end
+
+      # One typed character, kept to `CaptionFit::MAX_CHARS`.
+      def stamp_caption_type_char(ch : Char) : Nil
+        editor = @stamp_caption_editor || return
+        return if ch == '\n' || ch == '\r'
+        return if editor.text.size >= CaptionFit::MAX_CHARS
+        editor.insert_char(ch)
+      end
+
+      # After a paste: the field cut back to `CaptionFit::MAX_CHARS`.
+      def clamp_stamp_caption! : Nil
+        editor = @stamp_caption_editor || return
+        return if editor.text.size <= CaptionFit::MAX_CHARS
+        @stamp_caption_editor = cut = RaylibWidgets::TextEditor.new(editor.text[0, CaptionFit::MAX_CHARS])
+        cut.move_end(CaptionFit::MAX_CHARS, false)
       end
 
       # --- where the panel is -----------------------------------------------
@@ -150,6 +206,7 @@ module Burl
           draw_stamp_panel(panel)
         end
         draw_stamp_ghost
+        release_offscreen_pictures!
       end
 
       private def draw_stamp_panel(panel : StampPanel) : Nil
@@ -169,11 +226,16 @@ module Burl
       private def draw_stamp_tiles(panel : StampPanel, px : Int32, py : Int32) : Nil
         panel.visible.each_with_index do |index, slot|
           x, y, w, h = StampPanelLayout.tile(px, py, slot)
+          if panel.add_tile?(index)
+            draw_stamp_add_tile(x, y, w, h)
+            next
+          end
           chosen = index == panel.selected
           Raylib.draw_rectangle(x, y, w, h, chosen ? STAMP_CHOSEN : STAMP_TILE)
           draw_thin_outline(x, y, w, h, chosen ? STAMP_CHOSEN_EDGE : STAMP_LINE)
           choice = panel.choices[index]
-          paint_shader_stamp(choice.shader, "tile:#{choice.shader}", "perpetual",
+          key = choice.image_hash ? "tile:#{choice.image_hash}" : "tile:#{choice.shader}"
+          paint_stamp(choice.shader, choice.image_hash, choice.default_caption, key, "perpetual",
             x + (w - STAMP_TILE_PICTURE) // 2, y + 6, STAMP_TILE_PICTURE, choice.starter)
         end
         if choice = panel.chosen
@@ -184,6 +246,54 @@ module Burl
             draw_text(line, px + StampPanelLayout::PAD, StampPanelLayout.caption_y(py) + i * 11, 11, Chrome.hint)
           end
         end
+      end
+
+      # The "+ picture" tile (frame pic-1-tile): a dashed blue edge, a plus
+      # and the word.
+      private def draw_stamp_add_tile(x : Int32, y : Int32, w : Int32, h : Int32) : Nil
+        Raylib.draw_rectangle(x, y, w, h, STAMP_TILE)
+        draw_dashed_outline(x, y, w, h, STAMP_CHOSEN_EDGE)
+        draw_text(STAMP_ADD_PLUS, x + (w - measure_text(STAMP_ADD_PLUS, 22)) // 2, y + 12, 22, STAMP_CHOSEN_EDGE)
+        draw_text(STAMP_ADD_WORD, x + (w - measure_text(STAMP_ADD_WORD, 11)) // 2, y + 40, 11, STAMP_CHOSEN_EDGE)
+      end
+
+      # A one-pixel outline in dashes of 4 with gaps of 3, as filled
+      # rectangles (`burl-gl-primitives` refuses raylib's line primitives).
+      private def draw_dashed_outline(x : Int32, y : Int32, w : Int32, h : Int32, color : Raylib::Color) : Nil
+        (0...w).step(7) do |d|
+          len = {4, w - d}.min
+          Raylib.draw_rectangle(x + d, y, len, 1, color)
+          Raylib.draw_rectangle(x + d, y + h - 1, len, 1, color)
+        end
+        (0...h).step(7) do |d|
+          len = {4, h - d}.min
+          Raylib.draw_rectangle(x, y + d, 1, len, color)
+          Raylib.draw_rectangle(x + w - 1, y + d, 1, len, color)
+        end
+      end
+
+      # The caption row: its label and its field, the typed text or the
+      # hint, and a caret while it has the keys.
+      private def draw_stamp_caption_row(px : Int32, py : Int32) : Nil
+        draw_text(STAMP_CAPTION_LABEL, px + StampPanelLayout::PAD, StampPanelLayout.words_y(py) + 5, STAMP_TEXT, Chrome.ink)
+        x, y, w, h = StampPanelLayout.words(px, py)
+        Raylib.draw_rectangle(x, y, w, h, STAMP_TILE)
+        draw_thin_outline(x, y, w, h, STAMP_LINE)
+        editor = @stamp_caption_editor
+        text = editor.try(&.text) || ""
+        # A caption wider than the field shows its tail, where typing is.
+        shown = text
+        while shown.size > 1 && measure_text(shown, 11) > w - 12
+          shown = shown[1..]
+        end
+        if text.empty?
+          draw_text(STAMP_CAPTION_HINT, x + 6, y + 4, 11, Chrome.hint) unless stamp_caption_focused?
+        else
+          draw_text(shown, x + 6, y + 4, 11, Chrome.ink)
+        end
+        return unless stamp_caption_focused? && editor
+        col = (editor.cursor.col - (text.size - shown.size)).clamp(0, shown.size)
+        Raylib.draw_rectangle(x + 6 + measure_text(shown[0, col], 11), y + 3, 1, h - 6, Chrome.ink)
       end
 
       # `text` broken at spaces into at most two lines no wider than `max_w`
@@ -214,6 +324,7 @@ module Burl
 
       private def draw_stamp_controls(panel : StampPanel, px : Int32, py : Int32) : Nil
         pad = StampPanelLayout::PAD
+        draw_stamp_caption_row(px, py)
         draw_text("plays", px + pad, StampPanelLayout.plays_y(py) + 3, STAMP_TEXT, Chrome.ink)
         stamp_button(StampPanelLayout.once(px, py), "once", panel.animation == "once")
         stamp_button(StampPanelLayout.perpetual(px, py), "keeps going", panel.animation == "perpetual")
@@ -231,13 +342,24 @@ module Burl
 
       # What a press on `target` does; a click and a scenario's step share it.
       # A press on a tile chooses it and starts a placing drag: letting go on
-      # the page pins it, letting go on the panel keeps it chosen.
+      # the page pins it, letting go on the panel keeps it chosen. A press
+      # on the "+ picture" tile opens the browser instead, and one on the
+      # caption field gives it the keys.
       def stamp_panel_press!(target : StampPanelLayout::Target, slot : Int32 = 0) : Nil
         panel = @stamp_panel || return
+        @stamp_caption_focused = target.caption?
         case target
         in .tile?
-          panel.select!(panel.visible.begin + slot)
-          begin_stamp_place_drag!
+          index = panel.visible.begin + slot
+          if panel.add_tile?(index)
+            open_picture_browser!
+          else
+            panel.select!(index)
+            begin_stamp_place_drag!
+          end
+        in .caption?
+          # The field has the keys now (above), until Enter, Escape or a
+          # press anywhere else in the panel.
         in .once?      then panel.animation = "once"
         in .perpetual? then panel.animation = "perpetual"
         in .size_down? then panel.nudge_size!(-1)
@@ -270,8 +392,27 @@ module Burl
         end
         wheel = Raylib.get_mouse_wheel_move
         panel.scroll!(wheel < 0 ? 1 : -1) if wheel != 0 && StampPanelLayout.hit(px, py, mx, my, 0)[0] != StampPanelLayout::Target::None
-        update_stamp_keys
+        if stamp_caption_focused?
+          update_stamp_caption_keys
+        else
+          update_stamp_keys
+        end
         true
+      end
+
+      # The caption field has the keys: the `inline-*` family, as a board's
+      # lane name takes them, then the typed characters.
+      private def update_stamp_caption_keys : Nil
+        if key_input.mods.accel?
+          dispatch_inline(Keys::Chain::InlineAccel, :stamp_caption)
+          clamp_stamp_caption!
+          return
+        end
+        return if dispatch_inline(Keys::Chain::InlineCommit, :stamp_caption)
+        dispatch_inline(Keys::Chain::InlineMotion, :stamp_caption)
+        while (ch = Raylib.get_char_pressed) != 0
+          stamp_caption_type_char(ch.chr)
+        end
       end
 
       # The keyboard half, apart so a spec reaches it with no note shown
@@ -299,6 +440,16 @@ module Burl
         when "stamp-stickers"                                            then install_stickers_for_scenario!
         when "stamp-place-now"                                           then stamp_place!
         when "stamp-cancel"                                              then close_stamp_panel!
+        when "stamp-browse-picture"                                      then open_picture_browser!
+        when .starts_with?("stamp-add-picture:")                         then add_stamp_picture!(step[18..])
+        when .starts_with?("stamp-place-picture:")                       then place_picture_for_scenario!(step[20..])
+        when .starts_with?("stamp-caption:")
+          # Underscores stand for spaces: a step cannot hold a comma, and
+          # spaces read badly in scenarios.tsv.
+          editor = @stamp_caption_editor || raise "stamp-caption: the panel is not open"
+          editor.insert_text(step[14..].tr("_", " "))
+          clamp_stamp_caption!
+        when "stamp-caption-focus" then @stamp_caption_focused = true
         when "stamp-release"
           mx, my = stamp_pointer
           finish_stamp_drag!(mx, my)

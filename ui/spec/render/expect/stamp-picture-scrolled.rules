@@ -1,0 +1,5 @@
+# Plan 1857 S1d, frame pic-1-tile: the grid scrolled to burl's picture
+# stickers and the "+ picture" tile, the last tile, after them; "all fine"
+# drawn with its default caption.
+mode Tree
+forced_repaints >0

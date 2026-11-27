@@ -1,6 +1,7 @@
 require "./app"
 require "./stamp_clock"
 require "./stamp_page"
+require "./app_stamp_picture_draw"
 
 module Burl
   module UI
@@ -29,6 +30,13 @@ module Burl
       # How many rows of content this frame drew, for the page's height:
       # set by `#draw_page_stamps`, read by the hover and the drop.
       @stamp_page_rows = 0
+      # Each page sticker this frame drew or left waiting, for the render
+      # rules: "fire waiting", "picture drawn" (`#manifest_stamps`).
+      @stamps_drawn = [] of String
+      # Every shader name the sticker path has asked for this session: the
+      # render rules' witness that a picture sticker's row is never
+      # resolved as a shader (`stamp_shader_asked picture no`).
+      @stamp_shader_asks = Set(String).new
 
       # The live stamps of the note the body shows, or none.
       private def live_stamps : Array(Burl::Stamps::Stamp)
@@ -93,6 +101,7 @@ module Burl
       # how many rows that path laid out.
       def draw_page_stamps(rows : Int32) : Nil
         @stamp_page_rows = rows
+        @stamps_drawn.clear
         return unless page_stamps_shown?
         stamps = live_stamps
         return if stamps.empty?
@@ -102,12 +111,32 @@ module Burl
           next if stamp_being_moved?(stamp.lineage)
           x, y, side = stamp_screen_rect(stamp)
           next unless stamp_on_page?(x, y, side)
-          paint_shader_stamp(stamp.shader, stamp.lineage, stamp.animation, x, y, side)
+          drew = paint_stamp(stamp.shader, stamp.image_hash, stamp.caption, stamp.lineage, stamp.animation, x, y, side)
+          @stamps_drawn << "#{stamp.shader} #{drew ? "drawn" : "waiting"}"
         end
         draw_stamp_hover
         Raylib.end_scissor_mode
         # The body surface's own scissor, which this one replaced.
         Raylib.begin_scissor_mode(@body_pane_x, 0, @body_pane_width, content_h)
+      end
+
+      # One sticker of any kind at (`x`, `y`), then its caption, if any, at
+      # its foot. **The row decides, before any shader lookup** (the
+      # coordinator's ruling, 2026-11-27): a row with a picture is a picture
+      # sticker, drawn as data (`app_stamp_picture_draw.cr`), and its
+      # `shader` column (`StampPanel::PICTURE`) is never resolved as a
+      # shader name. Only a row without a picture is a shader sticker. So a
+      # person's own shader named `picture` keeps working on edges, icons
+      # and as a shader sticker. True when its picture or shader drew.
+      private def paint_stamp(shader : String, image_hash : String?, caption : String?, clock_key : String,
+                              animation : String, x : Int32, y : Int32, side : Int32, starter : Bool = false) : Bool
+        drew = if image_hash
+                 paint_picture_stamp(image_hash, clock_key, animation, x, y, side)
+               else
+                 paint_shader_stamp(shader, clock_key, animation, x, y, side, starter)
+               end
+        paint_stamp_caption(caption, x, y, side)
+        drew
       end
 
       # One stamp's draw: the shader's quad, its `time` from the stamp clock,
@@ -117,9 +146,10 @@ module Burl
       # The whole square is drawn; a scissor does any cutting, so a stamp at
       # the page's edge is cut and not squeezed.
       private def paint_shader_stamp(name : String, clock_key : String, animation : String,
-                                     x : Int32, y : Int32, side : Int32, starter : Bool = false) : Nil
-        shader = (starter ? own_sticker_shader(name) : icon_shader(name)) || return
-        return if @animation_gate.composition.muted?("stamp", name)
+                                     x : Int32, y : Int32, side : Int32, starter : Bool = false) : Bool
+        @stamp_shader_asks << name
+        shader = (starter ? own_sticker_shader(name) : icon_shader(name)) || return false
+        return false if @animation_gate.composition.muted?("stamp", name)
         duration = stamp_duration(name)
         reading = @stamp_clock.read(clock_key, animation, @elapsed, duration)
 
@@ -140,6 +170,7 @@ module Burl
         cells = @mode == Mode::Composition ? [{x, y, side, side}] of AnimationGate::Rect : nil
         @animation_gate.record!(name, "stamp", (Time.instant - started).total_milliseconds,
           uniforms.animated? && reading.running, cells)
+        true
       end
 
       private def stamp_duration(name : String) : Float64
@@ -165,12 +196,35 @@ module Burl
       protected def clear_stamp_state! : Nil
         @stamp_clock.clear
         @stamp_durations.clear
+        unload_picture_textures!
+      end
+
+      # Each page sticker the frame drew or left waiting (plan 1857 S1d, the
+      # coordinator's ruling A): "fire waiting" beside "picture drawn" is
+      # the whole of "a picture is data" in an unenabled file.
+      private def manifest_stamps(j : JSON::Builder) : Nil
+        j.field "stamps" { j.array { @stamps_drawn.each { |s| j.string s } } }
+        j.field "stamp_shader_asks" { j.array { @stamp_shader_asks.to_a.sort!.each { |s| j.string s } } }
       end
 
       # The `stamp-place:<shader>:<x>:<y>:<animation>:<size>` step: pins a
       # stamp at (`x`, `y`), in eighths of a cell, on the note the body shows,
       # with the time pinned. Run after the shader is in the file and
       # `shader-feature-on` has adopted it.
+      # The `stamp-place-picture:<file>:<x>:<y>:<animation>:<size>[:<caption>]`
+      # step: pins one of burl's picture stickers, named by its file (as
+      # `shipit.gif`), copying its GIF into the note as a placing would.
+      # Underscores in the caption stand for spaces.
+      def place_picture_for_scenario!(args : String) : Nil
+        file, x, y, animation, size, caption = (args.split(':') + [""]).first(6)
+        sticker = StickerPictures::ALL.find { |s| s.file == file } || raise ArgumentError.new("stamp-place-picture: no sticker #{file}")
+        id = @body_note_id || raise ArgumentError.new("stamp-place-picture: no note is shown")
+        hash = sticker.hash_hex
+        store_stamp_picture!(id, sticker.file, sticker.bytes, hash)
+        Burl::Stamps.new(@db.db).place(id, StampPanel::PICTURE, x.to_i, y.to_i, animation, size.to_i,
+          image_hash: hash, caption: caption.tr("_", " ").presence, at: "2026-01-01T00:00:00.000Z")
+      end
+
       def place_stamp_for_scenario!(args : String) : Nil
         shader, x, y, animation, size = args.split(':')
         id = @body_note_id || raise ArgumentError.new("stamp-place: no note is shown")

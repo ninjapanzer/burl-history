@@ -15,10 +15,48 @@ describe Burl::UI::StampPanel do
     panel.size_cells.should eq(2)
   end
 
-  it "shows six tiles in two rows of three, and counts the ones below" do
+  it "shows six tiles in two rows of three, and counts the ones below, the \"+ picture\" tile among them" do
     panel = Burl::UI::StampPanel.new(sp_choices(10))
     panel.visible.to_a.should eq([0, 1, 2, 3, 4, 5])
-    panel.more_below.should eq(4)
+    # Ten stickers and the \"+ picture\" tile: five below.
+    panel.more_below.should eq(5)
+  end
+
+  describe "the \"+ picture\" tile (plan 1857 S1d, frame pic-1-tile)" do
+    it "comes after the last sticker, in the same grid" do
+      panel = Burl::UI::StampPanel.new(sp_choices(4))
+      panel.tiles.should eq(5)
+      panel.add_tile.should eq(4)
+      panel.add_tile?(4).should be_true
+      panel.add_tile?(3).should be_false
+      panel.visible.to_a.should eq([0, 1, 2, 3, 4])
+    end
+
+    it "is never chosen: a choice past the stickers stops on the last one" do
+      panel = Burl::UI::StampPanel.new(sp_choices(4))
+      panel.select!(4)
+      panel.selected.should eq(3)
+      panel.move!(1, 0)
+      panel.selected.should eq(3)
+    end
+
+    it "takes an added picture before it, chosen, and moves along one (frame pic-4-still-added)" do
+      panel = Burl::UI::StampPanel.new(sp_choices(4))
+      picture = Burl::UI::StampPanel::Choice.new(Burl::UI::StampPanel::PICTURE, "team-offsite - your picture (38 KB)", "", "once",
+        image_hash: "a" * 64)
+      panel.add!(picture)
+      panel.selected.should eq(4)
+      panel.chosen.should eq(picture)
+      panel.add_tile.should eq(5)
+      panel.visible.to_a.should eq([0, 1, 2, 3, 4, 5])
+    end
+
+    it "scrolls an added picture into view" do
+      panel = Burl::UI::StampPanel.new(sp_choices(7))
+      panel.add!(Burl::UI::StampPanel::Choice.new(Burl::UI::StampPanel::PICTURE, "p", "", "once", image_hash: "b" * 64))
+      panel.selected.should eq(7)
+      panel.scroll_row.should eq(1)
+    end
   end
 
   it "scrolls the chosen tile into view in either direction" do
@@ -98,6 +136,8 @@ describe Burl::UI::StampPanel do
     panel.move!(1, 1)
     panel.select!(3)
     panel.more_below.should eq(0)
-    panel.visible.to_a.should be_empty
+    # Only the \"+ picture\" tile.
+    panel.visible.to_a.should eq([0])
+    panel.add_tile?(0).should be_true
   end
 end

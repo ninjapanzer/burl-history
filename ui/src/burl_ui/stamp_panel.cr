@@ -13,7 +13,18 @@ module Burl
       # placed with; `animation` is how it plays by default ("once" rests on
       # its last frame, "perpetual" keeps going), as the frame's captions
       # say ("confetti pops; rests", "flickers, keeps going").
-      record Choice, shader : String, label : String, caption : String, animation : String, starter : Bool = false
+      # A picture sticker (S1d) names its picture by `image_hash`, the stored
+      # copy's SHA-256, and is stored with the shader name `StampPanel::PICTURE`;
+      # the row's picture, not that name, makes it a picture sticker.
+      record Choice, shader : String, label : String, caption : String, animation : String, starter : Bool = false,
+        image_hash : String? = nil, default_caption : String? = nil
+
+      # The shader name a picture sticker is stored with (ADR-0062, the
+      # coordinator's ruling of 2026-11-27): `stamps.shader` is NOT NULL, so
+      # a picture sticker's row holds this. It is not reserved: a row with a
+      # picture is never resolved as a shader, and a person's own shader of
+      # this name works like any other.
+      PICTURE = "picture"
 
       COLUMNS      = 3
       VISIBLE_ROWS = 2
@@ -42,20 +53,36 @@ module Burl
         @choices[@selected]?
       end
 
-      def rows : Int32
-        (@choices.size + COLUMNS - 1) // COLUMNS
+      # The grid's tiles: every choice, then the "+ picture" tile (frame
+      # pic-1-tile), which is not a choice: pressing it opens the browser.
+      def tiles : Int32
+        @choices.size + 1
       end
 
-      # The choice indexes drawn now, in grid order.
+      # The "+ picture" tile's index in the grid.
+      def add_tile : Int32
+        @choices.size
+      end
+
+      def add_tile?(index : Int32) : Bool
+        index == add_tile
+      end
+
+      def rows : Int32
+        (tiles + COLUMNS - 1) // COLUMNS
+      end
+
+      # The tile indexes drawn now, in grid order; the last tile may be the
+      # "+ picture" tile.
       def visible : Range(Int32, Int32)
         first = @scroll_row * COLUMNS
-        first...(Math.min(first + VISIBLE_ROWS * COLUMNS, @choices.size))
+        first...(Math.min(first + VISIBLE_ROWS * COLUMNS, tiles))
       end
 
       # How many tiles lie below the visible rows ("ship it - 4 more below
       # (scroll)").
       def more_below : Int32
-        Math.max(0, @choices.size - (@scroll_row + VISIBLE_ROWS) * COLUMNS)
+        Math.max(0, tiles - (@scroll_row + VISIBLE_ROWS) * COLUMNS)
       end
 
       # Choose tile `index`: scrolls it into view, and takes the sticker's
@@ -85,6 +112,15 @@ module Burl
       # The wheel over the grid: rows scroll without moving the choice.
       def scroll!(delta : Int32) : Nil
         @scroll_row = (@scroll_row + delta).clamp(0, Math.max(0, rows - VISIBLE_ROWS))
+      end
+
+      # A picture just added (frame pic-4-still-added): it joins the grid
+      # after the other stickers, before the "+ picture" tile, and is chosen.
+      def add!(choice : Choice) : Nil
+        @choices << choice
+        index = @choices.size - 1
+        @selected = -1
+        select!(index)
       end
 
       def animation=(value : String) : Nil

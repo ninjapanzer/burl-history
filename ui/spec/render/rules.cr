@@ -945,6 +945,13 @@ class Manifest
   # predates the field, so a rule naming it fails rather than passing on
   # a zero nobody wrote.
   getter forced_repaints : Int64
+  # Each page sticker the frame drew or left waiting, as "<shader> drawn"
+  # or "<shader> waiting" (plan 1857 S1d). Nil for a manifest that predates
+  # the field, so a rule naming it fails rather than passing.
+  getter stamps : Array(String)?
+  # Every shader name the sticker path asked for (plan 1857 S1d). Nil
+  # before the field existed.
+  getter stamp_shader_asks : Array(String)?
   # What the open file pins (ADR-0040, #49), key => value as text. Empty
   # for a file with no pins and for a manifest that predates the field;
   # `pinned <key> none` on the second still fails because the `pinned`
@@ -1327,6 +1334,8 @@ class Manifest
     @theme_burl01 = theme.try(&.["burl01"]?).try(&.as_s?) || ""
     @theme_chrome_dark = theme.try(&.["chrome_dark"]?).try(&.as_s?) || ""
     @forced_repaints = j["animation"]?.try(&.["forced_repaints"]?).try(&.as_i64?) || -1_i64
+    @stamps = j["stamps"]?.try(&.as_a?).try(&.map(&.as_s))
+    @stamp_shader_asks = j["stamp_shader_asks"]?.try(&.as_a?).try(&.map(&.as_s))
     @settings = {} of String => String
     j["settings"]?.try(&.as_h.each { |k, v| @settings[k] = v.raw.to_s })
     @settings_pinned = {} of String => String
@@ -4008,6 +4017,29 @@ class Rules
         end
         check "expected burl01 #{want_burl01.empty? ? "unset" : want_burl01}, got #{@manifest.theme_burl01.empty? ? "unset" : @manifest.theme_burl01}" do
           @manifest.theme_burl01 == want_burl01
+        end
+      when "stamps"
+        # `stamps <list>` or `stamps none` -- the page stickers this frame
+        # drew or left waiting, in drawing order, as "<shader> drawn" or
+        # "<shader> waiting", comma-separated (plan 1857 S1d). A picture
+        # sticker's shader is `picture`. The pixels show a sticker that drew;
+        # only this says one was there and did not.
+        stamps_want = line.split(' ', 2)[1]? || ""
+        stamps_got = @manifest.stamps.try(&.join(", "))
+        stamps_got = "none" if stamps_got == ""
+        check "stamps: expected #{stamps_want}, got #{stamps_got.inspect}" do
+          stamps_got == stamps_want
+        end
+      when "stamp_shader_asked"
+        # `stamp_shader_asked <name> yes|no` -- whether the sticker path ever
+        # asked for a shader of that name (plan 1857 S1d: a picture sticker's
+        # row, whose `shader` column reads `picture`, never does). Only the
+        # sticker path's asks: a person's own shader named `picture` is still
+        # built for the edges and icons it is bound to.
+        asked_want = parts[2]? == "yes"
+        asked = @manifest.stamp_shader_asks
+        check "stamp_shader_asked #{parts[1]?}: expected #{parts[2]?}, got #{asked.inspect}" do
+          !asked.nil? && asked.includes?(parts[1]? || "") == asked_want
         end
       when "forced_repaints"
         # `forced_repaints <n>` or `forced_repaints >0` -- the redraws

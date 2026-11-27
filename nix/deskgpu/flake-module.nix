@@ -23,9 +23,9 @@
 #
 # `run` changes the derivation, so each run is a new build (a routed
 # `--rebuild` prints no log).
-{ ... }:
+{ inputs, ... }:
 {
-  perSystem = { config, pkgs, lib, ... }:
+  perSystem = { config, pkgs, lib, system, ... }:
     let
       bench = lib.getExe config.packages.burl-shader-icon-bench;
 
@@ -64,18 +64,50 @@
           ${bench}'';
 
       mesaVendor = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
+
+      # The desktop's NVIDIA userspace, libraries only, at the version
+      # nvidia.nix pins; null until that file names one.
+      pin = import ./nvidia.nix;
+      # NVIDIA's userspace is unfree, so it comes from a nixpkgs that allows
+      # only NVIDIA's packages, and only once Paul has accepted the license.
+      nvPkgs = import inputs.nixpkgs {
+        inherit system;
+        config = {
+          allowUnfreePredicate = p: lib.hasPrefix "nvidia" (lib.getName p);
+          nvidia.acceptLicense = pin.acceptLicense;
+        };
+      };
+      deskNvidia =
+        if pin.version == null || !pin.acceptLicense then null
+        else (nvPkgs.linuxPackages.nvidiaPackages.mkDriver {
+          inherit (pin) version sha256_64bit;
+          useSettings = false;
+          usePersistenced = false;
+        }).override { libsOnly = true; };
     in
     {
       legacyPackages.glfwEglHeadless = shim;
+      legacyPackages.deskNvidia = deskNvidia;
 
-      legacyPackages.shaderIconBenchHeadless = { device ? "software", nvidia ? null, run ? "1" }:
+      legacyPackages.shaderIconBenchHeadless = { device ? "software", nvidia ? deskNvidia, run ? "1" }:
         assert lib.assertMsg (device == "software" || nvidia != null)
-          "shaderIconBenchHeadless: device = \"hardware\" needs `nvidia`, the userspace matching the builder's kernel module";
+          "shaderIconBenchHeadless: device = \"hardware\" needs `nvidia`, the userspace matching the builder's kernel module; nix/deskgpu/nvidia.nix names no version, or the license is not accepted yet";
         pkgs.runCommand "burl-shader-icon-bench-headless-${device}-${run}"
           { requiredSystemFeatures = lib.optional (device == "hardware") "gpu"; } ''
           export HOME=$TMPDIR
           mkdir -p $out
           ${machine}
+          ${lib.optionalString (device == "hardware") ''
+            # The NVIDIA userspace works only with the kernel module of
+            # exactly its version. procfs is the host's, so the module's
+            # version is readable here; a builder whose driver was updated
+            # under the pin fails this build rather than benching wrongly.
+            loaded=$(head -1 /proc/driver/nvidia/version 2>/dev/null | grep -oE '\b[0-9]{3}\.[0-9]+(\.[0-9]+)?\b' | head -1 || true)
+            if [ "$loaded" != "${nvidia.version}" ]; then
+              echo "the builder's NVIDIA kernel module is '$loaded' and the pinned userspace is ${nvidia.version}; update nix/deskgpu/nvidia.nix to the module's version" >&2
+              exit 1
+            fi
+          ''}
           rc=0
           ${if device == "hardware"
             then headless { inherit device; vendor = "${nvidia}/share/glvnd/egl_vendor.d/10_nvidia.json"; libs = "${nvidia}/lib"; }

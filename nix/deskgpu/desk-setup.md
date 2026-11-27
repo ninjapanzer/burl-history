@@ -26,11 +26,12 @@ Then hold every NVIDIA package at the version just installed:
 
 ```
 dpkg-query -W -f='${Package}\n' 'nvidia-*' 'libnvidia-*' 'linux-modules-nvidia-*' 2>/dev/null | xargs sudo apt-mark hold
-sudo systemctl enable --now nvidia-persistenced
 sudo reboot
 ```
 
-The hold is what pins the version. The bench's NVIDIA libraries come from nixpkgs and work only with a kernel module of exactly their version, so an unattended driver update would break the match. If an update does get through, the bench refuses to run and names both versions (step 6). `nvidia-persistenced` keeps the `/dev/nvidia*` nodes present at boot, when no X server has opened the card.
+The hold is what pins the version. The bench's NVIDIA libraries come from nixpkgs and work only with a kernel module of exactly their version, so an unattended driver update would break the match. If an update does get through, the bench refuses to run and names both versions (step 6). Ubuntu's `nvidia-persistenced` is started by udev when the module loads, and it creates the `/dev/nvidia*` nodes with no X server running, so it needs no step of its own.
+
+If an earlier install from NVIDIA's own CUDA repository left packages of another driver series behind, they block this one. On the desktop on 2026-11-27, 620-series leftovers had to be removed with `dpkg --remove --force-depends`, and that repository pinned below Ubuntu's with an apt preference of priority -1 for origin `developer.download.nvidia.com`, so it cannot bring them back. Note 1895 has the commands as run.
 
 A held module package can hold back a kernel update that needs a new build of it. To update the driver on purpose, `apt-mark unhold` the same packages, upgrade, and tell the coordinator the new version, so `nix/deskgpu/nvidia.nix` follows.
 

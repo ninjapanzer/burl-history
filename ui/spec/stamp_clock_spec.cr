@@ -24,6 +24,42 @@ describe Burl::UI::StampClock do
     end
   end
 
+  describe ".frame_for" do
+    delays = [0.1, 0.5, 0.2]
+
+    it "shows the frame whose span of the cumulative delays holds the time" do
+      Burl::UI::StampClock.frame_for(0.0, delays).should eq(0)
+      Burl::UI::StampClock.frame_for(0.09, delays).should eq(0)
+      Burl::UI::StampClock.frame_for(0.1, delays).should eq(1)
+      Burl::UI::StampClock.frame_for(0.59, delays).should eq(1)
+      Burl::UI::StampClock.frame_for(0.6, delays).should eq(2)
+    end
+
+    it "rests on the last frame at and past the sum of the delays" do
+      Burl::UI::StampClock.frame_for(0.8, delays).should eq(2)
+      Burl::UI::StampClock.frame_for(99.0, delays).should eq(2)
+    end
+
+    it "shows frame 0 of a still, which has no delays" do
+      Burl::UI::StampClock.frame_for(3.0, [] of Float64).should eq(0)
+    end
+
+    it "rests a finished once-sticker on its last frame, through #read" do
+      clock = Burl::UI::StampClock.new
+      clock.read("G", "once", 10.0, delays.sum)
+      reading = clock.read("G", "once", 20.0, delays.sum)
+      reading.running.should be_false
+      Burl::UI::StampClock.frame_for(reading.time.to_f64, delays).should eq(2)
+    end
+
+    it "loops a perpetual sticker back to frame 0, through #read" do
+      clock = Burl::UI::StampClock.new
+      clock.read("G", "perpetual", 10.0, delays.sum)
+      reading = clock.read("G", "perpetual", 10.85, delays.sum)
+      Burl::UI::StampClock.frame_for(reading.time.to_f64, delays).should eq(0)
+    end
+  end
+
   describe "#read" do
     it "starts a once-stamp at its first reading and plays it up to the duration" do
       clock = Burl::UI::StampClock.new

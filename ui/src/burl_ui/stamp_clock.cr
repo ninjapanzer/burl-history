@@ -59,6 +59,22 @@ module Burl
         end
       end
 
+      # Which frame of an image sticker shows at `time` seconds into its
+      # play (plan 1857 S1d step 5): the frame whose span of the cumulative
+      # `delays` holds `time`. An image sticker's duration is `delays.sum`
+      # (not a pragma), so `#read` hands a once-sticker that has finished
+      # exactly that sum, and it rests on the last frame. A still has no
+      # delays and is always frame 0.
+      def self.frame_for(time : Float64, delays : Array(Float64)) : Int32
+        return 0 if delays.empty?
+        ends = 0.0
+        delays.each_with_index do |delay, index|
+          ends += delay
+          return index if time < ends
+        end
+        delays.size - 1
+      end
+
       # A database swap: the ids in the file being closed mean something
       # else in the one being opened.
       def clear : Nil

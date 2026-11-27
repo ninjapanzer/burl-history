@@ -42,11 +42,12 @@ module Burl
       @pictures_on_screen = Set(String).new
 
       # One picture sticker's draw at (`x`, `y`), `side` square: the picture
-      # fitted inside, keeping its shape, at the frame its clock says. False
-      # when the picture is not in the file.
+      # fitted inside, keeping its shape, at the frame its clock says.
+      # Answers whether it drew (false when the picture is not in the file)
+      # and whether it is still playing.
       private def paint_picture_stamp(hash : String, clock_key : String, animation : String,
-                                      x : Int32, y : Int32, side : Int32) : Bool
-        picture = picture_texture(hash) || return false
+                                      x : Int32, y : Int32, side : Int32) : {Bool, Bool}
+        picture = picture_texture(hash) || return {false, false}
         @pictures_on_screen << hash
         started = Time.instant
         frame = 0
@@ -56,7 +57,6 @@ module Burl
           frame = StampClock.frame_for(reading.time.to_f64, picture.delays)
           running = reading.running
         end
-        @stamp_running = running
         sx, sy, sw, sh = PictureAtlas.frame_rect(frame, picture.columns, picture.cell_w, picture.cell_h)
         scale = side / {sw, sh}.max.to_f32
         dw, dh = sw * scale, sh * scale
@@ -67,7 +67,7 @@ module Burl
         cells = @mode == Mode::Composition ? [{x, y, side, side}] of AnimationGate::Rect : nil
         @animation_gate.record!(StampPanel::PICTURE, "stamp", (Time.instant - started).total_milliseconds,
           running, cells)
-        true
+        {true, running}
       end
 
       # A caption at a sticker's foot: one line in burl's own font on a

@@ -153,7 +153,8 @@ module Burl
                               animation : String, x : Int32, y : Int32, side : Int32, starter : Bool = false) : Bool
         @stamp_running = false
         drew = if image_hash
-                 paint_picture_stamp(image_hash, clock_key, animation, x, y, side)
+                 drew_picture, @stamp_running = paint_picture_stamp(image_hash, clock_key, animation, x, y, side)
+                 drew_picture
                else
                  paint_shader_stamp(shader, clock_key, animation, x, y, side, starter)
                end

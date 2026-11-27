@@ -201,6 +201,15 @@ module Burl
       Notes.new(@db.db).annotations(note_id)
     end
 
+    # Note `note_id`'s lines in order, `{stable_id, text}`: line `i` here is
+    # source line `i + 1` of its page (`data-sourcepos`), which is how the
+    # phone finds the line a remark is written on or marked against.
+    def lines(note_id : Int64) : Array({String, String})
+      # Every line keeps its place, so the index stays the source line; a
+      # line with no id (none is written so) reads "" and cannot be remarked.
+      Notes.new(@db.db).blocks.of(note_id).map { |block| {block.stable_id || "", block.text} }
+    end
+
     # `#answer` and `#answer_text`'s one write: finds the note, the
     # question and the option, refuses a stale question, applies the edits
     # the block returns against the lines as stored, saves, and writes the

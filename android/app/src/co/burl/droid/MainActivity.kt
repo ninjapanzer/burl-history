@@ -48,6 +48,7 @@ object Engine {
     external fun remark(note: Long, line: String, text: String): String
     external fun remarks(note: Long): String
     external fun remarksWaiting(path: String): String
+    external fun lines(note: Long): String
     // DROID-KEY (REVIEW 1625): this phone's key and pairing. `key` signs
     // through the Keystore; `raw` is its public half and `name` the phone's
     // own name. syncSigned can also answer "stopped:<words>" (k8).
@@ -98,6 +99,45 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         // SLEEP-3: the notification permission the sync job's ongoing notification needs (Android 13+).
         const val NOTIFY_PERMISSION = "android.permission.POST_NOTIFICATIONS"
         const val NOTIFY_REQUEST = 18
+        // The page text menu's Remark (REVIEW 1908 item 6).
+        const val REMARK_ITEM = 0x6275
+
+        // REMARKS (Paul, REVIEW 1908 item 5): a mark at the right margin of
+        // each block whose source line (`data-sourcepos`, "line:col-...")
+        // has remarks, with the count, amber while one of this phone's
+        // waits to go home. The page keeps a margin for it. A tap lists the
+        // line's remarks. MARKS is RemarkModel.marks as JSON [{l, n, w}].
+        const val REMARK_JS = """
+            (function (marks) {
+              document.body.style.paddingRight = '34px';
+              document.querySelectorAll('.burl-remark-mark').forEach(function (e) { e.remove(); });
+              marks.forEach(function (m) {
+                var el = document.querySelector('[data-sourcepos^="' + m.l + ':"]');
+                if (!el) return;
+                var s = document.createElement('span');
+                s.className = 'burl-remark-mark';
+                s.textContent = '✎' + m.n;
+                s.style.cssText = 'position:absolute;right:-32px;top:0;font-size:12px;font-weight:700;' +
+                  'padding:1px 5px;border-radius:6px;' +
+                  (m.w ? 'background:#fff3dd;color:#9a5b00' : 'background:#e8eefc;color:#2f5fd0');
+                el.style.position = 'relative';
+                s.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); burl.remarks(m.l); });
+                el.appendChild(s);
+              });
+            })(MARKS);
+        """
+
+        // REMARKS (item 6): the source line of the block the selection
+        // starts in, or -1 outside any.
+        const val SELECTED_LINE_JS = """
+            (function () {
+              var s = window.getSelection();
+              if (!s || !s.anchorNode) return -1;
+              var e = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+              e = e && e.closest('[data-sourcepos]');
+              return e ? parseInt(e.getAttribute('data-sourcepos'), 10) : -1;
+            })()
+        """
 
         // Wires every option of every answerable card to the bridge. `want`
         // is the state the tap asks for, so a doubled delivery cannot undo
@@ -334,6 +374,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
                 paintCounts()
                 view.evaluateJavascript(TAP_JS.replace("GENERATION", taps.newPage().toString()), null)
                 view.evaluateJavascript(Pictures.CLICK_JS, null)
+                paintRemarks()
                 val js = landingJs
                 if (js != null && samePage(url, landedPage)) {
                     landingJs = null
@@ -1907,6 +1948,97 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         paintAnswerStrip(model?.byPage(pageUrl))
     }
 
+    // --- Remarks (slice REMARKS; Paul, REVIEW 1908 items 5-8) ---
+
+    private val remarkScreens by lazy { RemarkScreens(this, screens) }
+    // The page's note, its lines and its remarks, as last read.
+    private var remarkNote: Long? = null
+    private var pageLines: List<RemarkModel.Line> = emptyList()
+    private var pageRemarks: List<RemarkModel.Remark> = emptyList()
+
+    // Reads the note's lines and remarks on the engine thread and marks the
+    // page's lines (REMARK_JS), once the page has loaded.
+    private fun paintRemarks() {
+        val row = tree?.byPage(pageUrl) ?: return
+        val page = pageUrl
+        engine.execute {
+            val l = Engine.lines(row.id)
+            val r = Engine.remarks(row.id)
+            if (!l.startsWith("ok:") || !r.startsWith("ok:")) { Log.w(TAG, "remarks: ${l.take(80)} ${r.take(80)}"); return@execute }
+            val lines = EngineJson.lines(l.removePrefix("ok:"))
+            val remarks = EngineJson.remarks(r.removePrefix("ok:"))
+            val marks = RemarkModel.marks(lines, remarks)
+            val json = org.json.JSONArray(marks.map { org.json.JSONObject().put("l", it.source).put("n", it.count).put("w", it.waiting) }).toString()
+            runOnUiThread {
+                if (pageUrl != page) return@runOnUiThread
+                remarkNote = row.id; pageLines = lines; pageRemarks = remarks
+                web.evaluateJavascript(REMARK_JS.replace("MARKS", json), null)
+            }
+        }
+    }
+
+    // A sheet that opens at full height and closes with one drag down (the
+    // remark sheets, as REVIEW 1908 item 2 has the answers sheet open).
+    private fun openFullSheet(content: View): Sheet? {
+        val frame = notebookFrame ?: return null
+        sheet?.takeIf { !it.closed }?.close()
+        val opened = Sheet(this, screens, frame, content, halfStop = false, startFull = true) { }
+        sheet = opened
+        opened.open()
+        return opened
+    }
+
+    // r3: the remarks on the line at `source`, with "Add a remark…".
+    private fun openRemarkList(source: Int) {
+        val line = RemarkModel.lineAt(pageLines, source) ?: return
+        val on = RemarkModel.onLine(pageRemarks, line.sid)
+        openFullSheet(remarkScreens.list(line.text, on, java.time.ZoneId.systemDefault()) { openRemarkWrite(source) })
+    }
+
+    // r2: write a remark on the line at `source`.
+    private fun openRemarkWrite(source: Int) {
+        val note = remarkNote ?: return
+        val line = RemarkModel.lineAt(pageLines, source)
+        if (line == null) { Toast.makeText(this, "That line cannot take a remark.", Toast.LENGTH_SHORT).show(); return }
+        openFullSheet(remarkScreens.write(line.text) { text -> saveRemark(note, line.sid, text) })
+    }
+
+    // Writes it on the engine thread, saved at once (PhoneEngine#remark),
+    // then shows the page again with its marks.
+    private fun saveRemark(note: Long, sid: String, text: String) {
+        engine.execute {
+            val answer = Engine.remark(note, sid, text)
+            Log.i(TAG, "remark on $note: ${answer.take(80)}")
+            runOnUiThread {
+                if (!answer.startsWith("ok:")) {
+                    Toast.makeText(this, answer.removePrefix("error:"), Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                closeSheet()
+                restoreScroll = web.scrollY
+                web.reload()
+            }
+        }
+    }
+
+    // Item 6 (Paul: "Keep word selection, and add 'Remark' to the system
+    // text menu"): the page's text menu gains Remark, which opens r2 for
+    // the line the selection starts in. Other text menus (a sheet's box)
+    // are left as they are.
+    override fun onActionModeStarted(mode: android.view.ActionMode) {
+        super.onActionModeStarted(mode)
+        if (currentFocus !== web || tree?.byPage(pageUrl) == null) return
+        mode.menu.add(0, REMARK_ITEM, 0, "Remark").setOnMenuItemClickListener {
+            web.evaluateJavascript(SELECTED_LINE_JS) { found ->
+                mode.finish()
+                val source = found?.trim('"')?.toIntOrNull() ?: -1
+                if (source > 0) openRemarkWrite(source)
+                else Toast.makeText(this, "That line cannot take a remark.", Toast.LENGTH_SHORT).show()
+            }
+            true
+        }
+    }
+
     // --- The answers strip (Paul, REVIEW 1908 items 1 and 2) ---
 
     private var answerStrip: Sheet? = null
@@ -2241,6 +2373,18 @@ class MainActivity : Activity(), SyncRunner.Viewer {
                 return
             }
             engine.execute { this@MainActivity.answer(generation, id, question, option, want) }
+        }
+
+        // A tap on a line's remark mark (REMARK_JS): `source` is its source
+        // line. The same guard as an answer's, since it opens a sheet.
+        @JavascriptInterface
+        fun remarks(source: Int) {
+            val page = pageUrl
+            if (!LinkPolicy.isLocal(page, pagesDir)) { // BRIDGE-GUARD
+                Log.w(TAG, "bridge refused: $page is not the published notebook")
+                return
+            }
+            runOnUiThread { openRemarkList(source) }
         }
 
         // A tap on a picture or a diagram in the page (Pictures.CLICK_JS):

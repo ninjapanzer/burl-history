@@ -537,6 +537,23 @@ fun jni_remarks = "Java_co_burl_droid_Engine_remarks"(env : LibJNI::JNIEnv, this
   end
 end
 
+# Engine.lines(note): note `note`'s lines in order, as JSON [{"sid", "text"}];
+# line i is source line i + 1 of its page (`data-sourcepos`).
+fun jni_lines = "Java_co_burl_droid_Engine_lines"(env : LibJNI::JNIEnv, this : Void*, note : Int64) : Void*
+  BurlJni.answer(env) do
+    JSON.build do |json|
+      json.array do
+        BurlJni.engine.lines(note).each do |(sid, text)|
+          json.object do
+            json.field "sid", sid
+            json.field "text", text
+          end
+        end
+      end
+    end
+  end
+end
+
 # Engine.remarksWaiting(path): how many remarks in the copy at `path` home
 # does not hold, for the chip's count beside Engine.pending's answers.
 fun jni_remarks_waiting = "Java_co_burl_droid_Engine_remarksWaiting"(env : LibJNI::JNIEnv, this : Void*, path : Void*) : Void*

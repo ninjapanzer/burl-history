@@ -1,0 +1,52 @@
+package co.burl.droid
+
+// Remarks on the phone (slice REMARKS; Paul, REVIEW 1908 items 5-8): which
+// lines of the page carry a mark, a line's remarks in order, and the words
+// each remark shows. Lines are found by source line, the `data-sourcepos`
+// the phone's pages carry: line i of the note (Engine.lines) is source
+// line i + 1.
+//
+// No Android types here, so the build's JVM tests run it.
+object RemarkModel {
+    class Line(val sid: String, val text: String)
+
+    class Remark(val id: String, val line: String, val author: String, val mine: Boolean,
+                 val waiting: Boolean, val at: String, val lineText: String, val text: String, val retired: Boolean)
+
+    // A line's mark: its source line, how many remarks, and whether one of
+    // this phone's waits to go home (amber, item 5).
+    data class Mark(val source: Int, val count: Int, val waiting: Boolean)
+
+    fun marks(lines: List<Line>, remarks: List<Remark>): List<Mark> {
+        val index = lines.withIndex().filter { it.value.sid.isNotEmpty() }.associate { it.value.sid to it.index }
+        return remarks.filter { !it.retired }.groupBy { it.line }.mapNotNull { (sid, on) ->
+            index[sid]?.let { Mark(it + 1, on.size, on.any { r -> r.mine && r.waiting }) }
+        }.sortedBy { it.source }
+    }
+
+    // The line at `source`, or null when there is none to remark on.
+    fun lineAt(lines: List<Line>, source: Int): Line? =
+        lines.getOrNull(source - 1)?.takeIf { it.sid.isNotEmpty() }
+
+    // One line's live remarks, oldest first, both sides together (item 7):
+    // by time, then by id, as every copy orders a tie.
+    fun onLine(remarks: List<Remark>, sid: String): List<Remark> =
+        remarks.filter { it.line == sid && !it.retired }.sortedWith(compareBy({ it.at }, { it.id }))
+
+    // Who wrote it: this phone's own read "This phone"; any other shows its
+    // author as stored (Paul, item 7: the author is a device id).
+    fun author(r: Remark): String = if (r.mine) "This phone" else r.author
+
+    fun heading(count: Int): String = if (count == 1) "1 remark on this line" else "$count remarks on this line"
+
+    const val WAITS = "waits here; goes home on the next sync"
+    const val SAVED_LINE = "Saved on this phone at once; goes home on the next sync."
+
+    // "Nov 26, 21:04" in `zone`, or the stored text when it does not parse.
+    fun stamp(at: String, zone: java.time.ZoneId): String = try {
+        java.time.format.DateTimeFormatter.ofPattern("MMM d, HH:mm", java.util.Locale.US)
+            .format(java.time.Instant.parse(at).atZone(zone))
+    } catch (e: Exception) {
+        at
+    }
+}

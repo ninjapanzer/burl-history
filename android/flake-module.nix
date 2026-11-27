@@ -287,6 +287,9 @@
           # M8 (REVIEW 1908 item 4): syncs wait their turn, and Sync all walks the list.
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/SyncQueue.kt test/SyncQueueTest.kt -d syncqueue-test.jar
           java -cp syncqueue-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar SyncQueueTestKt
+          # REMARKS (REVIEW 1908 items 5-8): which lines are marked, a line's remarks, their words.
+          kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/RemarkModel.kt test/RemarkModelTest.kt -d remark-test.jar
+          java -cp remark-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar RemarkModelTestKt
           # SLEEP-3: the first sync asks about notifications once.
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/NotifyAsk.kt app/src/co/burl/droid/SyncWords.kt app/src/co/burl/droid/SyncOutcome.kt app/src/co/burl/droid/TreeModel.kt app/src/co/burl/droid/BurlLink.kt app/src/co/burl/droid/Patterns.kt test/NotifyAskTest.kt -d notifyask-test.jar
           java -cp notifyask-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar NotifyAskTestKt

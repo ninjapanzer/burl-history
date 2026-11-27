@@ -32,12 +32,13 @@ class MobileViews(private val a: Activity, private val s: Screens) {
     private val pillInk = Color.parseColor("#1f2125")
     private val snackLink = Color.parseColor("#9cbcff")
 
-    // --- The top bar (2-nav.png C): the title, the bell, the chip ---
+    // --- The top bar (2-nav.png C, as REVIEW 1908 item 1 changed it) ---
 
-    // The bar with no menu: the menu left the top bar for the pill (1588 §2
-    // C). `bell` and `chip` are built by the callers so they can repaint
-    // them in place.
-    fun topBar(title: String, bell: View, chip: View): View {
+    // The bar: a button that opens the tree (M2, Paul, REVIEW 1908 item 1;
+    // it came back from the pill, which is gone), the notebook's name (M1),
+    // the question mark (M6), the chip. `bell` and `chip` are built by the
+    // callers so they can repaint them in place.
+    fun topBar(title: String, bell: View, chip: View, onMenu: (() -> Unit)? = null): View {
         val bar = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

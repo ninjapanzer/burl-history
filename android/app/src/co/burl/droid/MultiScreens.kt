@@ -25,9 +25,27 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
     // "Remove from this phone" (m6). The frame is returned so m6's sheet
     // can rise over it.
     fun notebooks(cards: List<Card>, back: () -> Unit, onOpen: (String) -> Unit, onPair: (String) -> Unit, onChange: (String) -> Unit,
-                  onRemove: (String) -> Unit, onAdd: () -> Unit): FrameLayout {
+                  onRemove: (String) -> Unit, onAdd: () -> Unit, phone: PhoneRow? = null): FrameLayout {
         val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, s.dp(12), 0, s.dp(16)) }
         for (c in cards) body.addView(card(c, onOpen, onPair, onChange, onRemove), s.lp(top = 12))
+        // M5 (Paul, REVIEW 1908 item 3): This phone, moved here from the
+        // drawer's foot, under the notebooks.
+        if (phone != null) {
+            body.addView(s.text("THIS PHONE", 12f, Palette.MUTED, bold = true), s.lp(top = 20))
+            val row = LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = s.rounded(Palette.PANEL, 10f)
+                setPadding(s.dp(14), s.dp(12), s.dp(14), s.dp(12))
+                setOnClickListener { phone.onOpen() }
+            }
+            val words = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+            words.addView(s.text("This phone", 16f, bold = true))
+            words.addView(s.text(phone.state, 12f, phone.color), s.lp(top = 2, side = 0))
+            row.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(s.text("›", 18f, Palette.MUTED))
+            body.addView(row, s.lp(top = 8))
+        }
         val (foot, _) = s.bottom("Add a notebook", true, null, onAdd)
         val frame = FrameLayout(a)
         frame.addView(s.screen(s.bar("Notebooks", back, null), body, foot), FrameLayout.LayoutParams(

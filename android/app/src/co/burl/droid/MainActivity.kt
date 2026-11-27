@@ -587,6 +587,10 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         while (at != null && at !== view) at = at.parent
         if (at == null) (web.parent as? ViewGroup)?.removeView(web)
         root.removeAllViews()
+        // The paste box went with the rest. Forget it too: a stale pasteView
+        // made every later openLinkBox return at once, so the link row did
+        // nothing (seen on the S24, 2026-11-27; read, not reproduced).
+        pasteView = null
         root.addView(view, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         back = onBack
@@ -1320,7 +1324,8 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             onPair = { id -> if (id == nb) pairScreen(PairFrom.Phone, null) else pairAfterSwitch(id) },
             onChange = { id -> askChange(id, fromList = true) },
             onRemove = { id -> askRemove(id) },
-            onAdd = { startAdd() })
+            onAdd = { startAdd() },
+            phone = phoneRow())
         listFrame = frame
         showScreen(frame) { showNotebook() }
         return frame
@@ -2095,13 +2100,11 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             showing = model.byPage(pageUrl)?.id,
             onOpen = { row -> closeDrawer(); web.loadUrl("file://" + File(pagesDir, row.page).path) },
             onOpenLink = { link -> closeDrawer(); openLink(link) },
-            onLink = { closeDrawer(); openLinkBox() },
             onClose = { closeDrawer() },
             focusSearch = focusSearch,
             // The pill stays over the drawer as its way out (D1), so the
             // drawer keeps room for it: the pill, its margin, and a gap.
             bottomRoom = screens.dp(56 + 20 + 8),
-            phone = phoneRow(),
             history = HistoryRow(SyncLog.last(SyncLog.read(logFile()))) { closeDrawer(); openHistory() },
             count = Notebooks.headCount(books),
             onNotebooks = { showNotebooks() })

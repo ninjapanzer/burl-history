@@ -362,7 +362,7 @@ module Burl
       return [] of Annotations::Annotation unless File.exists?(path)
       DB.open("sqlite3://#{URI.encode_path(File.expand_path(path))}") do |db|
         next [] of Annotations::Annotation unless db.query_one?(
-                                                     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'annotations'", as: Int32)
+                                                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'annotations'", as: Int32)
         rows = [] of Annotations::Annotation
         sql, arg = if baseline = remarks_baseline_of(path)
                      {"SELECT #{Annotations::COLUMNS} FROM annotations WHERE id > ? ORDER BY id", baseline.as(Int64 | String)}
@@ -408,7 +408,7 @@ module Burl
         db.db.transaction do |tx|
           rows.each { |row| Annotations.write(tx.connection, row) }
         end
-        rows.map(&.note_stable_id).uniq.each do |sid|
+        rows.map(&.note_stable_id).uniq!.each do |sid|
           note_id = db.db.query_one?("SELECT id FROM notes WHERE stable_id = ?", sid, as: Int64)
           db.merkle.touch!(note_id) if note_id
         end

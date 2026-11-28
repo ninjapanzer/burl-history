@@ -1730,6 +1730,29 @@ CREATE TABLE sync_peer_roots (
     FOREIGN KEY (peer, scope) REFERENCES sync_peers (peer, scope) ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
 
+-- ------------------------------------------ delta edges (ADR-0063)
+--
+-- A note version can store its child list as a delta against an older
+-- version of the same note instead of in full. The delta's rows in
+-- `object_edges` are its base, at `seq = -1`, and each child it adds, at
+-- that operation's index. Its `COPY` operations are here, at their own
+-- indices: `len` consecutive entries of the base's list, from `base_seq`.
+-- So `object_edges` alone is no longer an object's child list:
+-- `Merkle#edges_of` rebuilds it, and nothing else reads rows as a list.
+-- A recursive walk over `object_edges` still reaches everything a list
+-- holds, through the base, so garbage collection reads only that table.
+--
+-- Outside the hash: an object hashes over its full list, however it is
+-- stored, so two files may store one hash in different forms. Dies with
+-- its object, as `object_edges` does.
+CREATE TABLE edge_copies (
+    parent_hash BLOB NOT NULL REFERENCES objects(hash) ON DELETE CASCADE,
+    seq         INTEGER NOT NULL,
+    base_seq    INTEGER NOT NULL,
+    len         INTEGER NOT NULL,
+    PRIMARY KEY (parent_hash, seq)
+) STRICT, WITHOUT ROWID;
+
 -- ------------------------------------------ live-write conflicts (#338)
 --
 -- The *other* kind of conflict, and it is deliberately not the table
@@ -2475,4 +2498,10 @@ CREATE TRIGGER objects_keep_annotated BEFORE DELETE ON objects
 -- `sync_peer_roots`, new and empty, outside the hash and local to the file.
 -- Paul ruled they ride v38 because no release carries it yet. Nothing hashed
 -- moves, so nothing rehashes.
+--
+-- **38 also carries delta edges** (plan 247, slice C, ADR-0063):
+-- `edge_copies`, new and empty. Every row a file already holds is a full
+-- list, so nothing is rewritten and nothing rehashes. A file with a
+-- `seq = -1` row in `object_edges` and no `edge_copies` has lost the table,
+-- and opening it refuses (`Migrate#to_v38`).
 PRAGMA user_version = 38;

@@ -95,7 +95,13 @@ module Burl
     # proportional to object *bodies* on a block-heavy file — they
     # outweighed them by 4.6x, and a report that hid them would hide the
     # thing that kept the compaction gate from firing for months.
+    #
+    # A count of rows, not of list entries: a list stored as a delta has
+    # a base row and its added children here, and its copied runs in
+    # `edge_copies` (ADR-0063). Neither figure sums the lists.
     getter object_edges : Int64
+    # `edge_copies` rows: the copied runs of lists stored as deltas.
+    getter edge_copies : Int64
     # Pages SQLite has freed and kept: `Database#reclaimable_bytes`.
     getter freelist_bytes : Int64
     # Unreachable Merkle objects and their edges: `Database#garbage_bytes`.
@@ -208,7 +214,8 @@ module Burl
                    @dangling_references = [] of DanglingReference,
                    @dangling_rows = 0_i64,
                    @compact_size_bytes = Database::COMPACT_SIZE_BYTES,
-                   @compaction_rule : String? = nil)
+                   @compaction_rule : String? = nil,
+                   @edge_copies = 0_i64)
     end
 
     # The SQLite database proper: what `Database#save` truncates the file
@@ -264,6 +271,7 @@ module Burl
         objects: objects_by_kind(db),
         roots: roots_by_kind(db),
         object_edges: db.scalar("SELECT count(*) FROM object_edges").as(Int64),
+        edge_copies: edge_copies_of(db),
         freelist_bytes: database.reclaimable_bytes,
         garbage_bytes: database.garbage_bytes,
         needs_compaction: database.needs_compaction?,
@@ -318,6 +326,13 @@ module Burl
         title = database.db.query_one?("SELECT title FROM notes WHERE id = ?", row.note_id, as: String) || next
         UnreadableNote.new(row.note_id, title, Merkle.unreadable_note_sentence(row.note_id, title, form), reason, form)
       end
+    end
+
+    # Zero when the table is absent, as on a v37 file read without being
+    # migrated.
+    private def self.edge_copies_of(db : DB::Database) : Int64
+      return 0_i64 unless db.query_one?("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'edge_copies'", as: Int64)
+      db.scalar("SELECT count(*) FROM edge_copies").as(Int64)
     end
 
     # `COALESCE`, because `SUM` over a group SQLite found no rows for is

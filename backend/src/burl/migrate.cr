@@ -1282,6 +1282,11 @@ module Burl
       conn.exec "DELETE FROM note_hashes WHERE hash IN (SELECT hash FROM temp.burl_doomed)"
       conn.exec "DELETE FROM object_edges WHERE parent_hash IN (SELECT hash FROM temp.burl_doomed) " \
                 "OR child_hash IN (SELECT hash FROM temp.burl_doomed)"
+      # A doomed delta's copied runs too: foreign keys are off here, so no
+      # cascade removes them (ADR-0063). Absent on a file older than v38.
+      if table?(conn, "edge_copies")
+        conn.exec "DELETE FROM edge_copies WHERE parent_hash IN (SELECT hash FROM temp.burl_doomed)"
+      end
       # Deletes objects, and edges by child, without telling
       # `Merkle#forget_garbage_memo!` (#573). Safe because migrations run
       # at open, before any handle has asked `#garbage_bytes`, so no memo
@@ -1880,6 +1885,7 @@ module Burl
         if lost_objects
           # Every hash in all three names an object that is gone.
           conn.exec "DELETE FROM object_edges"
+          conn.exec "DELETE FROM edge_copies" if table?(conn, "edge_copies")
           conn.exec "DELETE FROM note_hashes"
           conn.exec "DELETE FROM merkle_roots"
         else
@@ -4269,8 +4275,40 @@ module Burl
         conn.exec sql
         changed = true
       end
+      changed = true if delta_edges!(conn)
       changed
     end
+
+    # Plan 247, slice C (ADR-0063): `edge_copies`, created empty when absent.
+    # Every existing `object_edges` row is then a full list, so nothing is
+    # rewritten. Absent with a delta's base row (`seq = -1`) present means
+    # the table was lost, and creating it empty would make every delta's
+    # copied children vanish without an error, so the file is refused and
+    # left as it was. The probe scans `object_edges` once, on the open that
+    # creates the table; a file that has it never asks.
+    private def self.delta_edges!(conn : DB::Connection) : Bool
+      return false if table?(conn, "edge_copies")
+      if table?(conn, "object_edges") &&
+         conn.query_one?("SELECT 1 FROM object_edges WHERE seq = -1 LIMIT 1", as: Int64)
+        raise Error.new("this notebook is damaged: its object_edges table holds delta rows " \
+                        "but its edge_copies table is missing, so some versions cannot be read; " \
+                        "nothing was changed")
+      end
+      conn.exec EDGE_COPIES_DDL
+      true
+    end
+
+    # Spelled as `schema.sql` spells it, because `migrate_spec` holds a
+    # migrated file's `sqlite_schema` against a fresh one's.
+    EDGE_COPIES_DDL = <<-SQL
+      CREATE TABLE edge_copies (
+          parent_hash BLOB NOT NULL REFERENCES objects(hash) ON DELETE CASCADE,
+          seq         INTEGER NOT NULL,
+          base_seq    INTEGER NOT NULL,
+          len         INTEGER NOT NULL,
+          PRIMARY KEY (parent_hash, seq)
+      ) STRICT, WITHOUT ROWID
+      SQL
 
     # The sync record (plan 247, slice B; schema.sql says what each column
     # is). Local to the file: not in `IDENTITY_DDL`, so no drain unions it

@@ -2,6 +2,7 @@ require "uuid"
 require "./database"
 require "./notes"
 require "./merkle"
+require "./edge_lists"
 require "./sort_key"
 require "./write_transaction"
 require "./device_id"
@@ -268,11 +269,7 @@ module Burl
           "INSERT OR IGNORE INTO objects (hash, kind, size, body) VALUES (?, ?, ?, ?)", chunk) do |rs|
           [rs.read(Bytes), rs.read(String), rs.read(Int64), rs.read(String)] of DB::Any
         end
-        copy_rows(home, fork,
-          "SELECT parent_hash, seq, child_hash FROM object_edges",
-          "INSERT OR IGNORE INTO object_edges (parent_hash, seq, child_hash) VALUES (?, ?, ?)", chunk) do |rs|
-          [rs.read(Bytes), rs.read(Int64), rs.read(Bytes)] of DB::Any
-        end
+        copy_lists(home, fork, chunk)
         hex = Merkle.hex(root)
         WriteTransaction.open(home.db) do |conn|
           conn.exec("INSERT INTO published_copies (copy_id, fork_root, is_copy, holder) VALUES (?, ?, 0, ?)", copy_id, root, holder)
@@ -297,6 +294,76 @@ module Burl
         end
       end
       insert_batch(home, insert_sql, batch)
+    end
+
+    # One object's stored list: its `object_edges` rows and its copied runs.
+    private alias StoredList = {Bytes, Array({Int64, Bytes}), Array({Int64, Int64, Int64})}
+
+    # The fork's lists into home, a chunk of whole lists per transaction
+    # with a `Fiber.yield` between, as `.copy_rows` does for objects.
+    #
+    # **A list is copied only when home stores no rows for that hash.** Two
+    # files can store one hash in different forms (ADR-0063), and the
+    # fork's rows beside home's would make home's object read as a broken
+    # delta. Home can write in any yield, so the question is asked inside
+    # the transaction that writes, and no list is split across two.
+    private def self.copy_lists(home : Database, fork : Database, chunk : Int32) : Nil
+      copies = {} of String => Array({Int64, Int64, Int64})
+      if fork.db.query_one?("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'edge_copies'", as: Int64)
+        fork.db.query("SELECT parent_hash, seq, base_seq, len FROM edge_copies") do |rs|
+          rs.each do
+            (copies[rs.read(Bytes).hexstring] ||= [] of {Int64, Int64, Int64}) << {rs.read(Int64), rs.read(Int64), rs.read(Int64)}
+          end
+        end
+      end
+      batch = [] of StoredList
+      rows = 0
+      current = nil.as(Bytes?)
+      edges = [] of {Int64, Bytes}
+      fork.db.query("SELECT parent_hash, seq, child_hash FROM object_edges ORDER BY parent_hash, seq") do |rs|
+        rs.each do
+          parent = rs.read(Bytes)
+          unless current == parent
+            if from = current
+              batch << {from, edges, copies[from.hexstring]? || [] of {Int64, Int64, Int64}}
+              rows += edges.size
+              if rows >= chunk
+                insert_lists(home, batch)
+                rows = 0
+                Fiber.yield
+              end
+            end
+            current = parent
+            edges = [] of {Int64, Bytes}
+          end
+          edges << {rs.read(Int64), rs.read(Bytes)}
+        end
+      end
+      if from = current
+        batch << {from, edges, copies[from.hexstring]? || [] of {Int64, Int64, Int64}}
+      end
+      insert_lists(home, batch)
+    end
+
+    private def self.insert_lists(home : Database, batch : Array(StoredList)) : Nil
+      return if batch.empty?
+      WriteTransaction.open(home.db) do |conn|
+        batch.each { |list| insert_list(conn, list) }
+      end
+      batch.clear
+    end
+
+    # Writes one list, unless home already stores rows for that hash.
+    private def self.insert_list(conn : DB::Connection, list : StoredList) : Nil
+      parent, edges, copies = list
+      return if conn.query_one?("SELECT 1 FROM object_edges WHERE parent_hash = ? LIMIT 1", parent, as: Int64)
+      return if conn.query_one?("SELECT 1 FROM edge_copies WHERE parent_hash = ? LIMIT 1", parent, as: Int64)
+      edges.each do |(seq, child)|
+        conn.exec("INSERT INTO object_edges (parent_hash, seq, child_hash) VALUES (?, ?, ?)", parent, seq, child)
+      end
+      copies.each do |(seq, start, len)|
+        conn.exec("INSERT INTO edge_copies (parent_hash, seq, base_seq, len) VALUES (?, ?, ?, ?)", parent, seq, start, len)
+      end
     end
 
     private def self.insert_batch(home : Database, sql : String, batch : Array(Array(DB::Any))) : Nil
@@ -528,9 +595,17 @@ module Burl
     # can use as a base. Their objects would ride the fork to the phone
     # and come home again on the drain. So the checkpoints go, and what
     # only they reached is collected, before home stamps the store.
+    #
+    # Every list is rewritten in full first (ADR-0063, writer rule 6). The
+    # build writes some notes more than once before its rebuild, so a
+    # version can be a delta of one nobody will see, and the rebuild
+    # cannot undo it: `Merkle#store` keeps an object it already holds. A
+    # delta's base is one of its edges, so the collection would keep the
+    # build's versions alive and send them with the fork.
     private def self.keep_only_the_fork_tree(fork : Database) : Nil
       WriteTransaction.open(fork.db) do |conn|
         conn.exec("DELETE FROM merkle_roots WHERE kind = 'checkpoint'")
+        EdgeLists.flatten!(conn)
       end
       fork.merkle.gc!
     end
@@ -617,16 +692,29 @@ module Burl
     # `fork:<copy_id>` pin Save As writes, naming the fork's tree rather
     # than home's, plus that tree's objects so the pin has something to
     # keep. One window, so home never holds the row without the pin.
+    #
+    # A list is written only for a hash home stores no rows for: home may
+    # store it as a delta, and the fork's full list beside it would make it
+    # read as a broken one (ADR-0063). Asked before the objects land,
+    # inside the same window.
     private def self.stamp_home!(home : Database, copy_id : String, root : String,
                                  objects : Array(ObjectRow), edges : Array(EdgeRow),
                                  reason : String? = nil,
                                  holder : String? = nil) : Nil
       WriteTransaction.open(home.db) do |conn|
+        held = Set(String).new
+        edges.each do |(parent, _, _)|
+          key = parent.hexstring
+          next if held.includes?(key)
+          held << key if conn.query_one?("SELECT 1 FROM object_edges WHERE parent_hash = ? LIMIT 1", parent, as: Int64) ||
+                         conn.query_one?("SELECT 1 FROM edge_copies WHERE parent_hash = ? LIMIT 1", parent, as: Int64)
+        end
         objects.each do |(hash, kind, size, body)|
           conn.exec("INSERT OR IGNORE INTO objects (hash, kind, size, body) VALUES (:h, :k, :s, :b)",
             hash, kind, size, body)
         end
         edges.each do |(parent, seq, child)|
+          next if held.includes?(parent.hexstring)
           conn.exec("INSERT OR IGNORE INTO object_edges (parent_hash, seq, child_hash) VALUES (:p, :s, :c)",
             parent, seq, child)
         end

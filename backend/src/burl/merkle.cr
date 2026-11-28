@@ -1385,14 +1385,12 @@ module Burl
     # with one changed leaf. An edge read accompanies an object read
     # rather than replacing or multiplying it, so counting it here would
     # change the number without changing the claim.
+    #
+    # The list is the one the object hashes over, whether it is stored in
+    # full or as a delta (ADR-0063, `EdgeLists.resolve`). A delta that
+    # breaks a writer's rule raises `EdgeLists::Damaged`, a `Merkle::Error`.
     def edges_of(hash : String) : Array(String)
-      out = [] of String
-      @db.query(
-        "SELECT child_hash FROM object_edges WHERE parent_hash = :hash ORDER BY seq",
-        Merkle.bin(hash)) do |rs|
-        rs.each { out << Merkle.hex(rs.read(Bytes)) }
-      end
-      out
+      EdgeLists.resolve_hex(@db, hash)
     end
 
     # Stores one object that arrived from another machine, as itself: the
@@ -1408,19 +1406,19 @@ module Burl
     # object the store already holds is left alone, as `#store` leaves it.
     #
     # `base` names the object the wire's list delta was taken against, when
-    # there was one. Today's storage writes every list whole and ignores
-    # it. Slice C (DELTAEDGES) stores the list as a delta against it when
-    # it is already held; the sync sends a note's versions oldest first so
-    # it usually is. Returns whether the object was new to the store.
+    # there was one. The list is stored as a delta against it when the
+    # writer's rules allow (`#store`); the sync sends a note's versions
+    # oldest first, so it is usually held. Returns whether the object was
+    # new to the store.
     def ingest!(hash : String, kind : String, body : String, children : Array(String),
-                base _base : String? = nil) : Bool
+                base : String? = nil) : Bool
       blob = Blob.of(kind, body, children)
       unless blob.hash == hash
         raise Error.new("#{hash}: a received #{kind} object hashes to #{blob.hash} with the body and #{children.size} children it came with")
       end
       held = @db.query_one?("SELECT 1 FROM objects WHERE hash = :hash", Merkle.bin(hash), as: Int64)
       return false if held
-      store(blob)
+      store(blob, base)
       true
     end
 
@@ -2792,7 +2790,10 @@ module Burl
       # divide. That is the rule `.parse_root_object` has followed since
       # ADR-0040, one level up.
       edges = Merkle.note_edges(guidance_hash, annotations_hash, block_hashes, children)
-      hash = store(Blob.of("note", text, edges))
+      # The version this one replaces, still in `note_hashes` until the
+      # statement below: the base a delta is written against (ADR-0063).
+      replaced = @db.query_one?("SELECT hash FROM note_hashes WHERE note_id = ?", note_id, as: Bytes)
+      hash = store(Blob.of("note", text, edges), replaced.try { |b| Merkle.hex(b) })
       @db.exec(<<-SQL, note_id, Merkle.bin(hash))
         INSERT INTO note_hashes (note_id, hash) VALUES (:note_id, :hash)
         ON CONFLICT(note_id) DO UPDATE SET hash = excluded.hash
@@ -3507,7 +3508,25 @@ module Burl
     # avoid is already amortised two hundred times over.
     BATCH_ROWS = 200
 
-    private def store(blob : Blob) : String
+    # Whether a note version may be stored as a delta at all (ADR-0063).
+    # Off, every list is written in full, which is what a file without
+    # this change holds, so the readers and copiers can be tested on
+    # their own first.
+    DELTA_EDGES = false
+
+    # `base` is the version `blob` replaces, when the caller knows one: the
+    # note's previous hash, or the base a sync's wire delta used. Writer
+    # rules 1-3 decide here whether a delta may be written against it
+    # (ADR-0063, *When the writer stores a full list*):
+    # - only a note's list, against a note version (rule 1);
+    # - with the same tag, so a rehash never leaves an old-tag object
+    #   inside a current chain, which `Migrate#live_tree_current?` would
+    #   read as stale (rule 2);
+    # - and a base fewer than `EdgeLists::MAX_DEPTH` deltas from its full
+    #   list (rule 3).
+    # `EdgeLists.store_delta!` keeps rules 4 and 5, and callers that must
+    # store in full (`#rebuild!`, roots, guidance) pass no base (rule 6).
+    private def store(blob : Blob, base : String? = nil) : String
       result = @db.exec(
         "INSERT OR IGNORE INTO objects (hash, kind, size, body) VALUES (:hash, :kind, :size, :body)",
         Merkle.bin(blob.hash), blob.kind, blob.text.bytesize, blob.text)
@@ -3526,8 +3545,25 @@ module Burl
       # statement again on re-creation and raise on
       # `PRIMARY KEY (parent_hash, seq)`. Ticket #68 proposed `OR IGNORE`
       # here; it is redundant, but only for as long as that holds.
-      store_edges(blob) if result.rows_affected > 0
+      if result.rows_affected > 0
+        store_edges(blob) unless base && store_delta(blob, base)
+      end
       blob.hash
+    end
+
+    # Writes `blob`'s list as a delta against `base` when the rules allow,
+    # answering whether it did; false leaves the full list to the caller.
+    private def store_delta(blob : Blob, base : String) : Bool
+      return false unless DELTA_EDGES && blob.kind == "note"
+      key = Merkle.bin(base)
+      row = @db.query_one?("SELECT kind, substr(body, 1, instr(body, ',')) FROM objects WHERE hash = ?", key,
+        as: {String, String})
+      return false unless row && row[0] == "note"
+      return false unless row[1] == blob.text[0, blob.text.index(',').try(&.+(1)) || 0]
+      depth = EdgeLists.depth(@db, key)
+      return false unless depth && depth < EdgeLists::MAX_DEPTH
+      EdgeLists.store_delta!(@db, Merkle.bin(blob.hash), blob.children.map { |c| Merkle.bin(c) },
+        key, EdgeLists.resolve(@db, key))
     end
 
     private def store_edges(blob : Blob) : Nil
@@ -4636,3 +4672,5 @@ module Burl
 end
 
 require "./merkle_diff"
+
+require "./edge_lists"

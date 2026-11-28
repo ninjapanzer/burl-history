@@ -1286,6 +1286,7 @@ module Burl
             end
           end
           json.field "object_edges", stats.object_edges
+          json.field "edge_copies", stats.edge_copies
           json.field "roots" do
             json.object do
               json.field "count", stats.root_count

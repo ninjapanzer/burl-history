@@ -2,6 +2,7 @@ require "db"
 require "uuid"
 require "./database"
 require "./merkle"
+require "./edge_lists"
 require "./merkle_diff"
 require "./diff3"
 require "./file_settings_strands"
@@ -2923,28 +2924,24 @@ module Burl
     #   objects up by hash and trusts what comes back, and
     #   `Merkle::Diff.between_roots` decides the whole merge that way, so
     #   the key has to be checked here or nowhere. Each edge one names
-    #   must be an object one of the two files holds.
-    # - **Edges under an object home does hold.** There are none in an
-    #   honest file, because an object's hash covers its edges and home
-    #   wrote them with it. Any such edge is one home's copy of that
-    #   object never had, and `INSERT OR IGNORE` would add it, leaving
-    #   home's own object with more edges than its body counts. Without
-    #   this check that drain succeeds and home's object no longer parses
-    #   (measured 2026-10-31, `import_validation_spec.cr`).
+    #   must be an object one of the two files holds. A list stored as a
+    #   delta is resolved first (`EdgeLists.resolve`), so the digest is
+    #   over the list the object hashes over, and a delta that breaks a
+    #   writer's rule is refused as damage before it is read.
     #
     # Only objects home lacks are hashed, so a drain pays for what the
-    # copy wrote since the two last met, not for the whole store. The
-    # same goes for their edges (`.scope_adoption!`), with one exception:
-    # the second population can only be found by reading every edge the
-    # source holds under an object home holds, which is nearly all of
-    # them -- 2.5 s on a 3M-edge store (plan 1509, 2026-11-19).
+    # copy wrote since the two last met, not for the whole store. Edges
+    # under an object home holds are never compared with home's: two files
+    # can store one hash in different forms, a full list in one and a
+    # delta in the other (ADR-0063). Instead home never takes the source's
+    # rows for an object home holds, which `.adopt!` makes true under the
+    # write lock, and `.source_object` reads home's rows for such an object.
     #
     # Then the tree being drained must name each note once
     # (`.refuse_twice_named_notes!`). That one walks the whole tree,
     # because a note can be named twice by a new object and a held one.
     private def self.validate_adoption!(conn : DB::Connection, theirs_root : String) : Nil
       scope_adoption!(conn, theirs_root)
-      refuse_edges_under_held_objects!(conn)
       refuse_missing_children!(conn)
       check_new_objects!(conn)
       refuse_twice_named_notes!(conn, theirs_root)
@@ -2991,11 +2988,17 @@ module Burl
       key = Merkle.bin(hash)
       {"main", "theirs"}.each do |file|
         body = conn.query_one?("SELECT body FROM #{file}.objects WHERE hash = ?", key, as: String) || next
-        edges = conn.query_all("SELECT child_hash FROM #{file}.object_edges WHERE parent_hash = ? ORDER BY seq",
-          key, as: Bytes).map { |b| Merkle.hex(b) }
-        return {body, edges}
+        return {body, resolved(conn, key, file).map { |b| Merkle.hex(b) }}
       end
       damaged!("its tree names #{hash}, which neither file holds")
+    end
+
+    # `hash`'s list in `file`, with a list that breaks a writer's rule
+    # refused as the drain's damage.
+    private def self.resolved(conn : DB::Connection, hash : Bytes, file : String) : Array(Bytes)
+      EdgeLists.resolve(conn, hash, file)
+    rescue ex : EdgeLists::Damaged
+      damaged!(ex.message.to_s)
     end
 
     # The objects of the source's live tree that home lacks, the only ones
@@ -3051,6 +3054,13 @@ module Burl
         FROM temp.burl_adopt a CROSS JOIN theirs.object_edges e ON e.parent_hash = a.hash
       SQL
 
+    # A delta's copied runs (ADR-0063), beside its `object_edges` rows.
+    ADOPT_COPIES_SQL = <<-SQL
+      INSERT OR IGNORE INTO edge_copies (parent_hash, seq, base_seq, len)
+      SELECT c.parent_hash, c.seq, c.base_seq, c.len
+        FROM temp.burl_adopt a CROSS JOIN theirs.edge_copies c ON c.parent_hash = a.hash
+      SQL
+
     MISSING_CHILDREN_SQL = <<-SQL
       SELECT e.parent_hash, e.seq, e.child_hash
         FROM temp.burl_adopt a CROSS JOIN theirs.object_edges e ON e.parent_hash = a.hash
@@ -3063,6 +3073,7 @@ module Burl
     ADOPTION_SCOPED_SQL = {
       "adopt objects"    => ADOPT_OBJECTS_SQL,
       "adopt edges"      => ADOPT_EDGES_SQL,
+      "adopt copies"     => ADOPT_COPIES_SQL,
       "missing children" => MISSING_CHILDREN_SQL,
     }
 
@@ -3114,15 +3125,31 @@ module Burl
     # the whole store re-landed it; the scope has to see that home no
     # longer holds it, or the merged tree names an object home lacks
     # (burl-support2, read off source). The refill is the 0.06 s query,
-    # and `OR IGNORE` keeps what the first fill found. An object it adds
-    # was not hashed by `.check_new_objects!`, which is what adopting the
-    # whole store did with it too.
+    # and `OR IGNORE` keeps what the first fill found.
+    #
+    # **Then every hash home holds now leaves the scope.** Home may have
+    # stored one in the gap, and its form can differ from the source's: a
+    # full list at home, a delta in the source (ADR-0063). Copying the
+    # source's rows beside home's would leave home's object reading as a
+    # broken delta. So only hashes home lacks under this lock get rows.
+    #
+    # **And what the refill added is checked here.** Home held those
+    # objects during the checks, so `.check_new_objects!` never saw them,
+    # and home's collection removed them since. They are checked the same
+    # way, inside the lock.
     def self.adopt!(conn : DB::Connection, theirs_root : String) : Nil
       conn.exec "BEGIN IMMEDIATE"
       begin
+        conn.exec "DROP TABLE IF EXISTS temp.burl_adopt_checked"
+        conn.exec "CREATE TEMP TABLE burl_adopt_checked (hash BLOB PRIMARY KEY) WITHOUT ROWID"
+        conn.exec "INSERT INTO temp.burl_adopt_checked SELECT hash FROM temp.burl_adopt"
         conn.exec ADOPT_SCOPE_SQL, Merkle.bin(theirs_root)
+        conn.exec "DELETE FROM temp.burl_adopt WHERE hash IN (SELECT hash FROM main.objects)"
+        conn.query_all("SELECT hash FROM temp.burl_adopt WHERE hash NOT IN (SELECT hash FROM temp.burl_adopt_checked)",
+          as: Bytes).each { |hash| check_one!(conn, hash) }
         conn.exec ADOPT_OBJECTS_SQL
         conn.exec ADOPT_EDGES_SQL
+        conn.exec ADOPT_COPIES_SQL
         conn.exec "COMMIT"
       rescue ex
         begin
@@ -3130,24 +3157,6 @@ module Burl
         rescue
         end
         raise ex
-      end
-    end
-
-    # The second population: an edge under an object home holds must
-    # already be one of home's edges for it.
-    private def self.refuse_edges_under_held_objects!(conn : DB::Connection) : Nil
-      conn.query(<<-SQL) do |rs|
-        SELECT e.parent_hash, e.seq FROM theirs.object_edges e
-         WHERE EXISTS (SELECT 1 FROM main.objects m WHERE m.hash = e.parent_hash)
-           AND NOT EXISTS (SELECT 1 FROM main.object_edges h
-                            WHERE h.parent_hash = e.parent_hash AND h.seq = e.seq
-                              AND h.child_hash = e.child_hash)
-         LIMIT 1
-        SQL
-        rs.each do
-          parent = Merkle.hex(rs.read(Bytes))
-          damaged!("edge #{parent}##{rs.read(Int64)} is not one this database's copy of that object has")
-        end
       end
     end
 
@@ -3168,11 +3177,15 @@ module Burl
     # `seq` order, so memory holds one object rather than the copy's
     # whole store. A child's kind is home's when home holds it: adoption
     # keeps home's row, and the source's row for that hash is never
-    # checked.
+    # checked. A list stored as a delta starts with its base row
+    # (`seq = -1`); its rows are not its list, so it is set aside and
+    # checked after the stream, from its resolved list (`.check_one!`).
     private def self.check_new_objects!(conn : DB::Connection) : Nil
       current = nil.as({String, String, Int64, String}?)
       edges = [] of String
       edge_kinds = [] of String?
+      deltas = [] of Bytes
+      delta = false
       conn.query(<<-SQL) do |rs|
         SELECT o.hash, o.kind, o.size, o.body, e.seq, e.child_hash,
                COALESCE((SELECT m.kind FROM main.objects m WHERE m.hash = e.child_hash),
@@ -3190,12 +3203,18 @@ module Burl
           child = rs.read(Bytes?)
           child_kind = rs.read(String?)
           unless current.try(&.[0]) == hash
-            check_adopted!(current, edges, edge_kinds)
+            check_adopted!(current, edges, edge_kinds) unless delta
             current = {hash, kind, size, body}
             edges = [] of String
             edge_kinds = [] of String?
+            delta = false
           end
           next unless seq && child
+          if seq == -1
+            delta = true
+            deltas << Merkle.bin(hash)
+          end
+          next if delta
           unless seq == edges.size
             damaged!("object #{hash}'s edges are numbered #{seq} where #{edges.size} belongs")
           end
@@ -3203,7 +3222,24 @@ module Burl
           edge_kinds << child_kind
         end
       end
-      check_adopted!(current, edges, edge_kinds)
+      check_adopted!(current, edges, edge_kinds) unless delta
+      deltas.each { |hash| check_one!(conn, hash) }
+    end
+
+    # One object the source holds and home lacks, checked as
+    # `.check_new_objects!` checks each: its list resolved from the source,
+    # each child's kind home's when home holds it.
+    private def self.check_one!(conn : DB::Connection, hash : Bytes) : Nil
+      row = conn.query_one?("SELECT kind, size, body FROM theirs.objects WHERE hash = ?", hash,
+        as: {String, Int64, String})
+      damaged!("its tree names #{Merkle.hex(hash)}, which neither file holds") unless row
+      kind, size, body = row
+      list = resolved(conn, hash, "theirs")
+      kinds = list.map do |child|
+        conn.query_one?("SELECT kind FROM main.objects WHERE hash = ?", child, as: String) ||
+          conn.query_one?("SELECT kind FROM theirs.objects WHERE hash = ?", child, as: String)
+      end
+      check_adopted!({Merkle.hex(hash), kind, size, body}, list.map { |b| Merkle.hex(b) }, kinds)
     end
 
     private def self.check_adopted!(object : {String, String, Int64, String}?,

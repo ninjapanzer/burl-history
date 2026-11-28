@@ -2389,8 +2389,9 @@ module Burl
                               "#{missing.size == 1 ? "it" : "them"}")
           end
           # Every table but the two edge tables (burl-coordinator ruled it,
-          # 2026-11-28). Their only declared key is `parent_hash`, and the
-          # drain reads and adopts edge rows only under objects in the
+          # 2026-11-28). Their only declared key is `parent_hash`:
+          # `child_hash` declares none, so this check never saw a missing
+          # child, only a missing parent. The drain reads and adopts edge rows only under objects in the
           # adoption scope (`ADOPT_SCOPE_SQL`), whose parents are objects
           # by construction. An in-scope edge whose child neither file
           # holds is refused by `.refuse_missing_children!`, and a new

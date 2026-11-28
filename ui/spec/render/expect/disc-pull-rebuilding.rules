@@ -5,6 +5,12 @@
 # The panel's own line, "824.7 KB received; rebuilding the copy here", is
 # not in the manifest; the golden carries it.
 #
+# The scenario pins 844,493 bytes so the line draws the frame's "824.7 KB".
+# The frame took that figure from a measured pull of 824,665 bytes, counted
+# in thousands; the panel counts in 1,024s (`Footer.human_size`), so the
+# measured pull would draw "805.3 KB". The size is only an example, and
+# the frame's text is what was approved (burl-coordinator, 2026-11-28).
+#
 # The scenario clicks the third row while the copy is rebuilt. The address
 # still naming the first row is what says the click was refused; without
 # that click this line could not fail.

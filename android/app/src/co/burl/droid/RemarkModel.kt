@@ -34,6 +34,35 @@ object RemarkModel {
     fun block(lines: List<Line>, first: Int, last: Int): List<Line> =
         (first..maxOf(first, last)).mapNotNull { lineAt(lines, it) }
 
+    // Item 9 (Paul, REVIEW 1908): a remark started in the block from source
+    // line `first` to `last` can go on any of its lines. The write sheet
+    // lists them when there are two or more, with the line at `at` picked
+    // (the line the selection began in), or the first when `at` is not one
+    // of them. Null when the block has no line to remark on.
+    class Choice(val lines: List<Line>, val picked: Int)
+
+    fun choice(lines: List<Line>, first: Int, last: Int, at: Int): Choice? {
+        val block = block(lines, first, last)
+        if (block.isEmpty()) return null
+        val want = lineAt(lines, at)?.sid
+        return Choice(block, block.indexOfFirst { it.sid == want }.coerceAtLeast(0))
+    }
+
+    fun whichLine(count: Int) = "This paragraph has $count lines; the one you selected in is picked."
+
+    // What MainActivity.SELECTED_LINE_JS answers, as evaluateJavascript hands
+    // it over (a JSON string): "first,last,at", or "" outside any block.
+    // Null when it is not three source lines with first <= at <= last.
+    class Selected(val first: Int, val last: Int, val at: Int)
+
+    fun selected(raw: String?): Selected? {
+        val parts = raw?.trim()?.removeSurrounding("\"")?.split(',') ?: return null
+        val n = parts.map { it.trim().toIntOrNull() ?: return null }
+        if (n.size != 3) return null
+        val (a, b, at) = n
+        return if (a in 1..at && at <= b) Selected(a, b, at) else null
+    }
+
     // One line's live remarks, oldest first, both sides together (item 7):
     // by time, then by id, as every copy orders a tie.
     fun onLine(remarks: List<Remark>, sid: String): List<Remark> = onLines(remarks, listOf(sid))

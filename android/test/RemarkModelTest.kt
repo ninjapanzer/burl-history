@@ -36,6 +36,27 @@ fun main() {
         listOf("y", "z"))
     check("a block from source line 3 to 5 holds the lines that can take a remark",
         RemarkModel.block(lines, 3, 5).map { it.sid }, listOf("c", "d", "e"))
+    // Item 9: a paragraph of three source lines, 7 to 9, as Garden > Watering plan has.
+    val para = listOf(Line("t", "# Watering plan"), Line("", ""), Line("", ""), Line("", ""), Line("", ""), Line("", ""),
+        Line("p1", "How often each bed is watered"), Line("p2", "while we are away, and who checks"),
+        Line("p3", "the timer on the weekends we are in the hills."))
+    RemarkModel.choice(para, 7, 9, 8).let {
+        check("item 9: a three-line paragraph lists its three lines", it?.lines?.map { l -> l.sid }, listOf("p1", "p2", "p3"))
+        check("item 9: the line the selection began in is picked", it?.picked, 1)
+    }
+    check("item 9: the last line can be picked", RemarkModel.choice(para, 7, 9, 9)?.picked, 2)
+    check("item 9: a line outside the block picks the first", RemarkModel.choice(para, 7, 9, 3)?.picked, 0)
+    check("item 9: a one-line block is one choice", RemarkModel.choice(para, 1, 1, 1)?.lines?.size, 1)
+    check("item 9: a block with no line to remark on is none", RemarkModel.choice(para, 2, 4, 3), null)
+    check("item 9: the sheet's words count the lines", RemarkModel.whichLine(3),
+        "This paragraph has 3 lines; the one you selected in is picked.")
+    RemarkModel.selected("\"7,9,8\"").let {
+        check("item 9: the page's answer reads as first, last and at", listOf(it?.first, it?.last, it?.at), listOf(7, 9, 8))
+    }
+    check("item 9: an answer outside any block is none", RemarkModel.selected("\"\""), null)
+    check("item 9: an at past the block is none", RemarkModel.selected("\"7,9,10\""), null)
+    check("item 9: an answer that is not numbers is none", RemarkModel.selected("\"7,x,8\""), null)
+    check("item 9: no answer at all is none", RemarkModel.selected(null), null)
     check("a block's remarks: every line's, oldest first",
         RemarkModel.onLines(remarks, listOf("c", "e")).map { it.id }, listOf("r1", "r3", "r2"))
     check("this phone's own remark reads This phone", RemarkModel.author(remarks[0]), "This phone")

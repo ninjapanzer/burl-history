@@ -145,15 +145,29 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             })(MARKS);
         """
 
-        // REMARKS (item 6): the source line of the block the selection
-        // starts in, or -1 outside any.
+        // REMARKS (items 6 and 9): where the selection starts, as
+        // "first,last,at" (RemarkModel.selected reads it): the source lines
+        // of the innermost block it starts in, and the line inside that
+        // block. cmark writes the breaks between a paragraph's source lines
+        // into the page as newlines, so `at` is `first` plus the newlines
+        // between the block's start and the selection's. "" outside any
+        // block.
         const val SELECTED_LINE_JS = """
             (function () {
               var s = window.getSelection();
-              if (!s || !s.anchorNode) return -1;
-              var e = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+              if (!s || !s.rangeCount) return '';
+              var r = s.getRangeAt(0);
+              var n = r.startContainer;
+              var e = n.nodeType === 1 ? n : n.parentElement;
               e = e && e.closest('[data-sourcepos]');
-              return e ? parseInt(e.getAttribute('data-sourcepos'), 10) : -1;
+              if (!e) return '';
+              var p = e.getAttribute('data-sourcepos').split('-');
+              var a = parseInt(p[0], 10), b = parseInt(p[1], 10);
+              var before = document.createRange();
+              before.setStart(e, 0);
+              before.setEnd(r.startContainer, r.startOffset);
+              var breaks = before.toString().split('\n').length - 1;
+              return a + ',' + b + ',' + Math.min(b, a + breaks);
             })()
         """
 
@@ -2015,20 +2029,22 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     }
 
     // r3: the remarks on the block from source line `first` to `last`, with
-    // "Add a remark…", which writes on its first line.
+    // "Add a remark…", which writes on the block with its first line picked.
     private fun openRemarkList(first: Int, last: Int) {
         val block = RemarkModel.block(pageLines, first, last)
         if (block.isEmpty()) return
         val on = RemarkModel.onLines(pageRemarks, block.map { it.sid })
-        openFullSheet(remarkScreens.list(block.joinToString("\n") { it.text }, on, java.time.ZoneId.systemDefault()) { openRemarkWrite(first) })
+        openFullSheet(remarkScreens.list(block.joinToString("\n") { it.text }, on, java.time.ZoneId.systemDefault()) { openRemarkWrite(first, last, first) })
     }
 
-    // r2: write a remark on the line at `source`.
-    private fun openRemarkWrite(source: Int) {
+    // r2, or r5 for a block of several lines (item 9): write a remark on a
+    // line of the block from source line `first` to `last`, the line at
+    // `at` picked.
+    private fun openRemarkWrite(first: Int, last: Int, at: Int) {
         val note = remarkNote ?: return
-        val line = RemarkModel.lineAt(pageLines, source)
-        if (line == null) { Toast.makeText(this, "That line cannot take a remark.", Toast.LENGTH_SHORT).show(); return }
-        openFullSheet(remarkScreens.write(line.text) { text -> saveRemark(note, line.sid, text) })
+        val choice = RemarkModel.choice(pageLines, first, last, at)
+        if (choice == null) { Toast.makeText(this, "That line cannot take a remark.", Toast.LENGTH_SHORT).show(); return }
+        openFullSheet(remarkScreens.write(choice) { line, text -> saveRemark(note, line.sid, text) })
     }
 
     // Writes it on the engine thread, saved at once (PhoneEngine#remark),
@@ -2057,8 +2073,8 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     private fun remarkSelection(mode: android.view.ActionMode) {
         web.evaluateJavascript(SELECTED_LINE_JS) { found ->
             mode.finish()
-            val source = found?.trim('"')?.toIntOrNull() ?: -1
-            if (source > 0) openRemarkWrite(source)
+            val at = RemarkModel.selected(found)
+            if (at != null) openRemarkWrite(at.first, at.last, at.at)
             else Toast.makeText(this, "That line cannot take a remark.", Toast.LENGTH_SHORT).show()
         }
     }

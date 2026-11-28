@@ -5,8 +5,11 @@
 # Once-stickers (ship it, side eye, done) end on their resting frame; the
 # others loop. Paul approved all six as drawn (plan 1857, 2026-11-27).
 #
-# Run from the repo root, and commit the GIFs it writes:
-#   nix shell nixpkgs#librsvg nixpkgs#imagemagick nixpkgs#gawk -c bash ui/stickers-src/make.sh
+# Run from the repo root, and commit the GIFs and reference frames it
+# writes. `--inputs-from .` takes the flake's nixpkgs, so oxipng is the
+# version burl-golden-compressed checks with (10.1.1 here; plain
+# nixpkgs#oxipng was 9.1.5, which can write other bytes):
+#   nix shell --inputs-from . nixpkgs#librsvg nixpkgs#imagemagick nixpkgs#gawk nixpkgs#oxipng -c bash ui/stickers-src/make.sh
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
 # Frames go to a temporary directory; the GIFs to the source tree, where
@@ -128,6 +131,9 @@ for name in shipit sideeye done coffee zzz allfine; do
   # with: ImageMagick's composite of each frame.
   rm -f "$D/../spec/gif/$name-ref-"*.png
   magick "$O/$name.gif" -coalesce "$D/../spec/gif/$name-ref-%d.png"
+  # Stored as every golden is (burl-golden-compressed): losslessly, so
+  # the spec compares the same pixels.
+  bash "$D/../spec/render/golden-compress.sh" compress "$D/../spec/gif/$name-ref-"*.png
 done
 for g in "$O"/*.gif; do
   printf '%s %s bytes, %s frames, delays %s\n' "$(basename "$g")" "$(stat -c %s "$g")" \

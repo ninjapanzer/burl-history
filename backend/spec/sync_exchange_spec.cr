@@ -182,6 +182,12 @@ describe "Burl::SyncExchange.switch!" do
       notes.append_body(log.id, "line 42")
       notes.set_body(plans, "p1\np2")
       Burl::Attachments.new(home.db).add(plans, "new.txt", "new bytes".to_slice, "text/plain")
+      # A key and a retired remark: rows a fork carries and no hash covers.
+      home.db.exec "INSERT INTO identity_keys (fingerprint, public_key, name, kind) VALUES ('SHA256:home-key', ?, 'home', 'root')",
+        Bytes.new(32, 7_u8)
+      line = notes.blocks.of(log.id)[0].stable_id
+      remark = notes.annotate(log.id, line, "why line 1?", "SHA256:home-key")
+      home.db.exec "UPDATE annotations SET retired_at = '2026-11-28T12:00:00.000Z' WHERE stable_id = ?", remark.stable_id
       home.save
       with_scratch_path do |fresh_path|
         result = Burl::Fork.write!(home, work.id, fresh_path)
@@ -212,6 +218,11 @@ describe "Burl::SyncExchange.switch!" do
           # The rows no hash covers: each note's times and view.
           rows = "SELECT stable_id, created_at, updated_at, view FROM notes ORDER BY stable_id"
           phone.db.query_all(rows, as: {String, String, String, String?}).should eq(fresh.db.query_all(rows, as: {String, String, String, String?}))
+          # The fixture fired: the fresh fork carries the key and the retirement.
+          fresh.db.scalar("SELECT count(*) FROM identity_keys WHERE fingerprint = 'SHA256:home-key'").as(Int64).should eq(1)
+          fresh.db.scalar("SELECT retired_at FROM annotations WHERE stable_id = ?", remark.stable_id).should eq("2026-11-28T12:00:00.000Z")
+          phone.db.scalar("SELECT count(*) FROM identity_keys WHERE fingerprint = 'SHA256:home-key'").as(Int64).should eq(1)
+          phone.db.scalar("SELECT retired_at FROM annotations WHERE stable_id = ?", remark.stable_id).should eq("2026-11-28T12:00:00.000Z")
           phone.merkle.root_hash_named("fork:#{result.copy_id}").should eq(result.root)
           phone.db.scalar("SELECT count(*) FROM merkle_roots WHERE name LIKE 'fork:%'").as(Int64).should eq(1)
           phone.db.scalar("SELECT count(*) FROM merkle_roots WHERE kind = 'history'").as(Int64).should eq(history_before + 1)

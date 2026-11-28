@@ -1,4 +1,4 @@
-require "../sync_exchange"
+require "../sync_tree"
 
 module Burl
   module Serve
@@ -20,14 +20,61 @@ module Burl
       # what this phone holds. 204, or 404 when no such payload is waiting.
       SYNC_ACK_ROUTE = "/sync/ack"
 
-      # Off makes both routes answer as an older home does (404), so a phone
-      # falls back to `/fork`. On by default; a spec turns it off.
+      # POST /sync/tree with a JSON body `{"want": [root names], "held":
+      # [root hashes]}`: a pull of the whole notebook by diff, the desk's and
+      # the Mac's (design note 1930, "Pull and send by diff"). Answers a
+      # `SyncExchange::Tree`, gzipped when asked. Home keeps no record for
+      # it: the desk says what it holds, and a held hash home lacks is
+      # ignored. A body a signer signed is not taken yet, so a signed
+      # request is refused at admission as for any other route.
+      SYNC_TREE_ROUTE = "/sync/tree"
+
+      # The largest `/sync/tree` body taken: room for about 60,000 hashes.
+      SYNC_TREE_MAX_BODY = 8 * 1024 * 1024
+
+      # Off makes every sync route answer as an older home does (404), so a
+      # phone falls back to `/fork` and a pull to `/burl`. On by default; a
+      # spec turns it off.
       property sync_enabled : Bool = true
 
-      # Both routes from one line of `Host#handle`, which is at its
+      # The sync routes from one line of `Host#handle`, which is at its
       # complexity limit.
       private def serve_sync_post(context : HTTP::Server::Context, path : String) : Nil
-        path == SYNC_ROUTE ? serve_sync(context) : serve_sync_ack(context)
+        case path
+        when SYNC_ROUTE      then serve_sync(context)
+        when SYNC_TREE_ROUTE then serve_sync_tree(context)
+        else                      serve_sync_ack(context)
+        end
+      end
+
+      private def serve_sync_tree(context : HTTP::Server::Context) : Nil
+        return unless admitted?(context)
+        return refuse(context, 404, "no route #{SYNC_TREE_ROUTE} on this host") unless @sync_enabled
+        body = IO::Memory.new
+        context.request.body.try { |io| IO.copy(io, body, SYNC_TREE_MAX_BODY + 1) }
+        return refuse(context, 413, "a #{SYNC_TREE_ROUTE} body over #{SYNC_TREE_MAX_BODY} bytes is not allowed") if body.size > SYNC_TREE_MAX_BODY
+        asked = begin
+          parsed = JSON.parse(body.to_s)
+          {parsed["want"].as_a.map(&.as_s), parsed["held"].as_a.map(&.as_s)}
+        rescue JSON::ParseException | KeyError | TypeCastError
+          return refuse(context, 400, "POST #{SYNC_TREE_ROUTE} takes {\"want\": [root names], \"held\": [root hashes]}")
+        end
+        want, held = asked
+        return refuse(context, 400, "held names trees by their 64 hex digits") unless held.all?(&.matches?(/\A[0-9a-f]{64}\z/))
+        file, digest = keeping_alive(context) do
+          stem = File.join(@spool, "burl-sync-tree-#{Process.pid}-#{Random::Secure.hex(6)}.json")
+          File.write(stem, SyncExchange.tree_down(@database, want, held).to_json)
+          spooled(stem)
+        end
+        begin
+          response = context.response
+          response.headers[DIGEST_HEADER] = digest.final.hexstring
+          response.content_type = "application/json"
+          encoded_body(context, file.size, gzip_accepted?(context.request)) { |sink| IO.copy(file, sink) }
+          log("200 #{SYNC_TREE_ROUTE} #{want.size} wanted, #{held.size} held, #{file.size} bytes")
+        ensure
+          file.close
+        end
       end
 
       private def serve_sync(context : HTTP::Server::Context) : Nil

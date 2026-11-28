@@ -75,6 +75,16 @@ module Burl
     # name of the `'history'` root retained for the tree it replaced.
     def self.revert!(db : Database, name : String,
                      device : String = DeviceId.current) : String
+      revert!(db, name, device) { }
+    end
+
+    # The same, with `before_rebuild` run inside the window after the rows
+    # are rewritten and before the tree is rebuilt and compared. The diff
+    # sync's live switch (plan 247 slice B, `SyncExchange.switch!`) puts a
+    # note's attachments there, since the rebuilt hash covers them and the
+    # row pass above does not write them.
+    def self.revert!(db : Database, name : String, device : String,
+                     &before_rebuild : DB::Connection -> Nil) : String
       merkle = db.merkle
       raise Error.new("cannot revert to the live root") if name == Merkle::LIVE_ROOT
       target = merkle.root_hash_named(name) ||
@@ -101,6 +111,7 @@ module Burl
         # for that survives #480 -- see the note on `#retain!` there.
         WriteTransaction.open(db.db) do |conn|
           apply!(conn, target, device)
+          before_rebuild.call(conn)
           store = Merkle.new(conn)
           rebuilt = store.rebuild!
           unless rebuilt == target

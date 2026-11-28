@@ -166,3 +166,64 @@ describe Burl::SyncExchange do
     end
   end
 end
+
+describe "Burl::SyncExchange.switch!" do
+  # Predicted: after home edits, attaches and syncs again, the phone's live
+  # tree is the fresh fork's, the two files say the same thing by the fork
+  # digest a fresh pull would compare, the phone keeps its file and its
+  # history, and only the new attachment's bytes are asked for.
+  it "moves the phone onto home's fresh fork, keeping its file and history" do
+    sx_home do |home, phone, work, log, fork_root|
+      plans = home.db.query_one("SELECT id FROM notes WHERE title = 'Plans'", as: Int64)
+      Burl::Attachments.new(home.db).add(log.id, "kept.txt", "kept bytes".to_slice, "text/plain")
+      home.save
+      sx_sync!(home, phone, work, fork_root, "s1")
+      notes = Burl::Notes.new(home.db)
+      notes.append_body(log.id, "line 42")
+      notes.set_body(plans, "p1\np2")
+      Burl::Attachments.new(home.db).add(plans, "new.txt", "new bytes".to_slice, "text/plain")
+      home.save
+      with_scratch_path do |fresh_path|
+        result = Burl::Fork.write!(home, work.id, fresh_path)
+        fresh = Burl::Database.open(fresh_path)
+        begin
+          # The fixture fired: the fresh fork carries both attachments.
+          fresh.db.scalar("SELECT count(*) FROM sqlar").as(Int64).should eq(2)
+          payload = Burl::SyncExchange.down(home, SX_PEER, work.stable_id,
+            held_roots: [fork_root], fork: fresh, copy_id: result.copy_id)
+          live = payload.live.not_nil!
+          history_before = phone.db.scalar("SELECT count(*) FROM merkle_roots WHERE kind = 'history'").as(Int64)
+          Burl::SyncExchange.apply!(phone, payload)
+          # The phone already holds these bytes (as it would from an earlier
+          # fork); the switch must reuse them, not ask.
+          phone_log = phone.db.query_one("SELECT id FROM notes WHERE title = 'Log'", as: Int64)
+          Burl::Attachments.new(phone.db).add(phone_log, "kept.txt", "kept bytes".to_slice, "text/plain")
+          asked = [] of String
+          kept_hash = Burl::Attachments.content_digest("kept bytes".to_slice)
+          Burl::SyncExchange.switch!(phone, live) do |hash|
+            asked << hash
+            name = fresh.db.query_one?("SELECT name FROM sqlar WHERE content_hash = ?", hash, as: String) || raise "no bytes for #{hash}"
+            Burl::Attachments.new(fresh.db).sqlar_bytes?(name).not_nil!
+          end
+          asked.should_not contain(kept_hash)
+          asked.size.should eq(1)
+          phone.merkle.root_hash.should eq(fresh.merkle.root_hash)
+          Burl::Fork::Fresh.of_copy(phone).should eq(Burl::Fork::Fresh.of_copy(fresh))
+          # The rows no hash covers: each note's times and view.
+          rows = "SELECT stable_id, created_at, updated_at, view FROM notes ORDER BY stable_id"
+          phone.db.query_all(rows, as: {String, String, String, String?}).should eq(fresh.db.query_all(rows, as: {String, String, String, String?}))
+          phone.merkle.root_hash_named("fork:#{result.copy_id}").should eq(result.root)
+          phone.db.scalar("SELECT count(*) FROM merkle_roots WHERE name LIKE 'fork:%'").as(Int64).should eq(1)
+          phone.db.scalar("SELECT count(*) FROM merkle_roots WHERE kind = 'history'").as(Int64).should eq(history_before + 1)
+          phone.db.scalar("SELECT copy_id FROM published_copies WHERE is_copy = 1").as(String).should eq(result.copy_id)
+          # Home's history from the first sync is still on the phone.
+          Burl::SyncExchange.versions(home, work.stable_id).first(3).each do |v|
+            phone.merkle.root_hash_named(v.name).should_not be_nil
+          end
+        ensure
+          fresh.close
+        end
+      end
+    end
+  end
+end

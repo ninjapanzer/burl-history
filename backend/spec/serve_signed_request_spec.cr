@@ -441,6 +441,17 @@ describe "POST /sync/tree from a paired machine" do
       HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: headers, body: body).status_code.should eq(200)
     end
   end
+
+  # Predicted: the signature names a nonce home issued once, so the same
+  # signed request sent again is refused with the one 401.
+  it "refuses a signed request replayed whole" do
+    with_signed_home do |s|
+      body = sreq_tree_body(s)
+      headers = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: body)
+      HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: headers, body: body).status_code.should eq(200)
+      HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: headers, body: body).status_code.should eq(401)
+    end
+  end
 end
 
 describe "Serve::Client with a Signed credential (ID1-PAIR)" do

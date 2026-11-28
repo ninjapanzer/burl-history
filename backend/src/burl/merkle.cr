@@ -1395,6 +1395,35 @@ module Burl
       out
     end
 
+    # Stores one object that arrived from another machine, as itself: the
+    # diff sync's only write to the object store (plan 247 slice B, note
+    # 1930's storage seam). `children` is the object's full child list,
+    # the one its hash covers, whatever the wire sent. The hash is checked
+    # before anything is written, so an object that does not match the
+    # body and list it came with raises and leaves the store unchanged.
+    #
+    # It stores objects, not a tree: no `notes` row, no root and no
+    # checkpoint moves, and a child need not be stored yet. The sync
+    # stores every object a root reaches before it names the root. An
+    # object the store already holds is left alone, as `#store` leaves it.
+    #
+    # `base` names the object the wire's list delta was taken against, when
+    # there was one. Today's storage writes every list whole and ignores
+    # it. Slice C (DELTAEDGES) stores the list as a delta against it when
+    # it is already held; the sync sends a note's versions oldest first so
+    # it usually is. Returns whether the object was new to the store.
+    def ingest!(hash : String, kind : String, body : String, children : Array(String),
+                base _base : String? = nil) : Bool
+      blob = Blob.of(kind, body, children)
+      unless blob.hash == hash
+        raise Error.new("#{hash}: a received #{kind} object hashes to #{blob.hash} with the body and #{children.size} children it came with")
+      end
+      held = @db.query_one?("SELECT 1 FROM objects WHERE hash = :hash", Merkle.bin(hash), as: Int64)
+      return false if held
+      store(blob)
+      true
+    end
+
     # What the store has catalogued `hash` as -- `"note"`, `"root"` or
     # `"block"` -- or nil when the store does not hold it at all.
     #

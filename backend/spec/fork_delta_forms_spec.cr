@@ -16,6 +16,8 @@ private def fdf_with_home(&)
       notes.create(plan.id, "Child", body: "see [[Plan]]\nand more")
       notes.set_body(plan.id, (1..13).map { |i| "line #{i}" }.join("\n"))
       db.save
+      # In full, so each example chooses which lists are deltas.
+      db.db.using_connection { |conn| Burl::EdgeLists.flatten!(conn) }
       yield db, plan.id
     ensure
       db.close

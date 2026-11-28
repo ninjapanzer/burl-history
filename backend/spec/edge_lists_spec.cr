@@ -37,8 +37,15 @@ private def del_rewrite(db : Burl::Database, hash : Bytes, base : Bytes) : Bool
   wrote
 end
 
+# Every list in `db` stored in full, as a file written before v38 holds
+# them, so a spec can write its own deltas over a known starting point.
+private def del_flatten(db : Burl::Database) : Nil
+  db.db.using_connection { |conn| Burl::EdgeLists.flatten!(conn) }
+end
+
 # A note of ten lines, appended to `extra` times, each version but the
-# first rewritten as a delta of the one before. Yields the note's versions.
+# first rewritten here as a delta of the one before, whatever the writer
+# stored. Yields the note's versions.
 private def del_chain(extra : Int32, & : Burl::Database, Array(Bytes) ->) : Nil
   with_test_db do |db|
     notes = Burl::Notes.new(db.db)
@@ -48,6 +55,7 @@ private def del_chain(extra : Int32, & : Burl::Database, Array(Bytes) ->) : Nil
       body += "\nmore #{i}"
       notes.set_body(note.id, body)
     end
+    del_flatten(db)
     versions = del_versions(db, note.id)
     # The fixture fired: one version per write, each one line longer.
     versions.size.should eq(extra + 1)
@@ -81,6 +89,7 @@ describe Burl::EdgeLists do
       notes = Burl::Notes.new(db.db)
       note = notes.create(nil, "Short", body: "a\nb")
       notes.set_body(note.id, "a\nb\nc")
+      del_flatten(db)
       base, newest = del_versions(db, note.id).last(2)
       del_rewrite(db, newest, base).should be_false
       db.db.scalar("SELECT count(*) FROM object_edges WHERE parent_hash = ? AND seq = -1", newest).as(Int64).should eq(0)

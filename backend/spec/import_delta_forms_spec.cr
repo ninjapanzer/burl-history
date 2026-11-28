@@ -8,9 +8,9 @@ require "./spec_helper"
 # home can write between them. Helpers are prefixed `idf_`, since every
 # backend spec shares one binary.
 
-# Home with Alpha and Beta; a copy that edited Alpha, whose new version is
-# rewritten in the copy as a delta of the old one. Yields home, the copy's
-# path, and the delta's hash.
+# Home with Alpha and Beta, stored in full; a copy that edited Alpha, whose
+# writer stored the new version as a delta of the old one. Yields home,
+# the copy's path, and the delta's hash.
 private def idf_with_delta_copy(&)
   with_test_db do |home|
     with_scratch_path do |copy_path|
@@ -18,6 +18,7 @@ private def idf_with_delta_copy(&)
       notes.create(nil, "Alpha", body: "one\ntwo\nthree")
       notes.create(nil, "Beta", body: "four\nfive")
       home.save
+      home.db.using_connection { |conn| Burl::EdgeLists.flatten!(conn) }
       home.publish_copy_to(copy_path)
       copy = Burl::Database.open(copy_path)
       begin
@@ -28,7 +29,7 @@ private def idf_with_delta_copy(&)
         copy.save
         copy.close
       end
-      delta = idf_rewrite_newest_alpha(copy_path)
+      delta = DB.open("sqlite3:#{copy_path}") { |raw| idf_alpha_versions(raw).last }
       yield home, copy_path, delta
     end
   end
@@ -38,18 +39,6 @@ end
 private def idf_alpha_versions(raw : DB::Database) : Array(Bytes)
   stable = raw.scalar("SELECT stable_id FROM notes WHERE title = 'Alpha'").as(String)
   raw.query_all("SELECT hash FROM objects WHERE kind = 'note' AND substr(body, instr(body, ',32:') + 4, 32) = ? ORDER BY rowid", stable, as: Bytes)
-end
-
-private def idf_rewrite_newest_alpha(copy_path : String) : Bytes
-  DB.open("sqlite3:#{copy_path}") do |raw|
-    base, newest = idf_alpha_versions(raw).last(2)
-    raw.using_connection do |conn|
-      list = Burl::EdgeLists.resolve(conn, newest)
-      conn.exec "DELETE FROM object_edges WHERE parent_hash = ?", newest
-      Burl::EdgeLists.store_delta!(conn, newest, list, base, Burl::EdgeLists.resolve(conn, base)).should be_true
-    end
-    newest
-  end
 end
 
 private def idf_live_root(path : String) : String

@@ -3509,10 +3509,11 @@ module Burl
     BATCH_ROWS = 200
 
     # Whether a note version may be stored as a delta at all (ADR-0063).
-    # Off, every list is written in full, which is what a file without
-    # this change holds, so the readers and copiers can be tested on
-    # their own first.
-    DELTA_EDGES = false
+    # Set false, every list is written in full, which is what a file
+    # written before v38's `edge_copies` holds: the switch to reach for
+    # when a delta writer is suspected, since every reader and copier
+    # handles both forms either way.
+    DELTA_EDGES = true
 
     # `base` is the version `blob` replaces, when the caller knows one: the
     # note's previous hash, or the base a sync's wire delta used. Writer

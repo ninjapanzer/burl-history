@@ -429,11 +429,16 @@ describe "POST /sync/tree from a paired machine" do
   end
 
   # Predicted: a body other than the one signed is refused with the one
-  # 401, and the same request with the signed body is answered.
+  # 401, and the same request with the signed body is answered. The other
+  # body is the signed one's length, so the head signature, which covers
+  # only the length, passes it and the body signature is what refuses it.
   it "refuses a body other than the one the key signed" do
     with_signed_home do |s|
       body = sreq_tree_body(s)
-      other = {want: ["checkpoint:not-signed"], held: [] of String}.to_json
+      at = body.index!(%("held":[")) + %("held":[").size
+      other = "#{body[0, at]}#{body[at] == '0' ? '1' : '0'}#{body[(at + 1)..]}"
+      other.bytesize.should eq(body.bytesize)
+      other.should_not eq(body)
       headers = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: body)
       HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: headers, body: other).status_code.should eq(401)
       # The control: the body it signed.

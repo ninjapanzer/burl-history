@@ -573,19 +573,22 @@ module Burl
       Synced.new(sent, forked, answers, remarks)
     end
 
-    # What a phone sends home: a snapshot of `db` at `dest` with only its
-    # live tree and its pins, collected and vacuumed (plan 247 slice B,
-    # B1-up-lean). Since the diff sync keeps home's history in the phone's
-    # file, sending the file itself would carry that history back, and the
-    # drain needs none of it: it merges against the stamped fork pin. Paul's
-    # item 5 keeps the phone's own checkpoints on the phone.
+    # What a phone sends home: a snapshot of `db` at `dest` without the
+    # roots the diff sync brought from home (reason 'synced'), collected and
+    # vacuumed (plan 247 slice B, B1-up-lean). The diff sync keeps home's
+    # history in the phone's file, and sending it back would carry it home
+    # again for nothing. The phone's own checkpoints and history roots stay,
+    # as they were in every upload before: the drain looks for the root
+    # home consumed at the last send among them, and without it merges
+    # against the older fork root (phone_progress_spec's second sync went
+    # from "No" to "Yes" and "No").
     def self.lean_copy(db : Database, dest : String) : Nil
       {"", "-wal", "-shm"}.each { |suffix| File.delete?("#{dest}#{suffix}") }
       db.publish_snapshot_to(dest)
       lean = Database.open(dest)
       begin
         WriteTransaction.open(lean.db) do |conn|
-          conn.exec "DELETE FROM merkle_roots WHERE kind IN ('checkpoint', 'history')"
+          conn.exec "DELETE FROM merkle_roots WHERE reason = 'synced'"
         end
         lean.compact!
       ensure

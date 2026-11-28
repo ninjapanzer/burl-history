@@ -150,7 +150,7 @@ describe "Burl::PhoneEngine syncing through /sync (plan 247, slice B)" do
                 sizes[:lean].should be < sizes[:whole]
                 checked = Burl::Database.open(lean)
                 begin
-                  checked.db.scalar("SELECT count(*) FROM merkle_roots WHERE kind IN ('checkpoint', 'history')").as(Int64).should eq(0)
+                  checked.db.scalar("SELECT count(*) FROM merkle_roots WHERE reason = 'synced'").as(Int64).should eq(0)
                   checked.db.scalar("SELECT count(*) FROM published_copies WHERE is_copy = 1").as(Int64).should eq(1)
                 ensure
                   checked.close

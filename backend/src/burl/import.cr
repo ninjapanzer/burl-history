@@ -4796,6 +4796,18 @@ module Burl
       end
 
       private def write_blocks : Nil
+        # Inside the `blocks_deferred` window, and each body materialized
+        # once at the end, as `Checkout` does. Outside it every block
+        # delete and insert re-materializes the whole body and
+        # `notes_fts_au` re-indexes it, so a rewritten note costs the
+        # square of its length: two thirds of a 100-135 s report or merge
+        # of two lines in a 3,647-line note (measured 2026-11-28 on
+        # `.backup` copies of burl.burl; `import_materialise_spec.cr`).
+        # The window's rows go with the transaction if anything raises.
+        @rewrites.each_key do |sid|
+          next unless id = @ids[sid]?
+          @conn.exec "INSERT OR IGNORE INTO blocks_deferred (note_id) VALUES (:id)", id # rule:deferblocks
+        end
         @rewrites.each_key do |sid|
           next unless id = @ids[sid]?
           @conn.exec "DELETE FROM blocks WHERE note_id = :id", id
@@ -4808,6 +4820,12 @@ module Burl
               VALUES (:note_id, :ordinal, :text, :rich_spans, :stable_id)
               SQL
           end
+        end
+        materializer = Blocks.new(@conn, merkle: @store)
+        @rewrites.each_key do |sid|
+          next unless id = @ids[sid]?
+          @conn.exec "DELETE FROM blocks_deferred WHERE note_id = :id", id
+          materializer.materialise!(@conn, id)
         end
         attribute_merged_lines
         # #525: the same two phases over the other set, and a

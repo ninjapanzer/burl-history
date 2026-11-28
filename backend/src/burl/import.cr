@@ -2388,7 +2388,19 @@ module Burl
                               "does (#{missing.join("; ")}), so its rows cannot be checked against " \
                               "#{missing.size == 1 ? "it" : "them"}")
           end
-          dangling, rows = Stats.dangling_references_of(copy.db)
+          # Every table but the two edge tables (burl-coordinator ruled it,
+          # 2026-11-28). Their only declared key is `parent_hash`, and the
+          # drain reads and adopts edge rows only under objects in the
+          # adoption scope (`ADOPT_SCOPE_SQL`), whose parents are objects
+          # by construction. An in-scope edge whose child neither file
+          # holds is refused by `.refuse_missing_children!`, and a new
+          # object's edges are checked by `.check_new_objects!`. So
+          # what goes unchecked is an edge or copied-run row outside the
+          # closure of theirs' live root, which is never adopted or read.
+          # Checking those cost about 3 s of every drain and report on a
+          # 13.6M-edge source (plan 247; measured 2026-11-28), most of
+          # the work of this check, for rows nothing reads.
+          dangling, rows = Stats.dangling_references_of(copy.db, except: SCOPE_CHECKED_EDGE_TABLES)
           unless dangling.empty? # rule:importfk
             named = dangling.map { |ref| "#{ref.table} -> #{ref.parent}, #{ref.rows}" }.join("; ")
             raise Refused.new("the source cannot be opened, so nothing was drained -- it holds " \
@@ -3031,6 +3043,10 @@ module Burl
     # this tree. The walk does not stop at objects home holds, so an
     # object home lost after the first fill is still found under the
     # write lock (`.adopt!`).
+    # The tables whose rows the drain reads only inside this scope, so the
+    # source's foreign-key check leaves them out (`.read_source`).
+    SCOPE_CHECKED_EDGE_TABLES = ["object_edges", "edge_copies"]
+
     ADOPT_SCOPE_SQL = <<-SQL
       WITH RECURSIVE tree(hash) AS (
           SELECT :root

@@ -294,21 +294,37 @@ module Burl
     # has none to give, and each of its lines counts. With them, the
     # number of rows (`#dangling_rows`), from the same one pass: the
     # check is a walk of the whole file.
-    def self.dangling_references_of(db : DB::Database) : {Array(DanglingReference), Int64}
+    #
+    # `except` names tables to leave out: the check then runs table by
+    # table over the rest, which is the same answer for them. `Import`
+    # leaves out the edge tables, for the reason written at its call.
+    def self.dangling_references_of(db : DB::Database,
+                                    except : Array(String) = [] of String) : {Array(DanglingReference), Int64}
       rowids = Hash({String, String}, Set(Int64)).new { |h, k| h[k] = Set(Int64).new }
       keyless = Hash({String, String}, Int64).new(0_i64)
       rows = Set({String, Int64}).new
-      db.query("PRAGMA foreign_key_check") do |rs|
-        rs.each do
-          table = rs.read(String)
-          rowid = rs.read(Int64?)
-          parent = rs.read(String)
-          rs.read # which of the table's foreign keys
-          if rowid
-            rowids[{table, parent}] << rowid
-            rows << {table, rowid}
-          else
-            keyless[{table, parent}] += 1
+      checks =
+        if except.empty?
+          ["PRAGMA foreign_key_check"]
+        else
+          db.query_all("SELECT DISTINCT m.name FROM sqlite_schema m, pragma_foreign_key_list(m.name) f " \
+                       "WHERE m.type = 'table' ORDER BY m.name", as: String)
+            .reject { |table| except.includes?(table) }
+            .map { |table| %(PRAGMA foreign_key_check("#{table.gsub('"', "\"\"")}")) }
+        end
+      checks.each do |check|
+        db.query(check) do |rs|
+          rs.each do
+            table = rs.read(String)
+            rowid = rs.read(Int64?)
+            parent = rs.read(String)
+            rs.read # which of the table's foreign keys
+            if rowid
+              rowids[{table, parent}] << rowid
+              rows << {table, rowid}
+            else
+              keyless[{table, parent}] += 1
+            end
           end
         end
       end

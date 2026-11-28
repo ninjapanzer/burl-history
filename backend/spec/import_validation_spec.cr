@@ -190,14 +190,16 @@ describe "Import source validation (#432)" do
   end
 
   # Caught by `Migrate`'s foreign-key check on the scratch, which on
-  # master escaped as a `Migrate::Error` rather than a refusal.
-  it "refuses an edge with no object behind it" do
+  # master escaped as a `Migrate::Error` rather than a refusal. This was
+  # an edge with no object behind it, until the check left the edge
+  # tables out (`import_fk_scope_spec.cr`); a `note_hashes` row naming
+  # no object is the same refusal from a table still checked.
+  it "refuses a row with no object behind it" do
     with_tampered_fork do |home, copy_path|
       tamper(copy_path) do |raw|
-        raw.exec "INSERT INTO object_edges (parent_hash, seq, child_hash) VALUES (randomblob(32), 0, ?)",
-          planted_block(raw)
+        raw.exec "UPDATE note_hashes SET hash = randomblob(32) WHERE note_id = (SELECT min(note_id) FROM note_hashes)"
       end
-      expect_refused_untouched(home, copy_path, /cannot be opened.*dangling references/)
+      expect_refused_untouched(home, copy_path, /cannot be opened.*dangling references \(note_hashes -> objects/)
     end
   end
 

@@ -28,10 +28,18 @@ object RemarkModel {
     fun lineAt(lines: List<Line>, source: Int): Line? =
         lines.getOrNull(source - 1)?.takeIf { it.sid.isNotEmpty() }
 
+    // The lines a page block holds, source lines `first` to `last`, that can
+    // take a remark. Consecutive lines of markdown are one paragraph, so a
+    // mark and its list are a block's, not always one line's.
+    fun block(lines: List<Line>, first: Int, last: Int): List<Line> =
+        (first..maxOf(first, last)).mapNotNull { lineAt(lines, it) }
+
     // One line's live remarks, oldest first, both sides together (item 7):
     // by time, then by id, as every copy orders a tie.
-    fun onLine(remarks: List<Remark>, sid: String): List<Remark> =
-        remarks.filter { it.line == sid && !it.retired }.sortedWith(compareBy({ it.at }, { it.id }))
+    fun onLine(remarks: List<Remark>, sid: String): List<Remark> = onLines(remarks, listOf(sid))
+
+    fun onLines(remarks: List<Remark>, sids: List<String>): List<Remark> =
+        remarks.filter { it.line in sids && !it.retired }.sortedWith(compareBy({ it.at }, { it.id }))
 
     // Who wrote it: this phone's own read "This phone"; any other shows its
     // author as stored (Paul, item 7: the author is a device id).

@@ -103,26 +103,44 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         const val REMARK_ITEM = 0x6275
 
         // REMARKS (Paul, REVIEW 1908 item 5): a mark at the right margin of
-        // each block whose source line (`data-sourcepos`, "line:col-...")
-        // has remarks, with the count, amber while one of this phone's
-        // waits to go home. The page keeps a margin for it. A tap lists the
-        // line's remarks. MARKS is RemarkModel.marks as JSON [{l, n, w}].
+        // each block holding a remarked source line, with the count, amber
+        // while one of this phone's waits to go home. A block names its
+        // lines as `data-sourcepos="first:col-last:col"`, and consecutive
+        // lines of markdown are one paragraph, so a line is found in the
+        // innermost block whose range holds it, and the lines of one block
+        // share one mark. The page keeps a margin for it. A tap lists the
+        // block's remarks (its first and last line). MARKS is
+        // RemarkModel.marks as JSON [{l, n, w}].
         const val REMARK_JS = """
             (function (marks) {
               document.body.style.paddingRight = '34px';
               document.querySelectorAll('.burl-remark-mark').forEach(function (e) { e.remove(); });
+              var blocks = [];
+              document.querySelectorAll('[data-sourcepos]').forEach(function (e) {
+                var p = e.getAttribute('data-sourcepos').split('-');
+                blocks.push({ el: e, a: parseInt(p[0], 10), b: parseInt(p[1], 10) });
+              });
+              var shown = [];
               marks.forEach(function (m) {
-                var el = document.querySelector('[data-sourcepos^="' + m.l + ':"]');
-                if (!el) return;
+                var best = null;
+                blocks.forEach(function (k) {
+                  if (k.a <= m.l && m.l <= k.b && (!best || k.b - k.a <= best.b - best.a)) best = k;
+                });
+                if (!best) return;
+                var at = shown.filter(function (x) { return x.k === best; })[0];
+                if (!at) { at = { k: best, n: 0, w: false }; shown.push(at); }
+                at.n += m.n; at.w = at.w || m.w;
+              });
+              shown.forEach(function (x) {
                 var s = document.createElement('span');
                 s.className = 'burl-remark-mark';
-                s.textContent = '✎' + m.n;
+                s.textContent = '✎' + x.n;
                 s.style.cssText = 'position:absolute;right:-32px;top:0;font-size:12px;font-weight:700;' +
                   'padding:1px 5px;border-radius:6px;' +
-                  (m.w ? 'background:#fff3dd;color:#9a5b00' : 'background:#e8eefc;color:#2f5fd0');
-                el.style.position = 'relative';
-                s.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); burl.remarks(m.l); });
-                el.appendChild(s);
+                  (x.w ? 'background:#fff3dd;color:#9a5b00' : 'background:#e8eefc;color:#2f5fd0');
+                x.k.el.style.position = 'relative';
+                s.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); burl.remarks(x.k.a, x.k.b); });
+                x.k.el.appendChild(s);
               });
             })(MARKS);
         """
@@ -1988,11 +2006,13 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         return opened
     }
 
-    // r3: the remarks on the line at `source`, with "Add a remark…".
-    private fun openRemarkList(source: Int) {
-        val line = RemarkModel.lineAt(pageLines, source) ?: return
-        val on = RemarkModel.onLine(pageRemarks, line.sid)
-        openFullSheet(remarkScreens.list(line.text, on, java.time.ZoneId.systemDefault()) { openRemarkWrite(source) })
+    // r3: the remarks on the block from source line `first` to `last`, with
+    // "Add a remark…", which writes on its first line.
+    private fun openRemarkList(first: Int, last: Int) {
+        val block = RemarkModel.block(pageLines, first, last)
+        if (block.isEmpty()) return
+        val on = RemarkModel.onLines(pageRemarks, block.map { it.sid })
+        openFullSheet(remarkScreens.list(block.joinToString("\n") { it.text }, on, java.time.ZoneId.systemDefault()) { openRemarkWrite(first) })
     }
 
     // r2: write a remark on the line at `source`.
@@ -2375,16 +2395,17 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             engine.execute { this@MainActivity.answer(generation, id, question, option, want) }
         }
 
-        // A tap on a line's remark mark (REMARK_JS): `source` is its source
-        // line. The same guard as an answer's, since it opens a sheet.
+        // A tap on a remark mark (REMARK_JS): `first` and `last` are its
+        // block's source lines. The same guard as an answer's, since it
+        // opens a sheet.
         @JavascriptInterface
-        fun remarks(source: Int) {
+        fun remarks(first: Int, last: Int) {
             val page = pageUrl
             if (!LinkPolicy.isLocal(page, pagesDir)) { // BRIDGE-GUARD
                 Log.w(TAG, "bridge refused: $page is not the published notebook")
                 return
             }
-            runOnUiThread { openRemarkList(source) }
+            runOnUiThread { openRemarkList(first, last) }
         }
 
         // A tap on a picture or a diagram in the page (Pictures.CLICK_JS):

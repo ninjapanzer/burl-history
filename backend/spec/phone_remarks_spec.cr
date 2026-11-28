@@ -245,3 +245,36 @@ describe "Burl::PhoneEngine pages (plan 1507, M1)" do
     end
   end
 end
+
+# Slice REMARKS (REVIEW 1908 items 5 and 6): the phone finds a remark's line
+# on its page by source line: line i of `PhoneEngine#lines` is source line
+# i + 1, which the page names in `data-sourcepos="first:col-last:col"`. Two
+# consecutive lines of markdown are one paragraph, so the line is found
+# in the block whose range holds it.
+describe "Burl::PhoneEngine lines on the phone's page (slice REMARKS)" do
+  it "finds each line in the page block whose source range holds it" do
+    with_phone_env do |app|
+      with_home do |_home, host, gate, active|
+        path = File.join(app, "phone.burl")
+        Burl::PhoneEngine.pull_first(host.base_url, gate.code, active.stable_id, path)
+        engine = Burl::PhoneEngine.open(path, "SM-S921U", app)
+        begin
+          pages = File.join(app, "pages")
+          engine.publish(pages)
+          note = Burl::Notes.new(engine.db.db).find(plan_id(engine.db)).not_nil!
+          page = File.read(File.join(pages, "notes", Burl::HtmlExport.filename_for(note)))
+          blocks = page.scan(/data-sourcepos="(\d+):\d+-(\d+):\d+"[^>]*>([^<]*)/).map { |m| {m[1].to_i, m[2].to_i, m[3]} }
+          engine.lines(note.id).each_with_index do |(sid, text), i|
+            next if text.strip.empty?
+            sid.should_not be_empty
+            holding = blocks.select { |(first, last, _)| first <= i + 1 && i + 1 <= last }
+            holding.should_not be_empty
+            holding.any? { |(_, _, words)| words.includes?(text) }.should be_true
+          end
+        ensure
+          engine.close
+        end
+      end
+    end
+  end
+end

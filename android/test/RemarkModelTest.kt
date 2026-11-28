@@ -34,6 +34,10 @@ fun main() {
     check("a tie on time orders by id, as every copy does",
         RemarkModel.onLine(listOf(r("z", "c", "2026-11-27T10:00:00.000Z"), r("y", "c", "2026-11-27T10:00:00.000Z")), "c").map { it.id },
         listOf("y", "z"))
+    check("a block from source line 3 to 5 holds the lines that can take a remark",
+        RemarkModel.block(lines, 3, 5).map { it.sid }, listOf("c", "d", "e"))
+    check("a block's remarks: every line's, oldest first",
+        RemarkModel.onLines(remarks, listOf("c", "e")).map { it.id }, listOf("r1", "r3", "r2"))
     check("this phone's own remark reads This phone", RemarkModel.author(remarks[0]), "This phone")
     check("another's shows its author as stored (item 7: a device id)", RemarkModel.author(remarks[1]), "b2".repeat(16))
     check("the heading counts", listOf(RemarkModel.heading(1), RemarkModel.heading(2)),

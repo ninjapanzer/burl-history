@@ -293,6 +293,9 @@
           # Item 6: Remark stays in the page's text menu through the WebView's rebuilds (run (d)).
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/RemarkMenu.kt test/RemarkMenuTest.kt -d remarkmenu-test.jar
           java -cp remarkmenu-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar RemarkMenuTestKt
+          # M7 (REVIEW 1908 item 4b): another notebook reads from its own pages while one syncs.
+          kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/MidSync.kt test/MidSyncTest.kt -d midsync-test.jar
+          java -cp midsync-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar MidSyncTestKt
           # SLEEP-3: the first sync asks about notifications once.
           kotlinc -no-reflect -jvm-target 17 app/src/co/burl/droid/NotifyAsk.kt app/src/co/burl/droid/SyncWords.kt app/src/co/burl/droid/SyncOutcome.kt app/src/co/burl/droid/TreeModel.kt app/src/co/burl/droid/BurlLink.kt app/src/co/burl/droid/Patterns.kt test/NotifyAskTest.kt -d notifyask-test.jar
           java -cp notifyask-test.jar:${pkgs.kotlin}/lib/kotlin-stdlib.jar NotifyAskTestKt

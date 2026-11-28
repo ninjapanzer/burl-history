@@ -142,7 +142,9 @@ class MobileViews(private val a: Activity, private val s: Screens) {
 
     class Strip(val view: View, val words: TextView, val fill: View, val track: FrameLayout)
 
-    fun strip(onCancel: () -> Unit): Strip {
+    // `action` is the word at the right: Cancel on the notebook syncing, or
+    // "Notebooks" on another one (p9), where the sync is stopped from its card.
+    fun strip(action: String = "Cancel", onCancel: () -> Unit): Strip {
         val column = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Palette.ACCENT_BG) }
         val track = FrameLayout(a).apply { setBackgroundColor(Palette.ACCENT_BG) }
         val fill = View(a).apply { setBackgroundColor(Palette.ACCENT) }
@@ -157,7 +159,7 @@ class MobileViews(private val a: Activity, private val s: Screens) {
         // Two lines at most: the second is "Keeps running only while burl is open." while notifications are not allowed (SLEEP-3).
         val words = s.text("", 12f, Palette.ACCENT, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         row.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(s.text("Cancel", 12f, Palette.ACCENT).apply {
+        row.addView(s.text(action, 12f, Palette.ACCENT).apply {
             setPadding(s.dp(12), s.dp(8), 0, s.dp(8))
             setOnClickListener { onCancel() }
         })

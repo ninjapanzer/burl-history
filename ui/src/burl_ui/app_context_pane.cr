@@ -2392,6 +2392,17 @@ module Burl
       @links_out_rows_joined = [] of String
       @links_out_rows_joined_from = [] of {String, String}
 
+      # LINKS OUT's dangling rows: `@dangling_links` less the ones only a
+      # recipe fence names (plan 430, ruling C). Separate, because the body
+      # colours a dangling link from `@dangling_links` wherever it stands.
+      # Written only in this file (burl-seams); `App#reset_to!` empties it
+      # through `#forget_links_out_dangling!`.
+      @links_out_dangling = [] of DanglingLink
+
+      def forget_links_out_dangling! : Nil
+        @links_out_dangling = [] of DanglingLink
+      end
+
       def links_out_row_parts : Array({String, String})
         key = LinksOutRowsKey.new(RaylibWidgets::Fingerprint.of(@links_out),
           RaylibWidgets::Fingerprint.of(@links_out_dangling),

@@ -28,10 +28,6 @@ module Burl
       getter drawn_calls = [] of String
       getter drawn_used_by = [] of String
       getter drawn_fence_calls = [] of String
-      # LINKS OUT's dangling rows: `@dangling_links` less the ones only a
-      # recipe fence names (ruling C). Separate, because the body colours
-      # a dangling link from `@dangling_links` wherever it stands.
-      @links_out_dangling = [] of DanglingLink
       @drawn_calls_header : String? = nil
       @drawn_used_by_header : String? = nil
       @drawn_fence_calls_header : String? = nil

@@ -1665,7 +1665,7 @@ module Burl
         # it in place would leave the memo unable to notice (see
         # `#refresh_dangling_links!`).
         @dangling_links = [] of DanglingLink
-        @links_out_dangling = [] of DanglingLink
+        forget_links_out_dangling!
         @drawn_links_out.clear
         @drawn_guidance_rows.clear
         # ...and the link-follow history, which is a list of note ids

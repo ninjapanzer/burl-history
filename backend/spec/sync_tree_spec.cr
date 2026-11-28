@@ -4,8 +4,6 @@ require "./spec_helper"
 # slice B, design note 1930, "Pull and send by diff"). Helpers are prefixed
 # `st_`, since every backend spec shares one binary.
 
-private ST_PEER = "SHA256:home"
-
 # A home with a few notes, saved several times so it names several
 # checkpoints, and a desk that is a plain snapshot of it. Every write is
 # attributed, as a person's writes in burl-ui are.
@@ -55,10 +53,10 @@ end
 
 # A pull from `home` into a rebuilt file at `dest`, as `burl-backend pull`
 # does it. Returns what home sent.
-private def st_pull(home : Burl::Database, desk : Burl::Database?, dest : String) : Burl::SyncExchange::Tree
-  plan = Burl::SyncExchange.plan_pull(desk, st_rows(home), ST_PEER)
+private def st_pull(home : Burl::Database, desk : Burl::Database, dest : String) : Burl::SyncExchange::Tree
+  plan = Burl::SyncExchange.plan_pull(desk, st_rows(home))
   tree = Burl::SyncExchange.tree_down(home, plan.want, plan.held)
-  Burl::SyncExchange.rebuild!(desk, tree, plan, dest, ST_PEER) { |hash| raise "fetched #{hash}" }
+  Burl::SyncExchange.rebuild!(desk, tree, plan, dest) { |hash| raise "fetched #{hash}" }
   tree
 end
 
@@ -190,23 +188,25 @@ describe "a whole-notebook pull by diff" do
       # The fixture fired: the desk names that tree nowhere now, as after a
       # real thinning, so only the record can stop it being asked for.
       desk.merkle.roots.map(&.hash).should_not contain(thinned.hash)
-      Burl::SyncExchange.plan_pull(desk, st_rows(home), ST_PEER).want.should_not contain(thinned.name)
+      Burl::SyncExchange.plan_pull(desk, st_rows(home)).want.should_not contain(thinned.name)
     end
   end
 
-  # Predicted: with nothing held, the rebuilt file is home: the same live
-  # tree, the same note text, and every history row.
-  it "rebuilds home whole for a fetch" do
-    st_pair do |home, _|
+  # Predicted: the rebuilt file holds home's live tree and note text, and
+  # every root home sent, under home's name, hash and time.
+  it "rebuilds home's live tree and the roots it sent in the pulled file" do
+    st_pair do |home, desk|
+      st_append(home, "Log", "home edit")
       with_scratch_path do |dest|
-        st_pull(home, nil, dest)
+        tree = st_pull(home, desk, dest)
+        # The fixture fired: home sent at least one root the desk lacked.
+        tree.roots.should_not be_empty
         fetched = Burl::Database.open(dest)
         begin
           fetched.merkle.root_hash.should eq(home.merkle.root_hash)
           st_body(fetched, "Log").should eq(st_body(home, "Log"))
-          names = fetched.merkle.roots.map(&.name).to_set
-          home.merkle.roots.select { |r| Burl::SyncExchange::HISTORY_KINDS.includes?(r.kind) }
-            .each { |r| names.should contain(r.name) }
+          rows = fetched.merkle.roots.map { |r| {r.name, r.hash, r.created_at} }.to_set
+          tree.roots.each { |r| rows.should contain({r.name, r.hash, r.created_at}) }
         ensure
           fetched.close
         end
@@ -252,7 +252,7 @@ describe "a whole-notebook pull by diff" do
   it "ignores a held hash home does not hold" do
     st_pair do |home, desk|
       st_append(home, "Log", "home edit")
-      plan = Burl::SyncExchange.plan_pull(desk, st_rows(home), ST_PEER)
+      plan = Burl::SyncExchange.plan_pull(desk, st_rows(home))
       plain = Burl::SyncExchange.tree_down(home, plan.want, plan.held)
       bogus = Burl::SyncExchange.tree_down(home, plan.want, plan.held + ["ab" * 32])
       bogus.objects.map(&.hash).should eq(plain.objects.map(&.hash))

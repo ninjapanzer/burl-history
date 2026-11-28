@@ -1800,11 +1800,6 @@ module Burl
       unless resume
         stdout.puts "discarded a partial fetch of #{destination}" if Serve::Client.discard_partial(destination)
       end
-      answer = Serve::Client.roots(positional[0], code, identity)
-      if pull_by_diff(nil, positional[0], code, identity, answer, destination, stdout)
-        Serve::RecentHosts.record!(positional[0])
-        return OK
-      end
       parked = resume ? Serve::Client.parked(destination) : nil
       if parked
         stdout.puts "resuming at #{parked[:have]} of #{parked[:length]} bytes"
@@ -1930,18 +1925,22 @@ module Burl
     # A pull by diff (plan 247, slice B; design note 1930, "Pull and send
     # by diff"): home sends only what `db` lacks, and home is rebuilt at
     # `destination` from that and what `db` holds, so `report` and `merge`
-    # read it as they read a whole snapshot. `db` is nil for `fetch`.
-    # False, with nothing written, when home has no such route or a whole
-    # download is already parked at `destination`: the caller then
-    # downloads the snapshot as before, resuming it if it can.
-    private def self.pull_by_diff(db : Database?, url : String, code : String,
+    # read it as they read a whole snapshot. False, with nothing written,
+    # when home has no such route or a whole download is already parked at
+    # `destination`: the caller then downloads the snapshot as before,
+    # resuming it if it can.
+    #
+    # `fetch` keeps the whole download. Its file becomes a notebook of its
+    # own, and a rebuilt one would not carry home's notebook id (ADR-0059)
+    # or the rows a drain never reads.
+    private def self.pull_by_diff(db : Database, url : String, code : String,
                                   identity : Serve::Client::Identity, answer : Serve::Client::Roots,
                                   destination : String, stdout : IO) : Bool
       return false if File.exists?(destination) || Serve::Client.parked(destination)
       rows = answer.roots.map { |r| SyncExchange::RootRow.new(r.name, r.hash, r.kind, r.created_at) }
-      plan = SyncExchange.plan_pull(db, rows, identity.fingerprint)
+      plan = SyncExchange.plan_pull(db, rows)
       got = Serve::Client.sync_tree(url, code, plan.want, plan.held) || return false
-      size = SyncExchange.rebuild!(db, got.tree, plan, destination, identity.fingerprint) do |hash|
+      size = SyncExchange.rebuild!(db, got.tree, plan, destination) do |hash|
         Serve::Client.blob?(url, code, hash, identity) ||
           raise Serve::Client::Error.new("#{url} no longer holds attachment #{hash}; nothing was kept")
       end

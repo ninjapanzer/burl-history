@@ -2,9 +2,9 @@ require "json"
 require "./sync_exchange"
 
 module Burl
-  # The diff sync for a whole notebook: `pull` and `fetch`, the desk and the
-  # Mac (plan 247, slice B; design note 1930, "Pull and send by diff").
-  # The phone's exchange syncs one note; this one syncs the whole tree, so a
+  # The diff sync for a whole notebook: `pull`, the desk's and the Mac's
+  # (plan 247, slice B; design note 1930, "Pull and send by diff"). The
+  # phone's exchange syncs one note; this one syncs the whole tree, so a
   # version is a root itself and needs no wrapper.
   #
   # A pull still writes a file and never merges: home's state is rebuilt
@@ -12,13 +12,24 @@ module Burl
   # home sent, and `merge` drains it as it drains a whole snapshot. Home's
   # history reaches the desk's notebook only after that merge
   # (`.keep_pulled!`), never at the pull: see that method for why.
+  #
+  # Nothing written here names the home. Anything in a `.burl` is inherited
+  # by every `cp` of it, so a record of which machine a file pulled from
+  # would be a claim every copy made about a machine most of them never met
+  # (ADR-0034; serve_spec's "records nothing about the host"). The records
+  # below hold root names instead, which are random and name one root of
+  # one notebook wherever it came from.
   module SyncExchange
-    # The scope of a desk's record of what it holds of a home's roots.
+    # The `sync_peers` key of a pull's records, in place of a peer.
+    PULL_PEER = "pull"
+
+    # The scope of the desk's record: the names of home roots this file has
+    # held, so a root it held and has since thinned is never asked for
+    # again.
     TREE_SCOPE = "*"
 
-    # A pulled file's marker: one `sync_peers` row under this scope names
-    # the home it came from, and its `sync_peer_roots` name the home roots
-    # the file carries and the ones the desk already held.
+    # A pulled file's marker: its `sync_peer_roots` under this scope name
+    # the home roots the file carries and the ones the desk already held.
     PULLED_SCOPE = "pulled:*"
 
     # The temporary pin a rebuilt file checks home's live tree out from.
@@ -31,11 +42,21 @@ module Burl
       include JSON::Serializable
     end
 
+    # Home's own `published_copies` row when home is itself a published
+    # copy. A whole snapshot carries it, and the drain then advances that
+    # copy's lineage instead of discovering a base (#224), so the rebuilt
+    # file carries it too. Hashes in hex.
+    record CopyRow, copy_id : String, fork_root : String, consumed_at : String?,
+      consumed_root : String?, created_at : String, holder : String? do
+      include JSON::Serializable
+    end
+
     # What home answers a pull with: its live root, the wanted roots' rows,
-    # the objects of both that the desk lacks, and its rows outside the
-    # tree.
+    # the objects of both that the desk lacks, its rows outside the tree,
+    # and its copy row, if it has one.
     record Tree, live : String, roots : Array(RootRow), objects : Array(WireObject),
-      notes : Array(NoteRow), retired : Array(RetiredRow), identity : Array(IdentityTable) do
+      notes : Array(NoteRow), retired : Array(RetiredRow), identity : Array(IdentityTable),
+      copies : Array(CopyRow) do
       include JSON::Serializable
     end
 
@@ -49,15 +70,14 @@ module Burl
     record PullPlan, want : Array(String), held : Array(String), carried : Array(RootRow),
       held_names : Array(String)
 
-    # The plan for pulling from the home whose key is `peer`, given its
-    # roots. `db` is nil for a `fetch`, which holds nothing. A home root is
-    # wanted unless the desk names its hash, or the desk's record lists its
-    # name: a root the desk held and has since thinned is never asked for
-    # again. Home's pins are its bases for its own copies, never wanted.
-    def self.plan_pull(db : Database?, theirs : Array(RootRow), peer : String) : PullPlan
-      mine = db ? db.merkle.roots : [] of Merkle::Root
+    # The plan for pulling into `db` from a home with root rows `theirs`. A
+    # home root is wanted unless `db` names its hash, or `db`'s record
+    # lists its name. Home's pins are its bases for its own copies, never
+    # wanted.
+    def self.plan_pull(db : Database, theirs : Array(RootRow)) : PullPlan
+      mine = db.merkle.roots
       named = mine.map(&.hash).to_set
-      recorded = db ? recorded_roots(db, peer, TREE_SCOPE) : Set(String).new
+      recorded = recorded_roots(db, PULL_PEER, TREE_SCOPE)
       want = theirs.select do |row|
         HISTORY_KINDS.includes?(row.kind) && !named.includes?(row.hash) && !recorded.includes?(row.name) # rule:wantthinned
       end
@@ -66,12 +86,14 @@ module Burl
       PullPlan.new(want.map(&.name), shared.map(&.hash).uniq!, carried_rows(mine, shared), held_names)
     end
 
-    # The held rows a drain's base search can use, as `Import.discover_base`
-    # reads them: the newest row both files hold with the same name, hash
-    # and time (a merge-base pin not voting), and every shared row after
-    # it. Older rows cannot change its answer. With no such row it ranks
-    # every shared tree, so every one is carried. `sync_tree_spec.cr`
-    # compares the base this gives with a whole snapshot's.
+    # The held rows a drain can use. For the base of a plain copy
+    # (`Import.discover_base`): the newest row both files hold with the same
+    # name, hash and time (a merge-base pin not voting), and every shared
+    # row after it; older rows cannot change its answer, and with no such
+    # row it ranks every shared tree, so every one is carried. For a copy's
+    # lineage: every shared pin, since the drain checks that theirs names
+    # the tree the lineage stands at. `sync_tree_spec.cr` compares the base
+    # this gives with a whole snapshot's.
     private def self.carried_rows(mine : Array(Merkle::Root), shared : Array(RootRow)) : Array(RootRow)
       verbatim = mine.map { |r| {r.name, r.hash, r.created_at} }.to_set
       both = shared.select { |r| verbatim.includes?({r.name, r.hash, r.created_at}) }
@@ -79,7 +101,7 @@ module Burl
       voters = both if voters.empty?
       return shared if voters.empty?
       since = voters.max_of(&.created_at)
-      shared.select { |r| r.created_at >= since }
+      shared.select { |r| r.created_at >= since || r.kind == "pin" } # rule:carrypins
     end
 
     # Home's side of a pull: the rows named in `want`, oldest first, and
@@ -99,7 +121,15 @@ module Burl
       live = merkle.root_hash
       walk(merkle, live, reached, latest) { |object| objects << object }
       Tree.new(live, rows.map { |r| RootRow.new(r.name, r.hash, r.kind, r.created_at) }, objects,
-        note_rows(db), retired_rows(db), tree_identity(db, objects))
+        note_rows(db), retired_rows(db), tree_identity(db, objects), copy_rows(db))
+    end
+
+    private def self.copy_rows(db : Database) : Array(CopyRow)
+      db.db.query_all(<<-SQL, as: {String, Bytes, String?, Bytes?, String, String?})
+        SELECT copy_id, fork_root, consumed_at, consumed_root, created_at, holder
+        FROM published_copies WHERE is_copy = 1
+        SQL
+        .map { |(id, fork_root, at, consumed, created, holder)| CopyRow.new(id, Merkle.hex(fork_root), at, consumed.try { |c| Merkle.hex(c) }, created, holder) }
     end
 
     # The identity tables, with the attribution rows cut to the lines this
@@ -146,23 +176,23 @@ module Burl
     # Rebuilds home at `destination` from `tree` and the objects `source`
     # holds, so `merge` can drain it as it drains a whole snapshot: home's
     # live tree checked out, the wanted roots and the plan's carried rows
-    # under home's own names and times, and a marker naming `peer` and the
-    # home roots the file carries. Attachment bytes are reused from
-    # `source` by content hash, or asked of `fetch`. Returns the file's
-    # size. A failure leaves no file behind.
-    def self.rebuild!(source : Database?, tree : Tree, plan : PullPlan, destination : String,
-                      peer : String, & : String -> Bytes) : Int64
+    # under home's own names and times, home's copy row, and a marker
+    # naming the home roots the file carries. Attachment bytes are reused
+    # from `source` by content hash, or asked of `fetch`. Returns the
+    # file's size. A failure leaves no file behind.
+    def self.rebuild!(source : Database, tree : Tree, plan : PullPlan, destination : String,
+                      & : String -> Bytes) : Int64
       raise Error.new("#{destination} already exists") if File.exists?(destination)
       bytes = {} of String => Bytes
       tree.notes.flat_map(&.attachments).map(&.content_hash).to_set.each do |hash|
-        found = source.try { |db| local_bytes(db, hash) } || yield hash
+        found = local_bytes(source, hash) || yield hash
         got = Attachments.content_digest(found)
         raise Error.new("attachment #{hash} arrived as #{got}") unless got == hash
         bytes[hash] = found
       end
       dest = Database.create(destination)
       begin
-        fill!(dest, source, tree, plan, peer)
+        fill!(dest, source, tree, plan)
         live = Live.new("", tree.live, [] of WireObject, tree.notes, tree.retired, tree.identity)
         Checkout.revert!(dest, PULLED_LIVE, DeviceId.current) do |conn|
           match_attachments!(conn, live, bytes)
@@ -179,11 +209,12 @@ module Burl
       File.size(destination)
     end
 
-    # The objects and root rows of a rebuilt file, in one write.
-    private def self.fill!(dest : Database, source : Database?, tree : Tree, plan : PullPlan, peer : String) : Nil
+    # The objects, root rows, copy row and marker of a rebuilt file, in one
+    # write.
+    private def self.fill!(dest : Database, source : Database, tree : Tree, plan : PullPlan) : Nil
       WriteTransaction.open(dest.db) do |conn|
         merkle = Merkle.new(conn)
-        from = source.try(&.merkle)
+        from = source.merkle
         # In the order home walked them: a list delta's base and an
         # object's children always come earlier, or are held here.
         tree.objects.each do |object|
@@ -200,20 +231,25 @@ module Burl
             VALUES (:name, :hash, :kind, 'synced', :created_at)
             SQL
         end
+        tree.copies.each do |c|
+          conn.exec(<<-SQL, c.copy_id, Merkle.bin(c.fork_root), c.consumed_at, c.consumed_root.try { |h| Merkle.bin(h) }, c.created_at, c.holder)
+            INSERT INTO published_copies (copy_id, fork_root, is_copy, consumed_at, consumed_root, created_at, holder)
+            VALUES (?, ?, 1, ?, ?, ?, ?)
+            SQL
+        end
         merkle.pin!(PULLED_LIVE, tree.live)
         conn.exec "INSERT INTO sync_peers (peer, scope, sync_id, synced_at) VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-          peer, PULLED_SCOPE, tree.live
+          PULL_PEER, PULLED_SCOPE, tree.live
         (rows.map(&.name) + plan.held_names).each do |name|
-          conn.exec "INSERT OR IGNORE INTO sync_peer_roots (peer, scope, root_name) VALUES (?, ?, ?)", peer, PULLED_SCOPE, name
+          conn.exec "INSERT OR IGNORE INTO sync_peer_roots (peer, scope, root_name) VALUES (?, ?, ?)", PULL_PEER, PULLED_SCOPE, name
         end
       end
     end
 
     # Copies `hash` and everything under it from `from` into `merkle`,
     # stopping wherever `merkle` already has an object.
-    private def self.copy_held!(merkle : Merkle, from : Merkle?, hash : String) : Nil
+    private def self.copy_held!(merkle : Merkle, from : Merkle, hash : String) : Nil
       return if merkle.object_kind(hash)
-      from || raise Error.new("#{hash} neither arrived nor is held here")
       body = from.object(hash) || raise Error.new("#{hash} neither arrived nor is held here")
       kind = from.object_kind(hash) || raise Error.new("no kind for #{hash}")
       children = from.edges_of(hash)
@@ -222,10 +258,9 @@ module Burl
     end
 
     # After a merge of the pulled file at `copy`: home's history it carried
-    # joins `db` under home's names and times, and `db`'s record for that
-    # home lists every home root the file names, carried or already held.
-    # Returns how many root rows were added; 0 for a file that is not a
-    # pull.
+    # joins `db` under home's names and times, and `db`'s record lists
+    # every home root the file names, carried or already held. Returns how
+    # many root rows were added; 0 for a file that is not a pull.
     #
     # Only after the merge. A drain takes the base of a plain copy from the
     # newest root row both files hold with the same name, hash and time,
@@ -237,9 +272,9 @@ module Burl
     def self.keep_pulled!(db : Database, copy : String) : Int32
       theirs = Database.open_reader(copy, query_only: false, checkpoint_on_close: false, read_only: true)
       begin
-        peer = theirs.db.query_one?("SELECT peer FROM sync_peers WHERE scope = ?", PULLED_SCOPE, as: String)
-        return 0 unless peer
-        names = recorded_roots(theirs, peer, PULLED_SCOPE)
+        marked = theirs.db.query_one?("SELECT 1 FROM sync_peers WHERE peer = ? AND scope = ?", PULL_PEER, PULLED_SCOPE, as: Int64)
+        return 0 unless marked
+        names = recorded_roots(theirs, PULL_PEER, PULLED_SCOPE)
         rows = theirs.merkle.roots.select { |r| HISTORY_KINDS.includes?(r.kind) && names.includes?(r.name) }
         added = 0
         WriteTransaction.open(db.db) do |conn|
@@ -251,13 +286,13 @@ module Burl
               VALUES (:name, :hash, :kind, 'synced', :created_at)
               SQL
           end
-          conn.exec(<<-SQL, peer, TREE_SCOPE, theirs.merkle.root_hash)
+          conn.exec(<<-SQL, PULL_PEER, TREE_SCOPE, theirs.merkle.root_hash)
             INSERT INTO sync_peers (peer, scope, sync_id, synced_at)
             VALUES (:peer, :scope, :sync_id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
             ON CONFLICT (peer, scope) DO UPDATE SET sync_id = excluded.sync_id, synced_at = excluded.synced_at
             SQL
           names.each do |name|
-            conn.exec "INSERT OR IGNORE INTO sync_peer_roots (peer, scope, root_name) VALUES (?, ?, ?)", peer, TREE_SCOPE, name # rule:recordheld
+            conn.exec "INSERT OR IGNORE INTO sync_peer_roots (peer, scope, root_name) VALUES (?, ?, ?)", PULL_PEER, TREE_SCOPE, name # rule:recordheld
           end
         end
         added

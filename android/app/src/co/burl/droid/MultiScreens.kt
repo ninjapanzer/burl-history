@@ -19,7 +19,7 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
     class Card(val book: Notebooks.Notebook, val pairing: Notebooks.Pairing, val synced: String, val pending: Int,
                val open: Boolean, val remarks: Int = 0, val sync: SyncQueue.Card = SyncQueue.Card.Idle)
 
-    // M8 (frame p8): Sync all in the bar, and each card's Sync, Stop or
+    // M8 (frame p8): Sync all above the cards, and each card's Sync, Stop or
     // Cancel. `running` is handed the running card's words, so the sync's
     // progress repaints them without drawing the list again.
     class Syncs(val onSync: (String) -> Unit, val onStop: () -> Unit, val onCancel: (String) -> Unit,
@@ -33,6 +33,15 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
     fun notebooks(cards: List<Card>, back: () -> Unit, onOpen: (String) -> Unit, onPair: (String) -> Unit, onChange: (String) -> Unit,
                   onRemove: (String) -> Unit, onAdd: () -> Unit, phone: PhoneRow? = null, syncs: Syncs? = null): FrameLayout {
         val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, s.dp(12), 0, s.dp(16)) }
+        // p8: Sync all, full width, above the cards.
+        syncs?.let { sy ->
+            body.addView(s.text("Sync all", 15f, android.graphics.Color.WHITE, bold = true, gravity = Gravity.CENTER).apply {
+                background = s.rounded(Palette.ACCENT, 10f)
+                setOnClickListener { sy.onSyncAll() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.dp(40)).apply {
+                marginStart = s.dp(16); marginEnd = s.dp(16)
+            })
+        }
         for (c in cards) body.addView(card(c, onOpen, onPair, onChange, onRemove, syncs), s.lp(top = 12))
         // M5 (Paul, REVIEW 1908 item 3): This phone, moved here from the
         // drawer's foot, under the notebooks.
@@ -54,13 +63,7 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
         }
         val (foot, _) = s.bottom("Add a notebook", true, null, onAdd)
         val frame = FrameLayout(a)
-        val syncAll = syncs?.let { sy ->
-            s.text("Sync all", 14f, Palette.ACCENT, bold = true, gravity = Gravity.CENTER).apply {
-                setPadding(s.dp(12), 0, s.dp(4), 0)
-                setOnClickListener { sy.onSyncAll() }
-            }
-        }
-        frame.addView(s.screen(s.bar("Notebooks", back, syncAll), body, foot), FrameLayout.LayoutParams(
+        frame.addView(s.screen(s.bar("Notebooks", back, null), body, foot), FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return frame
     }

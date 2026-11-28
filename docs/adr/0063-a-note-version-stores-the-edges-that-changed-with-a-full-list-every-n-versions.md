@@ -119,7 +119,7 @@ The writer already holds the new list it is hashing, and knows the version it re
 3. **The base's depth is below 127.** A full list has depth 0, and a delta has its base's depth plus one, so no delta is deeper than 127 and at most 128 lists are read for any version. Depth is found by following `seq = -1` rows, at most 127 primary-key reads. No column holds it.
 4. **The delta is smaller than the list.** A delta's rows, base row included, must be fewer than the list's entries.
 5. **The delta's `object_edges` row count differs from the list's length.** A build without this change reads a delta's raw rows as if they were its list, and its parsers refuse a list of the wrong length. A delta with exactly as many rows as entries would slip past that check and be misread, so it is stored in full. On the copy, 156 deltas are like that; as full lists they store 898 rows against 1,054 as deltas.
-6. **The write is not `Merkle#rebuild!`.** A rebuild writes the whole live tree from rows (`merkle.cr:3814`), as migration and a fork build do; it stores full lists, so a freshly built fork file holds no chains, and a migration's tag change starts every chain afresh.
+6. **The write is not `Merkle#rebuild!`, and the file is not a fork being built.** A rebuild writes the whole live tree from rows (`merkle.cr:3814`), as migration does, and stores full lists, so a migration's tag change starts every chain afresh. That alone does not keep a fork file free of chains. `Fork.build` makes ordinary writes before its rebuild (`fork.cr:351-403`: the `fork_of` and `home_ids` settings, a linked-notes folder, `sync_links!`, `keep_times`), and a note written twice there would get a delta second version. `#store` skips an object it already holds, so if the rebuild's object has that hash, the delta survives. So a `Database` opened by `Fork.build` stores full lists only, for every write, until the fork file is closed. A fork is built in one go and has no history worth chaining, so this costs nothing.
 
 Rules 1, 4 and 5 lower the stored rows; rule 2 adds 12 full lists. Together they leave the copy at about 676,000 rows.
 
@@ -130,6 +130,15 @@ Rules 1, 4 and 5 lower the stored rows; rule 2 adds 12 full lists. Together they
 ### How a version is read
 
 `Merkle#edges_of` (`merkle.cr:1388`) becomes the resolver. With no `seq = -1` row it returns the rows as today; with one, it resolves the base's list (recursively, at most 127 deep) and replays the operations in `seq` order. It returns exactly the list it returns today, at every call. Its seven callers (`merkle.cr:2093`, `:2149`, `:2181`, `:2211`, `:2275`, `:2290`, `:2295`) do not change, and nothing outside `merkle.cr` calls it.
+
+**The resolver does not trust the rows it reads.** The depth bound is a rule for writers, but a drain reads a file someone else wrote, and through serve that can be a phone's upload, damaged or forged. A base cycle or a chain deeper than 127 would otherwise recurse without end. So the resolver raises the drain's damage error, before any digest check, when:
+- it would follow a 128th `seq = -1` row (this also ends any cycle);
+- the object or its base is not a note;
+- a `COPY` names positions outside its base's list;
+- the operation indices are not exactly 0 upward, or an index appears in both tables;
+- an object has `edge_copies` rows and no `seq = -1` row.
+
+The same resolver reads home and the source, so these checks cover `Import.source_object` and `Import.check_new_objects!` with no second copy of the rules.
 
 ### Hashes stay the same
 
@@ -159,9 +168,10 @@ Five places read or copy edge rows between files. All of them become **object-gr
 
 - **`Import.source_object`** (`import.cr:2990-2999`) reads an object's list from home or the source with its own SQL. It reads through the resolver instead.
 - **`Import.check_new_objects!`** (`import.cr:3166-3180`) checks each new object's rows numbered from 0 and refuses `seq -1` as damage. It checks the resolved list instead, and checks that the replayed list digests to the object's hash.
-- **`Import.refuse_edges_under_held_objects!`** (`import.cr:3137-3150`) requires the source's rows for an object home holds to equal home's. Two files may now store one hash differently, and home never reads the source's rows for an object it holds (`source_object` reads `main` first). The check goes; the replay-digest check covers what it guarded.
-- **`ADOPT_EDGES_SQL`** (`import.cr:3048-3052`, run by `.adopt!`) gains the same statement for `edge_copies`. It is already object-granular, because it copies only for objects in `temp.burl_adopt`, which home lacked.
-- **`Fork.adopt!`** (`fork.cr:255-285`) and **`Fork.stamp_home!`** from **`Fork.tree_rows`** (`fork.cr:420-431`, `:620-638`) copy every edge row with `INSERT OR IGNORE`. With deltas that corrupts: if home stores X as a full list and the fork stores X as a delta, the fork's base row and operations insert beside home's rows, and home's X stops reading back as X. Both become object-granular, and copy `edge_copies` too. `Fork.adopt!` copies in chunks across transactions, so it decides which hashes home lacks once, before the first chunk, and never splits one hash's rows across chunks.
+- **`Import.refuse_edges_under_held_objects!`** (`import.cr:3137-3150`, called from `.validate_adoption!` at `:2947`) requires the source's rows for an object home holds to equal home's. Two files may now store one hash differently, so the comparison cannot stay. It goes, and two things take over what it guarded, both in `.adopt!` below: home never takes the source's rows for an object home holds, and every object the scope gained after the checks is digest-checked.
+- **`Import.adopt!`** (`import.cr:3117-3135`) fills `temp.burl_adopt` again under the write lock, with `INSERT OR IGNORE`, so the scope keeps every hash the first fill found. Nothing removes a hash home stored in the seconds between the checks and the lock. Today that is harmless, because `ADOPT_OBJECTS_SQL` keeps home's row and the edge rows are identical. With deltas it corrupts. Say home's burl-ui stores X in full in that gap, while the source holds X as a delta. `ADOPT_EDGES_SQL` then adds the source's `seq = -1` row and its `edge_copies` beside home's full list, and home's X resolves as a broken delta. So, under the lock and before `ADOPT_OBJECTS_SQL`, `.adopt!` deletes from `temp.burl_adopt` every hash `main.objects` holds. The refill can also add hashes the first fill left out: home held them during the checks, so `.check_new_objects!` never saw them, and home's garbage collection removed them before the lock. Today `refuse_edges_under_held_objects!` compared their rows with home's. Now `.adopt!` resolves each one from the source and checks it digests to its own hash, still inside the lock, and the drain refuses as damaged if one does not. They are rare, because they need a collection to run during the drain, so the check costs nothing on a normal drain.
+- **`ADOPT_EDGES_SQL`** (`import.cr:3048-3052`) gains the same statement for `edge_copies`. After the deletion above, both statements copy only for hashes home did not hold when the lock was taken.
+- **`Fork.adopt!`** (`fork.cr:255-285`) and **`Fork.stamp_home!`** from **`Fork.tree_rows`** (`fork.cr:420-431`, `:620-638`) copy every edge row with `INSERT OR IGNORE`. With deltas that corrupts in the same way: if home stores X in full and the fork stores X as a delta, the fork's base row and operations insert beside home's rows. Both become object-granular, and copy `edge_copies` too. `stamp_home!` runs in one transaction, so it skips every parent that already has rows at home. `Fork.adopt!` copies in chunks of 1,000 rows, each its own transaction, with a `Fiber.yield` between them so burl-ui's frame can run (`fork.cr:240-250`, `:286-305`). A burl-ui write can land in any of those gaps, so the decision cannot be made once. Instead, a chunk never splits one parent's rows, and inside each chunk's transaction a parent is skipped when home already has rows for it in either table. A parent with no rows at home and its object row present is fine to copy: `#store` writes an object and its edges in one transaction, so home holding the object without rows means it took the object from this copy, and the rows that follow are the same object's.
 
 An adopted delta's depth at home can exceed 127 when home stores its base deeper than the source did. Every copier ends by rewriting such a delta as a full list, through one shared helper.
 
@@ -183,7 +193,9 @@ The format step is v38, which no release carries yet. `Migrate.run` decides each
 
 **A v38 file's other tables also need converting.** The stickers table changed shape after master builds had stamped files v38 (`stamps` lost `block_stable_id`, `dx_cells` and `dy_rows` for `x` and `y`), and `#to_v38` creates `stamps` only when absent, so such a file keeps its old columns and every write is refused. A v38 converter must reshape what an earlier v38 build created, not only create what is missing. That repair belongs to the stickers work; `edge_copies` is new, so creating it when absent is enough.
 
-**The migration** creates `edge_copies` in `#to_v38`, after slice B's tables, and declares it in `schema.sql` after `sync_peer_roots`. It rewrites no row. Existing history stays as full lists until it ages out through the checkpoint cascade and compaction, and new versions are written as deltas from the first write. Re-encoding existing history at migration was rejected: it would rewrite the whole store on open to buy what normal use buys within days.
+**The migration** creates `edge_copies` in `#to_v38`, after slice B's tables, and declares it in `schema.sql` after `sync_peer_roots`. It creates the table only when no `object_edges` row has `seq = -1`. A file with such rows and no `edge_copies` has lost the table, and filling it in empty would turn every delta's copied children into silent gaps. So the migration refuses that file as damaged, naming the table. It rewrites no row.
+
+**`burl-backend stats`** reports `object_edges` as a count of that table's rows (`stats.cr:92-98`, `:266`; printed by `cli.cr:1288`). The meaning stays rows, but after this change the figure no longer sums every list, and it leaves out `COPY` rows. So `stats` gains an `edge_copies` row count beside it, and its comment says that neither figure is a sum of list lengths. Existing history stays as full lists until it ages out through the checkpoint cascade and compaction, and new versions are written as deltas from the first write. Re-encoding existing history at migration was rejected: it would rewrite the whole store on open to buy what normal use buys within days.
 
 ### Integer keys stay out
 
@@ -191,7 +203,7 @@ Integer keys would shrink the remaining edges by about a factor of five: 44.0 MB
 
 ### Build order
 
-One slice, landed as one change, in this order: `edge_copies` in `schema.sql` and `#to_v38`; `#edges_of` as the resolver, with the replay-digest check; the five copiers made object-granular; and last, the writer that stores deltas, with its rules. The copiers must land with the writer, not after it. Once a file holds a delta, today's `Fork.adopt!` or `stamp_home!` would insert its rows beside home's full list for the same hash and corrupt it. A writer switch that stores only full lists lets everything before it be tested while every file stays readable by today's code.
+One slice, landed as one change, in this order: `edge_copies` in `schema.sql` and `#to_v38`; `#edges_of` as the resolver, with its refusals of damaged rows and the replay-digest check; the five copiers made object-granular, including `.adopt!`'s scope deletion and its digest check of objects the refill added; the migration's refusal of a lost `edge_copies`; and last, the writer that stores deltas, with its rules. The copiers must land with the writer, not after it. Once a file holds a delta, today's `Fork.adopt!` or `stamp_home!` would insert its rows beside home's full list for the same hash and corrupt it. A writer switch that stores only full lists lets everything before it be tested while every file stays readable by today's code.
 
 ### What the build is measured against
 
@@ -202,8 +214,12 @@ Each item is checked on a `.backup` copy of `burl.burl` or in a spec, and the ha
 3. **Mixed files merge as full-list files do.** A drain from a file holding deltas into a file holding only full lists, and the reverse, give the same merged notebook, conflicts included, as the same drain between two full-list files. The same holds for `Fork.adopt!` and `stamp_home!` when home stores a hash as a full list and the fork as a delta, and the other way round. A delta adopted deeper than 127 is rewritten as a full list.
 4. **Reads stay bounded.** No version reads through more than 128 lists. Measured in the built Crystal resolver on the copy, cold: a single list's worst read and a whole tree at the newest checkpoint, against this record's 7 ms and 0.12 s. If a single list takes over 50 ms or a whole tree over 1 s on the laptop, it goes back to Paul before merge.
 5. **Older files open and convert.** A v37 file and a v38 file written by a master build without this change open, gain `edge_copies`, and read and merge as before.
-6. **The writer rules hold.** A spec writes a root, a guidance object, a note across a tag change and a rebuild, and finds each stored as a full list. A mutant that lets a root be stored as a delta turns `#live_tree_current?`'s spec red.
-7. **The file shrinks.** On a copy, after a day of synthetic writes and a compaction, `object_edges` plus `edge_copies` is reported against the same run without deltas.
+6. **The writer rules hold.** A spec writes a root, a guidance object, a note across a tag change and a rebuild, and finds each stored as a full list. A mutant that lets a root be stored as a delta turns `#live_tree_current?`'s spec red. A fresh fork, built from a note that `Fork.build` writes more than once, holds no `seq = -1` row and no `edge_copies` row.
+7. **A drain never mixes forms under one hash.** A spec stores X in full at home after `.validate_adoption!` and before `.adopt!` takes the lock, with the source holding X as a delta. Home's X still reads back as its full list and digests to its hash. A mutant without the scope deletion turns it red. A second spec removes a held object from home in the same gap, and gives the source a damaged delta for it. The drain refuses as damaged.
+8. **The resolver refuses forged rows.** Drains from sources carrying a base cycle, a chain 129 lists deep, a delta whose base is a block, a `COPY` past its base's end, and `edge_copies` rows with no base row each refuse as damaged, within a second, before any merge.
+9. **A fork adoption survives writes between its chunks.** A spec runs `Fork.adopt!` with a chunk size of 1, and stores at home, in the yield after the first chunk, a hash the fork holds in the other form. Home's copy reads back as its own form, and no parent has rows in both forms.
+10. **A lost `edge_copies` is damage.** Opening a file that has `seq = -1` rows and no `edge_copies` table refuses with an error naming the table, and leaves the file as it was. `stats` prints `edge_copies` beside `object_edges`.
+11. **The file shrinks.** On a copy, after a day of synthetic writes and a compaction, `object_edges` plus `edge_copies` is reported against the same run without deltas.
 
 ### Consequences
 
@@ -212,7 +228,7 @@ Each item is checked on a `.backup` copy of `burl.burl` or in a spec, and the ha
 - Hashes, roots, sync, drains, forks and snapshots are unchanged in every comparison.
 - A historical read opens up to 128 lists: about 1.3 ms for a typical version and 0.12 s for a whole tree (Python, cold). The editing path reads none.
 - A deleted line can stay in the file for up to 127 further versions of its note, even after a compaction.
-- The import and fork copiers change, raw walks are classified and two of them rely on writer rules, and the build adds a replay-digest check.
+- The import and fork copiers change and never store two forms under one hash, even when home writes during a drain or between a fork adoption's chunks. Raw walks are classified, and two of them rely on writer rules. The build adds a replay-digest check, and a resolver that refuses damaged or forged rows instead of trusting them.
 
 ## Pros and cons of the options
 

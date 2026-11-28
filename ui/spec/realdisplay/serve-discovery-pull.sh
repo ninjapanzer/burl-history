@@ -204,10 +204,12 @@ WIN_W="$(mf '$j->{window}{w}')"; WIN_H="$(mf '$j->{window}{h}')"
 read -r rx ry rw rh <<<"$ROW"
 CLICK_X=$((rx + rw / 2)); CLICK_Y=$((ry + rh / 2))
 read -r px py pw ph <<<"$PANEL"
-# `draw_serve_buttons`: two halves under the band, padded 10, 28 high,
-# Pull on the right.
-half=$(((pw - 20 - 10) / 2))
-PULL_X=$((px + 10 + half + 10 + half / 2)); PULL_Y=$((py + ph - 10 - 14))
+# `draw_serve_buttons`: four equal parts under the band (Start, Pull,
+# Send, Pair), padded 10, 28 high, Pull the second. Measured off the
+# disc-pulling golden: Pull's label spans x 538-636 in a panel at x 419,
+# 442 wide.
+quarter=$(((pw - 20 - 3 * 10) / 4))
+PULL_X=$((px + 10 + quarter + 10 + quarter / 2)); PULL_Y=$((py + ph - 10 - 14))
 rd_note "row at $ROW, clicked at ($CLICK_X,$CLICK_Y); panel at $PANEL, Pull at ($PULL_X,$PULL_Y); window ${WIN_W}x${WIN_H}"
 
 # Asserted before the first click of every later launch: the window is

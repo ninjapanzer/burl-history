@@ -51,12 +51,21 @@ module Burl
       include JSON::Serializable
     end
 
+    # One of home's shortcuts, by its note's stable id. A note's hash covers
+    # its shortcuts' filenames (`Merkle#serialize_note`), so the rebuilt
+    # file holds home's, as a whole snapshot does, and the drain then
+    # copies them as it copies a snapshot's.
+    record ShortcutRow, stable_id : String, filename : String, external_path : String,
+      origin : String? do
+      include JSON::Serializable
+    end
+
     # What home answers a pull with: its live root, the wanted roots' rows,
     # the objects of both that the desk lacks, its rows outside the tree,
-    # and its copy row, if it has one.
+    # its shortcuts, and its copy row, if it has one.
     record Tree, live : String, roots : Array(RootRow), objects : Array(WireObject),
       notes : Array(NoteRow), retired : Array(RetiredRow), identity : Array(IdentityTable),
-      copies : Array(CopyRow) do
+      shortcuts : Array(ShortcutRow), copies : Array(CopyRow) do
       include JSON::Serializable
     end
 
@@ -121,7 +130,15 @@ module Burl
       live = merkle.root_hash
       walk(merkle, live, reached, latest) { |object| objects << object }
       Tree.new(live, rows.map { |r| RootRow.new(r.name, r.hash, r.kind, r.created_at) }, objects,
-        note_rows(db), retired_rows(db), tree_identity(db, objects), copy_rows(db))
+        note_rows(db), retired_rows(db), tree_identity(db, objects), shortcut_rows(db), copy_rows(db))
+    end
+
+    private def self.shortcut_rows(db : Database) : Array(ShortcutRow)
+      db.db.query_all(<<-SQL, as: {String, String, String, String?})
+        SELECT n.stable_id, s.filename, s.external_path, s.origin
+        FROM shortcuts s JOIN notes n ON n.id = s.note_id ORDER BY s.id
+        SQL
+        .map { |(sid, filename, path, origin)| ShortcutRow.new(sid, filename, path, origin) }
     end
 
     private def self.copy_rows(db : Database) : Array(CopyRow)
@@ -205,6 +222,7 @@ module Burl
         Checkout.revert!(dest, PULLED_LIVE, DeviceId.current) do |conn|
           match_attachments!(conn, live, bytes)
           copy_rows!(conn, live)
+          place_shortcuts!(conn, tree.shortcuts)
         end
         only_home_rows!(dest, plan.carried + tree.roots)
         dest.save
@@ -235,9 +253,10 @@ module Burl
 
     # The objects, root rows, copy row and marker of a rebuilt file, in one
     # write. The file starts as the desk's snapshot, so its own roots,
-    # copy rows, sync records and shortcuts go first: shortcuts stay on the
-    # machine that made them, and a drain copies theirs onto every note it
-    # brings in.
+    # copy rows, sync records and shortcuts go first. Home's shortcuts take
+    # the desk's place inside the checkout (`.place_shortcuts!`): a drain
+    # copies theirs onto every note it brings in, so the desk's own would
+    # come back as duplicates.
     private def self.fill!(dest : Database, tree : Tree, plan : PullPlan) : Nil
       WriteTransaction.open(dest.db) do |conn|
         conn.exec "DELETE FROM merkle_roots WHERE name <> ?", Merkle::LIVE_ROOT
@@ -271,6 +290,18 @@ module Burl
         (rows.map(&.name) + plan.held_names).each do |name|
           conn.exec "INSERT OR IGNORE INTO sync_peer_roots (peer, scope, root_name) VALUES (?, ?, ?)", PULL_PEER, PULLED_SCOPE, name
         end
+      end
+    end
+
+    # Home's shortcuts on the rebuilt file's notes, by stable id. Run
+    # inside the checkout, before the rebuilt tree is hashed, since a
+    # note's hash covers its shortcuts' filenames.
+    private def self.place_shortcuts!(conn : DB::Connection, shortcuts : Array(ShortcutRow)) : Nil
+      conn.exec "DELETE FROM shortcuts"
+      shortcuts.each do |s|
+        id = conn.query_one?("SELECT id FROM notes WHERE stable_id = ?", s.stable_id, as: Int64) || next
+        conn.exec "INSERT INTO shortcuts (note_id, filename, external_path, origin) VALUES (?, ?, ?, ?)", # rule:shortcuts
+          id, s.filename, s.external_path, s.origin
       end
     end
 

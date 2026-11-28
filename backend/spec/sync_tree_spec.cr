@@ -141,6 +141,32 @@ describe "a whole-notebook pull by diff" do
     end
   end
 
+  # A note's hash covers its shortcuts' filenames, so the rebuilt file
+  # holds home's shortcuts on each note, as a whole snapshot does, and none
+  # of the desk's. Found by the real-display pass: the seeded notebook has
+  # one, and the checkout refused a rebuilt tree that lacked it.
+  # Predicted: the pull rebuilds, and the file's shortcuts are home's.
+  it "carries home's shortcuts into the pulled file, and none of the desk's" do
+    st_pair do |home, desk|
+      log = home.db.query_one("SELECT id FROM notes WHERE title = 'Log'", as: Int64)
+      Burl::Attachments.new(home.db).add_shortcut(log, "/home/elsewhere/talk.pdf", "talk.pdf")
+      home.save
+      other = desk.db.query_one("SELECT id FROM notes WHERE title = 'Other'", as: Int64)
+      Burl::Attachments.new(desk.db).add_shortcut(other, "/desk/only.pdf", "only.pdf")
+      desk.save
+      with_scratch_path do |dest|
+        st_pull(home, desk, dest)
+        fetched = Burl::Database.open(dest)
+        begin
+          fetched.merkle.root_hash.should eq(home.merkle.root_hash)
+          fetched.db.query_all("SELECT filename FROM shortcuts ORDER BY filename", as: String).should eq(["talk.pdf"])
+        ensure
+          fetched.close
+        end
+      end
+    end
+  end
+
   # Predicted: a pull that is never merged changes nothing in the desk's
   # notebook.
   it "writes nothing to the desk's notebook at the pull" do

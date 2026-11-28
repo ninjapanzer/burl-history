@@ -952,17 +952,131 @@ class MainActivity : Activity(), SyncRunner.Viewer {
 
     // SLEEP-2: ask Android to keep the process alive for the sync that has
     // just begun, and name the notebook in its notification.
-    private fun keepAlive(note: String) {
-        SyncRunner.label = prefs.getString("label", null) ?: note
-        SyncRunner.logFile = logFile()
-        SyncRunner.home = CopyAge.homeName(prefs.getString("home", null), address())
-        SyncRunner.address = address()
+    private fun keepAlive(note: String, id: String = nb ?: "none") {
+        val p = getSharedPreferences(Notebooks.prefsName(id), MODE_PRIVATE)
+        val address = baseUrl(p.getString("address", "") ?: "")
+        SyncRunner.label = p.getString("label", null) ?: note
+        SyncRunner.logFile = logFile(id)
+        SyncRunner.home = CopyAge.homeName(p.getString("home", null), address)
+        SyncRunner.address = address
         if (!SyncJob.schedule(this)) Log.w(TAG, "sync job not scheduled: the sync ends with the app")
+    }
+
+    // --- M8 (Paul, REVIEW 1908 item 4; frame p8): syncs wait their turn ---
+
+    private val queue get() = ReaderMemory.queue
+
+    // Asks for a sync of notebook `id`. One runs at a time and the rest
+    // wait in line (SyncQueue). A notebook that is not paired syncs with a
+    // code typed on its own screens, so it is opened and asked there, and
+    // only when nothing is running.
+    private fun requestSync(id: String) {
+        // A sync started before the line knew of it (a code sync) holds the
+        // engine all the same: it is the one running.
+        syncingId?.let { if (queue.running == null) queue.add(it) }
+        val label = book(id).label
+        if (pairingOf(id) != Notebooks.Pairing.PAIRED) {
+            if (syncing) {
+                val now = syncingId?.let { book(it).label } ?: ""
+                showFoot(views.snackbar(SyncQueue.codeWaits(label, now), "", null), hideAfterMs = 6_000)
+                return
+            }
+            if (id == nb) startSync() else { switchTo(id); engine.execute { runOnUiThread { if (nb == id) startSync() } } }
+            return
+        }
+        when (val added = queue.add(id)) {
+            SyncQueue.Added.Runs -> runQueued(id)
+            is SyncQueue.Added.Waits -> {
+                val now = queue.running?.let { book(it).label } ?: ""
+                if (root.getChildAt(0) === listFrame) showNotebooks()
+                else showFoot(views.snackbar(SyncQueue.queued(label, added.place, now), "", null), hideAfterMs = 4_000)
+            }
+            SyncQueue.Added.Already -> {}
+        }
+    }
+
+    // p8's Sync all: every paired notebook in list order; the others are
+    // named, since each asks for a code on its own screen.
+    private fun syncAll() {
+        val (go, skip) = SyncQueue.syncAll(books.ids) { pairingOf(it) == Notebooks.Pairing.PAIRED }
+        go.forEach { requestSync(it) }
+        if (skip.isNotEmpty()) showFoot(views.snackbar(SyncQueue.skipped(skip.map { book(it).label }), "", null), hideAfterMs = 8_000)
+        if (root.getChildAt(0) === listFrame) showNotebooks()
+    }
+
+    private fun cancelQueued(id: String) {
+        queue.cancel(id)
+        if (root.getChildAt(0) === listFrame) showNotebooks()
+    }
+
+    // On the UI thread: `id` is first in line. The notebook showing syncs
+    // as its chip does; another is synced with the engine on its copy.
+    private fun runQueued(id: String) {
+        val p = getSharedPreferences(Notebooks.prefsName(id), MODE_PRIVATE)
+        val note = p.getString("note", null)
+        if (note == null) { nextQueued(); return }
+        engine.execute {
+            val loaded = loadKey()
+            runOnUiThread {
+                if (loaded !is PhoneKey.Loaded.Ok) {
+                    showFoot(views.snackbar(MidSync.notSyncedElsewhere(book(id).label),
+                        (loaded as? PhoneKey.Loaded.Refused)?.reason ?: "", null), hideAfterMs = 8_000)
+                    nextQueued(); return@runOnUiThread
+                }
+                if (id == nb && readOnlyFor == null) { signedSync(note, loaded.key); return@runOnUiThread }
+                syncOther(id, note, loaded.key)
+            }
+        }
+    }
+
+    // On the UI thread: syncs notebook `id`, not the one showing. The engine
+    // closes the one showing, opens `id`, syncs it, and finishElsewhere
+    // opens the one showing again; meanwhile it is read-only (M7).
+    private fun syncOther(id: String, note: String, key: PhoneKey) = notifyAsk.beforeSync {
+        val p = getSharedPreferences(Notebooks.prefsName(id), MODE_PRIVATE)
+        val before = MidSync.read(readerFile(id).takeIf { it.exists() }?.readText())
+            ?.let { r -> runCatching { Drawer.parse(r.tree) }.getOrNull() }
+        if (!SyncRunner.begin(SyncCtx(before, note, baseUrl(p.getString("address", "") ?: ""), signed = true, id = id))) return@beforeSync
+        keepAlive(note, id)
+        // The notebook showing is read-only while another one's sync holds
+        // the engine; syncing the one showing ends as its chip's sync does.
+        readOnlyFor = if (nb != null && nb != id) book(id).label else null
+        when (root.getChildAt(0)) {
+            notebookFrame -> showNotebook()
+            listFrame -> showNotebooks()
+        }
+        val name = deviceName()
+        SyncRunner.run(engine) {
+            if (opened) { Log.i(TAG, "close: ${Engine.close()}"); opened = false }
+            val opening = Engine.open(copyFile(id).path, Build.MODEL, applicationInfo.dataDir)
+            Log.i(TAG, "open $id to sync it: $opening")
+            if (!opening.startsWith("ok:")) return@run opening
+            opened = true
+            syncWaiting = SyncOutcome.count(Engine.pending(copyFile(id).path)).coerceAtLeast(0)
+            syncRemarks = SyncOutcome.count(Engine.remarksWaiting(copyFile(id).path)).coerceAtLeast(0)
+            runOnUiThread { paintSync() }
+            loggedAt = 0L
+            val answer = Engine.syncSigned(store, pairDir(id), note, pullProgress, key, key.publicKey, name)
+            Log.i(TAG, "signed sync of $id: ${answer.take(160)}")
+            answer
+        }
+    }
+
+    // On any thread: the running sync ended; the next in line runs.
+    private fun nextQueued() {
+        val next = queue.finished() ?: return
+        runOnUiThread { runQueued(next) }
     }
 
     // SLEEP-1: how a sync ended, on the engine thread, told to whichever
     // Activity is attached, which is not always the one that started it.
+    // M8: then the next sync in line runs.
     override fun syncDone(outcome: SyncRunner.Outcome) {
+        finishSync(outcome)
+        if (!SyncRunner.running) nextQueued()
+    }
+
+    private fun finishSync(outcome: SyncRunner.Outcome) {
         val ctx = outcome.context as? SyncCtx ?: return
         if (ctx.id != null && ctx.id != nb) { finishElsewhere(ctx, outcome); return }
         val answer = outcome.answer
@@ -1017,9 +1131,10 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             outcome.logged = true
         }
         refreshWaiting(id)
+        reopenShowing()
         runOnUiThread {
             when (root.getChildAt(0)) {
-                notebookFrame -> showNotebook()
+                notebookFrame -> { showNotebook(); paintRemarks() }
                 listFrame -> showNotebooks()
             }
             if (o.ok && !stopped) showFoot(views.snackbar(MidSync.syncedElsewhere(n.label),
@@ -1028,8 +1143,38 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         }
     }
 
+    // On the engine thread, after another notebook's sync: the engine goes
+    // back to the notebook showing, which can be written in again. (M7's
+    // open queued behind the sync may follow and open it once more.)
+    private fun reopenShowing() {
+        val showing = nb ?: return
+        if (!copyFile(showing).exists()) return
+        if (opened) { Log.i(TAG, "close: ${Engine.close()}"); opened = false }
+        val opening = Engine.open(copyFile(showing).path, Build.MODEL, applicationInfo.dataDir)
+        Log.i(TAG, "open $showing again after another notebook's sync: $opening")
+        if (!opening.startsWith("ok:")) return
+        opened = true
+        readPaired()
+        readOnlyFor = null
+    }
+
+    // The running card's words on Notebooks (p8), repainted with the strip.
+    private var runningCardWords: android.widget.TextView? = null
+
+    // How far the running sync is, in the strip's MB words; null before it reports.
+    private fun syncProgress(): String? {
+        val got = syncGot
+        val sent = syncSent
+        return when {
+            got != null -> if (syncTotal > 0) "${SyncWords.mb(got)} of ${SyncWords.mb(syncTotal)} MB" else "${SyncWords.mb(got)} MB"
+            sent != null -> "sending ${SyncWords.mb(sent)} of ${SyncWords.mb(syncSendTotal)} MB"
+            else -> null
+        }
+    }
+
     // The strip's words and bar, and the chip's "syncing…".
     private fun paintSync() {
+        runningCardWords?.takeIf { it.isAttachedToWindow }?.text = SyncQueue.running(syncProgress())
         val st = syncStrip ?: return
         val sent = syncSent
         // p9: on another notebook the strip names the one syncing.
@@ -1496,15 +1641,19 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     private fun drawNotebooks(waiting: Map<String, Pair<Int, Int>>): FrameLayout {
         val cards = books.ids.map { id ->
             val (answers, remarks) = waiting[id] ?: (0 to 0)
-            MultiScreens.Card(book(id), pairingOf(id), syncedWords(id), answers, id == nb, remarks)
+            MultiScreens.Card(book(id), pairingOf(id), syncedWords(id), answers, id == nb, remarks,
+                sync = queue.card(id, { book(it).label }, syncProgress()))
         }
+        runningCardWords = null
         val frame = multi.notebooks(cards, back = { showNotebook() },
             onOpen = { id -> switchTo(id) },
             onPair = { id -> if (id == nb) pairScreen(PairFrom.Phone, null) else pairAfterSwitch(id) },
             onChange = { id -> askChange(id, fromList = true) },
             onRemove = { id -> askRemove(id) },
             onAdd = { startAdd() },
-            phone = phoneRow())
+            phone = phoneRow(),
+            syncs = MultiScreens.Syncs(onSync = { id -> requestSync(id) }, onStop = { requestCancelPull() },
+                onCancel = { id -> cancelQueued(id) }, onSyncAll = { syncAll() }, running = { runningCardWords = it }))
         listFrame = frame
         showScreen(frame) { showNotebook() }
         return frame
@@ -1810,7 +1959,8 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         val note = prefs.getString("note", null)
         if (note == null) { Toast.makeText(this,
             "This copy was not pulled from home, so there is nothing to sync it with.", Toast.LENGTH_LONG).show(); return }
-        if (syncing) return
+        // M8: another notebook syncs; this one takes its place in line.
+        if (syncing) { if (!syncingHere) nb?.let { requestSync(it) }; return }
         engine.execute {
             if (readPaired() != null) {
                 when (val loaded = loadKey()) {
@@ -2646,4 +2796,6 @@ internal object ReaderMemory {
     // M7: the label of the notebook whose sync holds the engine while the
     // one showing was drawn from its pages; null when writes can go through.
     @Volatile var readOnlyFor: String? = null
+    // M8: the syncs asked for, one running and the rest in line.
+    val queue = SyncQueue()
 }

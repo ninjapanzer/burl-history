@@ -39,6 +39,35 @@ fun main() {
         check("a failed or stopped sync ends like any other: the next runs", q.finished(), "trips")
     }
 
+    // Frame p8's cards: Trips runs, Recipes waits for it, Garden is idle.
+    run {
+        val q = SyncQueue()
+        q.add("trips"); q.add("recipes")
+        val label = { id: String -> id.replaceFirstChar { it.uppercase() } }
+        check("p8: the running card says how far", q.card("trips", label, "31.1 of 252 MB"),
+            SyncQueue.Card.Running("syncing · 31.1 of 252 MB"))
+        check("p8: before any report it says starting", q.card("trips", label, null), SyncQueue.Card.Running("syncing · starting"))
+        check("p8: a waiting card names the one it waits for", q.card("recipes", label, null), SyncQueue.Card.Waits("Trips"))
+        check("p8: the others offer Sync", q.card("garden", label, null), SyncQueue.Card.Idle)
+        check("p8's words", SyncQueue.waitsFor("Trips"), "waits for Trips")
+        q.finished(); q.finished()
+        check("with nothing running every card offers Sync", q.card("recipes", label, null), SyncQueue.Card.Idle)
+    }
+
+    run {
+        check("Sync all takes the paired, in list order, and names the rest",
+            SyncQueue.syncAll(listOf("garden", "recipes", "trips")) { it != "recipes" },
+            listOf("garden", "trips") to listOf("recipes"))
+        check("one left out, said", SyncQueue.skipped(listOf("Recipes")), "Recipes is not paired: open it to sync.")
+        check("several left out, said", SyncQueue.skipped(listOf("Recipes", "Trips", "Tools")),
+            "Recipes, Trips and Tools are not paired: open each to sync.")
+        check("none left out says nothing", SyncQueue.skipped(emptyList()), "")
+        check("next in line, said", SyncQueue.queued("Garden", 1, "Trips"), "Garden syncs after Trips.")
+        check("further back, said", SyncQueue.queued("Garden", 2, "Trips"), "Garden waits its turn: 2 ahead of it.")
+        check("a code sync cannot wait in line, said", SyncQueue.codeWaits("Recipes", "Trips"),
+            "Recipes syncs with a code: sync it when the Trips sync ends.")
+    }
+
     if (failures > 0) { println("$failures failures"); System.exit(1) }
     println("all ok")
 }

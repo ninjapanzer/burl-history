@@ -17,7 +17,13 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
     // One m2 card, as MainActivity reads it off the notebook's own
     // preferences, its pairing and the answers waiting in its copy.
     class Card(val book: Notebooks.Notebook, val pairing: Notebooks.Pairing, val synced: String, val pending: Int,
-               val open: Boolean, val remarks: Int = 0)
+               val open: Boolean, val remarks: Int = 0, val sync: SyncQueue.Card = SyncQueue.Card.Idle)
+
+    // M8 (frame p8): Sync all in the bar, and each card's Sync, Stop or
+    // Cancel. `running` is handed the running card's words, so the sync's
+    // progress repaints them without drawing the list again.
+    class Syncs(val onSync: (String) -> Unit, val onStop: () -> Unit, val onCancel: (String) -> Unit,
+                val onSyncAll: () -> Unit, val running: (TextView) -> Unit)
 
     // m2: every notebook on this phone, the open one outlined. A tap opens
     // one (m5); ⋮ offers "Pair with this home" while it is not paired, "Change
@@ -25,9 +31,9 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
     // "Remove from this phone" (m6). The frame is returned so m6's sheet
     // can rise over it.
     fun notebooks(cards: List<Card>, back: () -> Unit, onOpen: (String) -> Unit, onPair: (String) -> Unit, onChange: (String) -> Unit,
-                  onRemove: (String) -> Unit, onAdd: () -> Unit, phone: PhoneRow? = null): FrameLayout {
+                  onRemove: (String) -> Unit, onAdd: () -> Unit, phone: PhoneRow? = null, syncs: Syncs? = null): FrameLayout {
         val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, s.dp(12), 0, s.dp(16)) }
-        for (c in cards) body.addView(card(c, onOpen, onPair, onChange, onRemove), s.lp(top = 12))
+        for (c in cards) body.addView(card(c, onOpen, onPair, onChange, onRemove, syncs), s.lp(top = 12))
         // M5 (Paul, REVIEW 1908 item 3): This phone, moved here from the
         // drawer's foot, under the notebooks.
         if (phone != null) {
@@ -48,13 +54,19 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
         }
         val (foot, _) = s.bottom("Add a notebook", true, null, onAdd)
         val frame = FrameLayout(a)
-        frame.addView(s.screen(s.bar("Notebooks", back, null), body, foot), FrameLayout.LayoutParams(
+        val syncAll = syncs?.let { sy ->
+            s.text("Sync all", 14f, Palette.ACCENT, bold = true, gravity = Gravity.CENTER).apply {
+                setPadding(s.dp(12), 0, s.dp(4), 0)
+                setOnClickListener { sy.onSyncAll() }
+            }
+        }
+        frame.addView(s.screen(s.bar("Notebooks", back, syncAll), body, foot), FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return frame
     }
 
     private fun card(c: Card, onOpen: (String) -> Unit, onPair: (String) -> Unit, onChange: (String) -> Unit,
-                     onRemove: (String) -> Unit): View {
+                     onRemove: (String) -> Unit, syncs: Syncs? = null): View {
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -78,7 +90,28 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginStart = s.dp(12) })
         words.addView(state, s.lp(top = 6, side = 0))
+        // M8 (p8): the sync's line under the card's state, and its button.
+        val action: Pair<String, () -> Unit>? = when (val sy = c.sync) {
+            is SyncQueue.Card.Running -> {
+                val line = s.text(sy.words, 12f, Palette.ACCENT, bold = true)
+                words.addView(line, s.lp(top = 4, side = 0))
+                syncs?.running?.invoke(line)
+                syncs?.let { "Stop" to { it.onStop() } }
+            }
+            is SyncQueue.Card.Waits -> {
+                words.addView(s.text(SyncQueue.waitsFor(sy.forLabel), 12f, Palette.WARN), s.lp(top = 4, side = 0))
+                syncs?.let { "Cancel" to { it.onCancel(c.book.id) } }
+            }
+            SyncQueue.Card.Idle -> syncs?.let { "Sync" to { it.onSync(c.book.id) } }
+        }
         box.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        action?.let { (label, run) ->
+            box.addView(s.text(label, 13f, Palette.ACCENT, bold = true, gravity = Gravity.CENTER).apply {
+                background = s.rounded(Palette.ACCENT_BG, 16f)
+                setPadding(s.dp(12), s.dp(6), s.dp(12), s.dp(6))
+                setOnClickListener { run() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
         val more = s.text("⋮", 22f, Palette.MUTED, gravity = Gravity.CENTER).apply { contentDescription = "More" }
         more.setOnClickListener {
             val menu = PopupMenu(a, more)

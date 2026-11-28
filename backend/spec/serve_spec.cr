@@ -303,7 +303,7 @@ describe Burl::Serve do
       # a copy home says is current instead of pulling a fork it does not
       # need. It drains, resolves and merges nothing.
       Burl::Serve::Host::ROUTES.should eq(
-        ["/", "/host", "/roots", "/burl", "/file/:hash", "/session", "/receive", "/import-link", "/fork", "/titles", "/fresh", "/nonce", "/pair", "/pair/:id"])
+        ["/", "/host", "/roots", "/burl", "/file/:hash", "/session", "/receive", "/import-link", "/fork", "/titles", "/fresh", "/sync", "/sync/ack", "/nonce", "/pair", "/pair/:id"])
       (Burl::Serve::Host::ROUTES - ["/import-link"]).each do |route|
         route.should_not match(/resolve|import|drain|upload|merge|conflict/i)
       end
@@ -321,7 +321,7 @@ describe Burl::Serve do
       Burl::Serve::Web::SESSION_ROUTE.should eq("/session")
       Burl::Serve::Host::RECEIVE_ROUTE.should eq("/receive")
       Burl::Serve::Host::FORK_ROUTE.should eq("/fork")
-      Burl::Serve::Host::NON_GET_ROUTES.should eq(["/session", "/receive", "/fork", "/pair"])
+      Burl::Serve::Host::NON_GET_ROUTES.should eq(["/session", "/receive", "/fork", "/pair", "/sync", "/sync/ack"])
       Burl::Serve::Host::NON_GET_ROUTES.each do |route|
         Burl::Serve::Host::ROUTES.should contain(route)
       end

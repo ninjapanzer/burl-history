@@ -208,6 +208,30 @@ module Burl
       end
     end
 
+    # Where a sent payload's root names wait until the peer says it applied
+    # it: a record under the scope `pending:<sync_id>:<scope>`. One per peer
+    # and scope; a newer send replaces it. A peer that never confirms only
+    # costs a resend, since applying a payload twice changes nothing.
+    PENDING = "pending:"
+
+    def self.pending!(db : Database, peer : String, scope : String, sync_id : String,
+                      names : Enumerable(String)) : Nil
+      db.db.exec "DELETE FROM sync_peer_roots WHERE peer = ? AND scope LIKE ?", peer, "#{PENDING}%:#{scope}"
+      db.db.exec "DELETE FROM sync_peers WHERE peer = ? AND scope LIKE ?", peer, "#{PENDING}%:#{scope}"
+      record!(db, peer, "#{PENDING}#{sync_id}:#{scope}", sync_id, names)
+    end
+
+    # The peer applied the payload sent as `sync_id`: its roots join the
+    # peer's record. False when no such send is waiting.
+    def self.confirm!(db : Database, peer : String, scope : String, sync_id : String) : Bool
+      pending = "#{PENDING}#{sync_id}:#{scope}"
+      return false unless db.db.query_one?("SELECT 1 FROM sync_peers WHERE peer = ? AND scope = ?", peer, pending, as: Int64)
+      record!(db, peer, scope, sync_id, recorded_roots(db, peer, pending))
+      db.db.exec "DELETE FROM sync_peer_roots WHERE peer = ? AND scope = ?", peer, pending
+      db.db.exec "DELETE FROM sync_peers WHERE peer = ? AND scope = ?", peer, pending
+      true
+    end
+
     # The root names `db` has recorded `peer` holding for `scope`.
     def self.recorded_roots(db : Database, peer : String, scope : String) : Set(String)
       db.db.query_all("SELECT root_name FROM sync_peer_roots WHERE peer = ? AND scope = ?",

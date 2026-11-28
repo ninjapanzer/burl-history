@@ -541,20 +541,80 @@ module Burl
       # longer shared a tree with (v1.76.0, 2026-11-22). The held fork is
       # retired by the pull after this one.
       previous = PhoneEngine.replaced(path)
-      forked = Serve::Client.fork(base_url, code, stable_id, fresh,
-        retire: previous.try(&.[0]), root: previous.try(&.[1]), progress: progress, gzip: true) # rule:retireprevious
       held_root = @db.merkle.root_hash
-      @db.close
-      begin
-        PhoneEngine.replace!(fresh, path)
+      # The diff sync first (plan 247 slice B): the file stays, home's
+      # history of the note arrives, and only what this copy lacks travels.
+      # A home without the route answers 404, and the whole fork follows.
+      # The same guard and the same carry as a whole-fork pull (`.replace!`):
+      # unsent writes stop the pull, and unsent remarks survive it, since
+      # the checkout rewrites each note's remarks from home's tree.
+      waiting = PhoneEngine.pending_at(path)
+      raise Waiting.new(waiting) if waiting > 0 # rule:pullguard
+      carried = PhoneEngine.unsent_remarks(path)
+      if forked = diff_pull(base_url, code, stable_id, previous, held_root, progress)
         PhoneEngine.replaced!(path, held, held_root)
-      ensure
-        @db = Database.open(path)
+        PhoneEngine.confirm!(path, PhoneEngine.last_write(path))
+        PhoneEngine.confirm_remarks!(path, PhoneEngine.last_remark(path))
+        carry_here!(carried) unless carried.empty? # rule:remarkcarry
+      else
+        forked = Serve::Client.fork(base_url, code, stable_id, fresh,
+          retire: previous.try(&.[0]), root: previous.try(&.[1]), progress: progress, gzip: true) # rule:retireprevious
+        @db.close
+        begin
+          PhoneEngine.replace!(fresh, path)
+          PhoneEngine.replaced!(path, held, held_root)
+        ensure
+          @db = Database.open(path)
+        end
       end
       if directory = @pages_dir
         publish(directory)
       end
       Synced.new(sent, forked, answers, remarks)
+    end
+
+    # `.carry!` on this engine's own handle: the diff sync keeps the file
+    # open, and a second `Database` on it would wait on this one's lock.
+    private def carry_here!(rows : Array(Annotations::Annotation)) : Nil
+      @db.db.transaction do |tx|
+        rows.each { |row| Annotations.write(tx.connection, row) }
+      end
+      rows.map(&.note_stable_id).uniq!.each do |sid|
+        note_id = @db.db.query_one?("SELECT id FROM notes WHERE stable_id = ?", sid, as: Int64)
+        @db.merkle.touch!(note_id) if note_id
+      end
+      @db.save
+    end
+
+    # Pulls `stable_id` through home's `/sync` and applies it in place: home's
+    # history of the note, then the new live tree (`SyncExchange.switch!`),
+    # with any attachment this copy lacks fetched by its hash. Then tells
+    # home it is applied. Nil when home has no such route (an older home),
+    # so the caller pulls the whole fork as before.
+    private def diff_pull(base_url : String, code : Serve::Client::Credential, stable_id : String,
+                          previous : {String, String}?, held_root : String,
+                          progress : Proc(Int64, Int64, Bool)?) : Serve::Client::Forked?
+      payload_path = "#{@db.path}.sync"
+      forked = begin
+        Serve::Client.fork(base_url, code, stable_id, payload_path,
+          retire: previous.try(&.[0]), root: previous.try(&.[1]), progress: progress, gzip: true,
+          route: Serve::Host::SYNC_ROUTE, have: held_root)
+      rescue ex : Serve::Client::Refused
+        return nil if ex.status == 404 # rule:syncfallback
+        raise ex
+      end
+      payload = begin
+        SyncExchange::Payload.from_json(File.read(payload_path))
+      ensure
+        File.delete?(payload_path)
+      end
+      live = payload.live || raise Refused.new("home's sync carried no live tree")
+      SyncExchange.apply!(@db, payload)
+      SyncExchange.switch!(@db, live) do |hash|
+        Serve::Client.blob?(base_url, code, hash) || raise Refused.new("home no longer holds attachment #{hash[0, 12]}...")
+      end
+      Serve::Client.sync_ack(base_url, code, stable_id, forked.copy_id)
+      forked
     end
 
     # ADR-0034 §2, asked locally of home's `/roots`, before anything is

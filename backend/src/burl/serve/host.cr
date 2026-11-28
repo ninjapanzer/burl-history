@@ -158,7 +158,7 @@ module Burl
       # `/receive` drains, and it is named here in full rather than as a
       # shape, which is the decision #448 is.
       ROUTES = ["/", "/host", "/roots", "/burl", "/file/:hash",
-                Web::SESSION_ROUTE, RECEIVE_ROUTE, Web::IMPORT_LINK_ROUTE, FORK_ROUTE, TITLES_ROUTE, FRESH_ROUTE,
+                Web::SESSION_ROUTE, RECEIVE_ROUTE, Web::IMPORT_LINK_ROUTE, FORK_ROUTE, TITLES_ROUTE, FRESH_ROUTE, SYNC_ROUTE, SYNC_ACK_ROUTE,
                 SIGNED_NONCE_ROUTE, PAIR_ROUTE, "/pair/:id"]
 
       # The 409's body when the notebook being served was replaced on disk
@@ -197,7 +197,7 @@ module Burl
       # sentence #448's own scoping found could be true of the comment
       # and false of the dispatch at the same time, which a `.size` a
       # spec reads cannot be.
-      NON_GET_ROUTES = [Web::SESSION_ROUTE, RECEIVE_ROUTE, FORK_ROUTE, PAIR_ROUTE]
+      NON_GET_ROUTES = [Web::SESSION_ROUTE, RECEIVE_ROUTE, FORK_ROUTE, PAIR_ROUTE, SYNC_ROUTE, SYNC_ACK_ROUTE]
 
       # What a by-hash request's path starts with. Split out because
       # `/file/<hash>` is matched by prefix where the whole-path routes
@@ -496,10 +496,11 @@ module Burl
         # not once per verb.
         if request.method == "POST"
           case path
-          when Web::SESSION_ROUTE then return serve_session_exchange(context)
-          when RECEIVE_ROUTE      then return serve_receive(context)
-          when FORK_ROUTE         then return serve_fork(context)
-          when PAIR_ROUTE         then return serve_pair_request(context)
+          when Web::SESSION_ROUTE         then return serve_session_exchange(context)
+          when RECEIVE_ROUTE              then return serve_receive(context)
+          when FORK_ROUTE                 then return serve_fork(context)
+          when SYNC_ROUTE, SYNC_ACK_ROUTE then return serve_sync_post(context, path)
+          when PAIR_ROUTE                 then return serve_pair_request(context)
           end
         end
 
@@ -1205,3 +1206,4 @@ require "./host_pair"
 require "./host_range"
 require "./host_keepalive"
 require "./host_drain"
+require "./host_sync"

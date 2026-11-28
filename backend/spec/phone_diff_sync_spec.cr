@@ -116,4 +116,52 @@ describe "Burl::PhoneEngine syncing through /sync (plan 247, slice B)" do
       end
     end
   end
+
+  # Predicted: after a diff sync the phone's file holds home's history, so
+  # sending the file itself would carry it home again. The lean copy a sync
+  # sends is no bigger than a fresh fork of the same note, and smaller than
+  # the whole file. Sizes print with PDS_SIZES=1, for the handover.
+  it "sends home a lean copy, no bigger than a fresh fork, after a diff sync" do
+    pds_env do |app|
+      pds_home do |home, host, gate, active|
+        notes = Burl::Notes.new(home.db)
+        notes.set_body(active.id, (1..200).map { |i| "line #{i} of a long note" }.join('\n'))
+        home.save
+        path = File.join(app, "phone.burl")
+        Burl::PhoneEngine.pull_first(host.base_url, gate.code, active.stable_id, path)
+        engine = Burl::PhoneEngine.open(path, "SM-S921U", app)
+        begin
+          20.times do |i|
+            notes.append_body(active.id, "home edit #{i}")
+            home.save
+          end
+          engine.sync(host.base_url, gate.code, active.stable_id)
+          # The fixture fired: the phone now holds home's history.
+          pds_synced_roots(engine.db).should be >= 20
+          with_scratch_path do |whole|
+            with_scratch_path do |lean|
+              with_scratch_path do |fork|
+                engine.db.publish_snapshot_to(whole)
+                Burl::PhoneEngine.lean_copy(engine.db, lean)
+                Burl::Fork.write!(home, active.id, fork)
+                sizes = {whole: File.size(whole), lean: File.size(lean), fork: File.size(fork)}
+                STDERR.puts "pds sizes: #{sizes}" if ENV["PDS_SIZES"]?
+                sizes[:lean].should be <= sizes[:fork] + 4 * 4096
+                sizes[:lean].should be < sizes[:whole]
+                checked = Burl::Database.open(lean)
+                begin
+                  checked.db.scalar("SELECT count(*) FROM merkle_roots WHERE kind IN ('checkpoint', 'history')").as(Int64).should eq(0)
+                  checked.db.scalar("SELECT count(*) FROM published_copies WHERE is_copy = 1").as(Int64).should eq(1)
+                ensure
+                  checked.close
+                end
+              end
+            end
+          end
+        ensure
+          engine.close
+        end
+      end
+    end
+  end
 end

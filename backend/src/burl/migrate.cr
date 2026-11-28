@@ -309,7 +309,9 @@ module Burl
     # `key_revocations`, new and empty, one row per signed revocation of a
     # machine's key. Outside the hash, so no rehash, and structure older
     # builds do not declare, so every burl at 37 or older opens a v38 file
-    # read-only (ADR-0025). See `#to_v38`.
+    # read-only (ADR-0025). See `#to_v38`. v38 also carries `recipe_runs`,
+    # `stamps` and `stamp_removals`, and the sync record (`sync_peers`,
+    # `sync_peer_roots`, plan 247 slice B), each created when absent.
     CURRENT_VERSION = 38
 
     # The format a `.burl` is stamped with, read off its SQLite header
@@ -4258,8 +4260,43 @@ module Burl
         conn.exec sql
         changed = true
       end
+      # Plan 247, slice B: the sync record, created empty when absent. Paul
+      # ruled it rides v38 (2026-11-28), and files a master build already
+      # stamped 38 lack it, so the guard is the table, not the number.
+      # `sync_peers` first, since `sync_peer_roots` references it.
+      SYNC_DDL.each do |name, sql|
+        next if table?(conn, name)
+        conn.exec sql
+        changed = true
+      end
       changed
     end
+
+    # The sync record (plan 247, slice B; schema.sql says what each column
+    # is). Local to the file: not in `IDENTITY_DDL`, so no drain unions it
+    # and no fork copies it. Spelled as `schema.sql` spells it, because
+    # `migrate_spec` holds a migrated file's `sqlite_schema` against a fresh
+    # one's. Ordered: the referenced table first.
+    SYNC_DDL = {
+      "sync_peers" => <<-SQL,
+        CREATE TABLE sync_peers (
+            peer      TEXT NOT NULL,
+            scope     TEXT NOT NULL,
+            sync_id   TEXT NOT NULL,
+            synced_at TEXT NOT NULL,
+            PRIMARY KEY (peer, scope)
+        ) STRICT, WITHOUT ROWID
+        SQL
+      "sync_peer_roots" => <<-SQL,
+        CREATE TABLE sync_peer_roots (
+            peer      TEXT NOT NULL,
+            scope     TEXT NOT NULL,
+            root_name TEXT NOT NULL,
+            PRIMARY KEY (peer, scope, root_name),
+            FOREIGN KEY (peer, scope) REFERENCES sync_peers (peer, scope) ON DELETE CASCADE
+        ) STRICT, WITHOUT ROWID
+        SQL
+    }
 
     # The lookups `stamps` is read through: a note's stamps when it is drawn,
     # and a sticker's picture by hash on `sqlar`. Spelled as `schema.sql`

@@ -1694,6 +1694,42 @@ CREATE TABLE stamp_removals (
     PRIMARY KEY (lineage)
 ) STRICT;
 
+-- ------------------------------------------------- sync peers (plan 247, B)
+--
+-- A diff sync between this file and another machine sends only what the
+-- other side lacks. What it lacks is worked out from the roots both sides
+-- held when their last sync completed, because everything reachable from a
+-- root both held is shared. These two tables are that record, one per peer
+-- and scope: `peer` is the other side's key fingerprint, and `scope` is the
+-- stable id of the note a fork projects onto, or '' for the whole tree (a
+-- desk or Mac snapshot). `sync_id` names the last completed sync, the same
+-- on both sides, so a sync that one side finished and the other did not is
+-- visible.
+--
+-- `sync_peer_roots` lists the roots the peer held at that sync, by name. A
+-- side offers a peer only the roots it holds that are not listed, so a root
+-- the peer has since thinned is never pushed back to it (Paul, 2026-11-28:
+-- each side keeps its own cascade). A root thinned here leaves its row
+-- behind, which is harmless: nothing offers a root this file no longer holds.
+--
+-- Local to this file and never carried: a fork starts with none, and a drain
+-- does not union them (they are not identity tables). Outside the hash.
+CREATE TABLE sync_peers (
+    peer      TEXT NOT NULL,
+    scope     TEXT NOT NULL,
+    sync_id   TEXT NOT NULL,
+    synced_at TEXT NOT NULL,
+    PRIMARY KEY (peer, scope)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE sync_peer_roots (
+    peer      TEXT NOT NULL,
+    scope     TEXT NOT NULL,
+    root_name TEXT NOT NULL,
+    PRIMARY KEY (peer, scope, root_name),
+    FOREIGN KEY (peer, scope) REFERENCES sync_peers (peer, scope) ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
+
 -- ------------------------------------------ live-write conflicts (#338)
 --
 -- The *other* kind of conflict, and it is deliberately not the table
@@ -2434,4 +2470,9 @@ CREATE TRIGGER objects_keep_annotated BEFORE DELETE ON objects
 -- hash). Nothing hashed moves, so nothing rehashes. Paul ruled the table rides
 -- v38, and design F (a spot on the page, not a line) was settled before the
 -- tag, so the table is this one.
+--
+-- **38 also carries the sync record** (plan 247, slice B): `sync_peers` and
+-- `sync_peer_roots`, new and empty, outside the hash and local to the file.
+-- Paul ruled they ride v38 because no release carries it yet. Nothing hashed
+-- moves, so nothing rehashes.
 PRAGMA user_version = 38;

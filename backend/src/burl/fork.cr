@@ -244,6 +244,12 @@ module Burl
     # two is what lets burl-ui's frame run.
     ADOPT_CHUNK = 1000
 
+    # For specs only: called with the new fork file's one connection as
+    # soon as the build creates it, before any note is copied, so a spec
+    # can watch the build's writes (`fork_materialise_spec.cr` counts body
+    # writes). Nil, and never set, outside specs.
+    class_property on_create : Proc(DB::Connection, Nil)? = nil
+
     # Home's record of a fork that `.build_only!` made elsewhere: what
     # `.stamp_home!` does, reading the objects from the fork file instead
     # of from memory, and `ADOPT_CHUNK` rows to a transaction with a
@@ -328,6 +334,7 @@ module Burl
                            collect : Bool = true) : {String, Array(ObjectRow), Array(EdgeRow)}
       fork = Database.create(temp)
       begin
+        on_create.try { |hook| fork.db.using_connection { |conn| hook.call(conn) } }
         ids = {} of Int64 => Int64 # home's note id => the fork's
         WriteTransaction.open(fork.db) do |conn|
           selection.top.each do |note|
@@ -426,8 +433,15 @@ module Burl
     # One note's row, its lines and its live remarks, with every stable id
     # as home has it. A remark somebody removed stays home: it is not
     # shown, and a fork is read by people the remover may not have meant
-    # it for. Writes through `conn` directly, as `Checkout` does: the
-    # body is materialised by the block triggers as the lines land.
+    # it for. Writes through `conn` directly, as `Checkout` does.
+    #
+    # The lines land inside the `blocks_deferred` window, and the body is
+    # materialized once after them, as `Checkout` and `Import` do.
+    # Outside it every block insert re-materializes the whole body and
+    # `notes_fts_au` re-indexes it, so a note costs the square of its
+    # length: a fork of a home with two 2.65 MB notes ran over 12 minutes,
+    # 93% of it here (measured 2026-11-28 with perf on a copy;
+    # `fork_materialise_spec.cr`). A fork is every phone's first sync.
     private def self.copy_note(home : Database, conn : DB::Connection, note : Note,
                                parent_id : Int64?, sort_key : String,
                                own_guidance : Bool) : Int64
@@ -438,6 +452,7 @@ module Burl
         SQL
       id = conn.scalar("SELECT last_insert_rowid()").as(Int64)
 
+      conn.exec "INSERT OR IGNORE INTO blocks_deferred (note_id) VALUES (:id)", id # rule:deferblocks
       home.db.query_all(<<-SQL, note.id, as: {String, String, String?, String}).each do |(ordinal, text, spans, sid)|
         SELECT ordinal, text, rich_spans, stable_id FROM blocks WHERE note_id = :id ORDER BY ordinal
         SQL
@@ -446,6 +461,8 @@ module Burl
           VALUES (:note_id, :ordinal, :text, :rich_spans, :stable_id)
           SQL
       end
+      conn.exec "DELETE FROM blocks_deferred WHERE note_id = :id", id
+      Blocks.new(conn, merkle: Merkle.new(conn)).materialise!(conn, id)
 
       if own_guidance
         home.db.query_all(<<-SQL, note.id, as: {String, String, String?, String}).each do |(ordinal, text, spans, sid)|

@@ -17,7 +17,7 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
     // One m2 card, as MainActivity reads it off the notebook's own
     // preferences, its pairing and the answers waiting in its copy.
     class Card(val book: Notebooks.Notebook, val pairing: Notebooks.Pairing, val synced: String, val pending: Int,
-               val open: Boolean)
+               val open: Boolean, val remarks: Int = 0)
 
     // m2: every notebook on this phone, the open one outlined. A tap opens
     // one (m5); ⋮ offers "Pair with this home" while it is not paired, "Change
@@ -74,7 +74,7 @@ class MultiScreens(private val a: Activity, private val s: Screens) {
             Notebooks.Pairing.STOPPED -> Palette.WARN
         }
         state.addView(s.text("● ${Notebooks.cardState(c.book.home, c.pairing)}", 12f, tone))
-        state.addView(s.text(Notebooks.cardNote(c.pairing, c.synced, c.pending), 12f, Palette.MUTED),
+        state.addView(s.text(Notebooks.cardNote(c.pairing, c.synced, c.pending, c.remarks), 12f, Palette.MUTED),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginStart = s.dp(12) })
         words.addView(state, s.lp(top = 6, side = 0))

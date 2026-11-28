@@ -349,6 +349,9 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     private var syncWaiting: Int
         get() = SyncRunner.waiting
         set(v) { SyncRunner.waiting = v }
+    private var syncRemarks: Int
+        get() = SyncRunner.remarks
+        set(v) { SyncRunner.remarks = v }
     private var syncGot: Long?
         get() = SyncRunner.got
         set(v) { SyncRunner.got = v }
@@ -897,6 +900,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         showNotebook()
         SyncRunner.run(engine) {
             syncWaiting = SyncOutcome.count(Engine.pending(copyFile().path)).coerceAtLeast(0)
+            syncRemarks = SyncOutcome.count(Engine.remarksWaiting(copyFile().path)).coerceAtLeast(0)
             runOnUiThread { paintSync() }
             loggedAt = 0L
             val answer = Engine.sync(baseUrl(addr), code, note, pullProgress)
@@ -943,11 +947,11 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         val st = syncStrip ?: return
         val sent = syncSent
         if (syncGot == null && sent != null) {
-            views.paintStrip(st, SyncWords.stripWith(SyncWords.sending(syncWaiting, sent, syncSendTotal), notifyAsk.allowed()),
+            views.paintStrip(st, SyncWords.stripWith(SyncWords.sending(syncWaiting, sent, syncSendTotal, syncRemarks), notifyAsk.allowed()),
                 SyncWords.fraction(sent, syncSendTotal))
             return
         }
-        views.paintStrip(st, SyncWords.stripWith(SyncWords.strip(syncWaiting, syncGot, syncTotal), notifyAsk.allowed()),
+        views.paintStrip(st, SyncWords.stripWith(SyncWords.strip(syncWaiting, syncGot, syncTotal, syncRemarks), notifyAsk.allowed()),
             SyncWords.fraction(syncGot, syncTotal))
     }
 
@@ -1346,9 +1350,10 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         }
     }
 
-    private fun drawNotebooks(waiting: Map<String, Int>): FrameLayout {
+    private fun drawNotebooks(waiting: Map<String, Pair<Int, Int>>): FrameLayout {
         val cards = books.ids.map { id ->
-            MultiScreens.Card(book(id), pairingOf(id), syncedWords(id), waiting[id] ?: 0, id == nb)
+            val (answers, remarks) = waiting[id] ?: (0 to 0)
+            MultiScreens.Card(book(id), pairingOf(id), syncedWords(id), answers, id == nb, remarks)
         }
         val frame = multi.notebooks(cards, back = { showNotebook() },
             onOpen = { id -> switchTo(id) },
@@ -1362,16 +1367,18 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         return frame
     }
 
-    // A notebook's answers waiting to go home, as last read: kept in its
-    // prefs so the Notebooks list can draw without the engine.
-    private fun cachedWaiting(id: String): Int =
-        getSharedPreferences(Notebooks.prefsName(id), MODE_PRIVATE).getInt("waiting", 0)
+    // A notebook's answers and remarks waiting to go home, as last read:
+    // kept in its prefs so the Notebooks list can draw without the engine.
+    private fun cachedWaiting(id: String): Pair<Int, Int> =
+        getSharedPreferences(Notebooks.prefsName(id), MODE_PRIVATE).let { it.getInt("waiting", 0) to it.getInt("remarksWaiting", 0) }
 
-    // On the engine thread: reads the count again (Engine.pending) and keeps it.
-    private fun refreshWaiting(id: String): Int {
-        val n = if (copyFile(id).exists()) SyncOutcome.count(Engine.pending(copyFile(id).path)).coerceAtLeast(0) else 0
-        getSharedPreferences(Notebooks.prefsName(id), MODE_PRIVATE).edit().putInt("waiting", n).apply()
-        return n
+    // On the engine thread: reads both again (Engine.pending, Engine.remarksWaiting) and keeps them.
+    private fun refreshWaiting(id: String): Pair<Int, Int> {
+        val file = copyFile(id)
+        val n = if (file.exists()) SyncOutcome.count(Engine.pending(file.path)).coerceAtLeast(0) else 0
+        val r = if (file.exists()) SyncOutcome.count(Engine.remarksWaiting(file.path)).coerceAtLeast(0) else 0
+        getSharedPreferences(Notebooks.prefsName(id), MODE_PRIVATE).edit().putInt("waiting", n).putInt("remarksWaiting", r).apply()
+        return n to r
     }
 
     private fun pairAfterSwitch(id: String) {
@@ -1891,6 +1898,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         val name = deviceName()
         SyncRunner.run(engine) {
             syncWaiting = SyncOutcome.count(Engine.pending(copyFile().path)).coerceAtLeast(0)
+            syncRemarks = SyncOutcome.count(Engine.remarksWaiting(copyFile().path)).coerceAtLeast(0)
             runOnUiThread { paintSync() }
             loggedAt = 0L
             val answer = Engine.syncSigned(store, pairDir(), note, pullProgress, key, key.publicKey, name)

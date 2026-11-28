@@ -25,8 +25,8 @@ module Burl
       # the Mac's (design note 1930, "Pull and send by diff"). Answers a
       # `SyncExchange::Tree`, gzipped when asked. Home keeps no record for
       # it: the desk says what it holds, and a held hash home lacks is
-      # ignored. A body a signer signed is not taken yet, so a signed
-      # request is refused at admission as for any other route.
+      # ignored. A paired machine signs the body's SHA-256, as a push signs
+      # its file's (`#tree_body`).
       SYNC_TREE_ROUTE = "/sync/tree"
 
       # The largest `/sync/tree` body taken: room for about 60,000 hashes.
@@ -48,13 +48,10 @@ module Burl
       end
 
       private def serve_sync_tree(context : HTTP::Server::Context) : Nil
-        return unless admitted?(context)
+        body = tree_body(context) || return
         return refuse(context, 404, "no route #{SYNC_TREE_ROUTE} on this host") unless @sync_enabled
-        body = IO::Memory.new
-        context.request.body.try { |io| IO.copy(io, body, SYNC_TREE_MAX_BODY + 1) }
-        return refuse(context, 413, "a #{SYNC_TREE_ROUTE} body over #{SYNC_TREE_MAX_BODY} bytes is not allowed") if body.size > SYNC_TREE_MAX_BODY
         asked = begin
-          parsed = JSON.parse(body.to_s)
+          parsed = JSON.parse(body)
           {parsed["want"].as_a.map(&.as_s), parsed["held"].as_a.map(&.as_s)}
         rescue JSON::ParseException | KeyError | TypeCastError
           return refuse(context, 400, "POST #{SYNC_TREE_ROUTE} takes {\"want\": [root names], \"held\": [root hashes]}")
@@ -118,6 +115,37 @@ module Burl
           {made, opened, sum}
         end
         deliver_spooled(context, SYNC_ROUTE, stable_id, result, file, digest, retired)
+      end
+
+      # A `/sync/tree` request's body, once the request is admitted, or nil
+      # once the refusal is written. A signed request is admitted by its
+      # signature over the body's SHA-256, so the body, at most
+      # SYNC_TREE_MAX_BODY bytes, is read first; any other credential is
+      # admitted as on every route, before the body is read.
+      private def tree_body(context : HTTP::Server::Context) : String?
+        signed = context.request.headers.has_key?(SignedRequest::SIGNER_HEADER) &&
+                 !bearer_token(context) && !session_valid?(context)
+        return nil unless signed || admitted?(context)
+        buffer = IO::Memory.new
+        context.request.body.try { |io| IO.copy(io, buffer, SYNC_TREE_MAX_BODY + 1) }
+        if buffer.size > SYNC_TREE_MAX_BODY
+          refuse(context, 413, "a #{SYNC_TREE_ROUTE} body over #{SYNC_TREE_MAX_BODY} bytes is not allowed")
+          return nil
+        end
+        body = buffer.to_s
+        if signed
+          case signed_admit(context, SignedRequest.body_sha256(body)) # rule:treesigned
+          in Signed::Admitted
+            nil
+          in Signed::Refused
+            refuse_unlinked(context)
+            return nil
+          in Signed::Stopped
+            refuse_stopped(context)
+            return nil
+          end
+        end
+        body
       end
 
       private def serve_sync_ack(context : HTTP::Server::Context) : Nil

@@ -406,6 +406,43 @@ describe "Serve::Host's signed requests (ID1-PAIR)" do
   end
 end
 
+# A pull by diff from a paired machine (plan 247 slice B, design note 1930):
+# the body says which roots it wants and holds, and the signature covers it.
+private def sreq_tree_body(s : SignedHome) : String
+  {want: [] of String, held: s.db.merkle.roots.map(&.hash).uniq}.to_json
+end
+
+describe "POST /sync/tree from a paired machine" do
+  # Predicted: home answers a linked key's signed pull with its live root,
+  # and refuses a stranger's.
+  it "answers a linked key with no code and refuses a stranger" do
+    with_signed_home do |s|
+      held = s.db.merkle.roots.map(&.hash).uniq
+      credential = Burl::Serve::Client::Signed.new(s.agent.store.signer(s.phone), s.host.host_key.fingerprint)
+      got = Burl::Serve::Client.sync_tree(s.host.base_url, credential, [] of String, held).not_nil!
+      got.tree.live.should eq(s.db.merkle.root_hash)
+      stranger = Burl::Serve::Client::Signed.new(s.agent.store.signer(s.stranger), s.host.host_key.fingerprint)
+      expect_raises(Burl::Serve::Client::Refused) do
+        Burl::Serve::Client.sync_tree(s.host.base_url, stranger, [] of String, held)
+      end
+    end
+  end
+
+  # Predicted: a body other than the one signed is refused with the one
+  # 401, and the same request with the signed body is answered.
+  it "refuses a body other than the one the key signed" do
+    with_signed_home do |s|
+      body = sreq_tree_body(s)
+      other = {want: ["checkpoint:not-signed"], held: [] of String}.to_json
+      headers = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: body)
+      HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: headers, body: other).status_code.should eq(401)
+      # The control: the body it signed.
+      headers = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: body)
+      HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: headers, body: body).status_code.should eq(200)
+    end
+  end
+end
+
 describe "Serve::Client with a Signed credential (ID1-PAIR)" do
   it "reads /roots and pushes a file with no code, signing each request" do
     with_signed_home do |s|

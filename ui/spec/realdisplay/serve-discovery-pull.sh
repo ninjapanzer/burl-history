@@ -290,9 +290,14 @@ sleep 2
 rd_shot after_fetch
 rd_check "4 and the fetch ended without a refusal" no "$(rd_count_red after_fetch)"
 quit_app
-sent="$(sed -n 's/^burl-serve: 200 \/burl (\([0-9]*\) bytes)$/\1/p' "$OUT/b/serve.log" | tail -n 1)"
-rd_check_eq "4 B answered the fetch, and the copy is every byte of it" "${sent:-<no 200 /burl>}" \
-  "$(stat -c %s "${pulled:-/nonexistent}" 2>/dev/null)"
+# A pull by diff (plan 247 slice B, Diff sync review item 6): B sends only
+# what A lacks, over /sync/tree, never its whole /burl, and A rebuilds B's
+# copy under .pulls. A rebuilt copy names the B roots it brings in
+# `sync_peer_roots` under the scope `pulled:*` (`SyncExchange::PULLED_SCOPE`).
+rd_check_eq "4 B answered the fetch by diff" 1 "$(command grep -c '^burl-serve: 200 /sync/tree ' "$OUT/b/serve.log")"
+rd_check_eq "4 and never sent its whole snapshot" 0 "$(command grep -c '^burl-serve: 200 /burl' "$OUT/b/serve.log")"
+marked="$(sqlite3 "file:${pulled:-/nonexistent}?mode=ro" "SELECT COUNT(*) > 0 FROM sync_peer_roots WHERE scope = 'pulled:*'" 2>&1)"
+rd_check_eq "4 the copy is a rebuilt one" 1 "$marked"
 # The merge preview opens only when the copy brings something, and this
 # one is the same notebook: `preview_copy!` says "no changes" and the
 # panel stays up. So the mode is Serve, and the preview is not this

@@ -167,6 +167,38 @@ describe "a whole-notebook pull by diff" do
     end
   end
 
+  # A home that is itself a copy this desk published carries the copy's
+  # lineage: the drain advances the desk's record of the copy instead of
+  # discovering a base (#224). After the first pull the desk holds the
+  # copy's rows verbatim, so the base search's newest shared row is newer
+  # than the copy's lineage pin; the pulled file still has to name the tree
+  # that pin names, or the second drain discovers a base and the lineage
+  # stops moving.
+  # Predicted: after each of two pulls the desk's record of the copy stands
+  # at the copy's live tree.
+  it "advances a published copy's lineage on every pull, not only the first" do
+    with_test_db do |desk|
+      Burl::Notes.new(desk.db).create(nil, "Shared", body: "before")
+      desk.save
+      with_scratch_path do |copy_path|
+        copy_id = desk.publish_copy_to(copy_path)
+        copy = Burl::Database.open(copy_path)
+        begin
+          2.times do |round|
+            Burl::Notes.new(copy.db).create(nil, "On the road #{round}", body: "later")
+            copy.save
+            with_scratch_path { |dest| st_pull(copy, desk, dest); st_merge(desk, dest) }
+            consumed = desk.db.query_one("SELECT hex(consumed_root) FROM published_copies WHERE copy_id = ?",
+              copy_id, as: String?)
+            consumed.try(&.downcase).should eq(copy.merkle.root_hash)
+          end
+        ensure
+          copy.close
+        end
+      end
+    end
+  end
+
   # Predicted: a pull that is never merged changes nothing in the desk's
   # notebook.
   it "writes nothing to the desk's notebook at the pull" do

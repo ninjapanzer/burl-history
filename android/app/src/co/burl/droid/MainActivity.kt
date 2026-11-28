@@ -371,7 +371,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pagesDir = File(cacheDir, "pages").path
-        web = WebView(this)
+        web = PageWebView(this, remarkable = { tree?.byPage(pageUrl) != null }, onRemark = ::remarkSelection)
         web.settings.javaScriptEnabled = true
         web.settings.allowFileAccess = true
         web.settings.allowContentAccess = false
@@ -2051,19 +2051,15 @@ class MainActivity : Activity(), SyncRunner.Viewer {
 
     // Item 6 (Paul: "Keep word selection, and add 'Remark' to the system
     // text menu"): the page's text menu gains Remark, which opens r2 for
-    // the line the selection starts in. Other text menus (a sheet's box)
-    // are left as they are.
-    override fun onActionModeStarted(mode: android.view.ActionMode) {
-        super.onActionModeStarted(mode)
-        if (currentFocus !== web || tree?.byPage(pageUrl) == null) return
-        mode.menu.add(0, REMARK_ITEM, 0, "Remark").setOnMenuItemClickListener {
-            web.evaluateJavascript(SELECTED_LINE_JS) { found ->
-                mode.finish()
-                val source = found?.trim('"')?.toIntOrNull() ?: -1
-                if (source > 0) openRemarkWrite(source)
-                else Toast.makeText(this, "That line cannot take a remark.", Toast.LENGTH_SHORT).show()
-            }
-            true
+    // the line the selection starts in. PageWebView puts Remark in the
+    // page's own text menu; other text menus (a sheet's box) are left as
+    // they are.
+    private fun remarkSelection(mode: android.view.ActionMode) {
+        web.evaluateJavascript(SELECTED_LINE_JS) { found ->
+            mode.finish()
+            val source = found?.trim('"')?.toIntOrNull() ?: -1
+            if (source > 0) openRemarkWrite(source)
+            else Toast.makeText(this, "That line cannot take a remark.", Toast.LENGTH_SHORT).show()
         }
     }
 

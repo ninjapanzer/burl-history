@@ -1665,6 +1665,7 @@ module Burl
         # it in place would leave the memo unable to notice (see
         # `#refresh_dangling_links!`).
         @dangling_links = [] of DanglingLink
+        @links_out_dangling = [] of DanglingLink
         @drawn_links_out.clear
         @drawn_guidance_rows.clear
         # ...and the link-follow history, which is a list of note ids
@@ -4727,6 +4728,9 @@ module Burl
         offset = body_caret_offset
         ref = Burl::WikiLinks.at(text, offset)
         unless ref
+          # A verb's words follow to its note, as a link does (plan 430,
+          # VERBLINKS item 2, app_verb_links.cr).
+          return if follow_verb_at?(@body_editor.cursor.row, @body_editor.cursor.col)
           # The URL half (#156). Asked second, the same precedence the
           # click hit test and the source view's colouring use -- a
           # caret inside `[[see https://x.test]]` follows the wikilink,

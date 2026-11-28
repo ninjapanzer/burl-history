@@ -33,13 +33,26 @@ describe "Burl::Recipe.step_reads" do
   end
 
   # Predicted: a line no verb reads, and an ambiguous or schedule line,
-  # are not reads; nothing raises.
-  it "leaves out a line no verb reads and a When line" do
+  # are not reads; nothing raises. A schedule is a Schedule: line, and an
+  # old When schedule line, which the linter marks, reads as no step.
+  it "leaves out a line no verb reads, a Schedule: line and an old When line" do
     with_test_db do |db|
       notes = Burl::Notes.new(db.db)
-      body = "Recipe: r\n  When every day at 07:00\n  Water the plants\n  Archive [[Old]]"
+      body = "Recipe: r\n  Doc: Waters things.\n  Schedule: every day at 07:00\n  When every day at 07:00\n  Water the plants\n  Archive [[Old]]"
       reads = Burl::Recipe.step_reads(body, "recipe", rc_vocab(notes))
-      reads.map(&.line).should eq([4])
+      reads.map(&.line).should eq([6])
+    end
+  end
+
+  # Predicted (SCHEDULEHDR, Paul, 2026-11-28, "1 yes"): a leading Then
+  # carries no meaning, so the step after it is the read, and the verb's
+  # words are the step's, with Then not among them.
+  it "reads the step after a leading Given, When, Then or And, keyword not in the verb's words" do
+    with_test_db do |db|
+      notes = Burl::Notes.new(db.db)
+      reads = Burl::Recipe.step_reads("Recipe: r\n  Then Archive [[Old]]", "recipe", rc_vocab(notes))
+      reads.map(&.line).should eq([2])
+      reads[0].words.should eq([{7, 14}])
     end
   end
 

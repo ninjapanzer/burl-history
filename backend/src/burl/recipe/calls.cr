@@ -24,7 +24,7 @@ module Burl
     end
 
     # Every step of `body` that reads as exactly one verb. A line no verb
-    # reads, an ambiguous one and a `When`/`Skip if missed` line are left
+    # reads, an ambiguous one and a `Schedule:`/`Skip if missed` line are left
     # out: the linter marks the first two, and a schedule calls nothing.
     # So CALLS lists only calls that resolve (review item 3).
     def self.step_reads(body : String, format : String, vocabulary : Vocabulary) : Array(StepRead)

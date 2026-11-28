@@ -528,6 +528,7 @@ Both lanes touch `recipe.cr`, `recipe/document.cr`, `recipe/linter.cr`, `recipe/
 - **Good:** private verbs let a recipe override a public verb for itself without renaming it, and the override is shown.
 - **Cost:** indentation becomes meaningful, and the linter has to report a misindented line with a reason a person can act on.
 - **Cost:** six new kinds (open point 6) and a JSON token reach the registry, the MCP schema, the completer and step-through.
+- **For the future, not decided here: recipes on every platform.** Paul: *"that lets the interpreter run from the backend and everything can absorbe it including the android we just have to provide verb profiles compatibility per platform at the implementation. Thats for the future but something to consider"*. Under open point 12's option A, the IR and the interpreter live in the backend, which the Android app's libburl also compiles. So burl-ui, burl-mcp, the CLI and the phone could all run the same recipes. Each platform would declare a **verb profile**: the verbs it implements. A phone might lack the file and UI verbs, and headless burl-mcp the UI ones. The linter, or the acceptance step, then marks a recipe that calls a verb its platform lacks, before the recipe runs. One bound applies to the phone today. libburl is built with `-Dwithout_mt` and answers only the one engine thread that loaded it, which a sync already holds for its whole download. A recipe run on the phone would hold that thread the same way, so reading or switching notebooks would wait behind it.
 - **Cost:** examples need a throwaway notebook built from samples and the module, kept until the next run, which is new machinery beside the runner.
 - **Risk:** set steps that write many items in one write (open point 8, A) make a large write. A size budget per run, already named in plan 430's limits, applies to sets too.
 
@@ -541,4 +542,5 @@ Both lanes touch `recipe.cr`, `recipe/document.cr`, `recipe/linter.cr`, `recipe/
 - **plan 430 backlog (d).** A task moved to another note gets new line ids and loses its author.
 - **VERBLINKS.** Branch `lane-verblinks`, worktree `burl-lane-verblinks`; `backend/src/burl/recipe/calls.cr` (`step_reads`, `CallList`); plan 430, *VERBLINKS review for Paul (2026-11-28)*.
 - **SCHEDULEHDR.** Branch `lane-schedulehdr`, `898d8925c`; `Schedule:`, the recipe's `Doc:`, keywords dropped in `Vocabulary.split_binding`.
+- **the phone's engine thread.** `android/flake-module.nix:149` (`-Dwithout_mt` libburl build); burl.burl note 1907, *NOTE 2026-11-27 -- M7/M8 on the phone: why other notebooks wait during a sync, and what the engine needs*; `EngineThread.kt:17`.
 - **the recipes guide.** `docs/guide/recipes.md`, newest on `lane-release80` at `b72cba3cf`.

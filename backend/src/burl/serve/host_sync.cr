@@ -75,7 +75,7 @@ module Burl
       end
 
       private def serve_sync(context : HTTP::Server::Context) : Nil
-        return unless admitted?(context)
+        holder = admitted_holder(context) || return
         return refuse(context, 404, "no route #{SYNC_ROUTE} on this host") unless @sync_enabled
         return refuse(context, 403, "forking is disabled on this host") unless @forks_enabled
         params = context.request.query_params
@@ -83,7 +83,6 @@ module Burl
         return refuse(context, 400, "POST #{SYNC_ROUTE}?note=<stable id> names the note to sync") unless stable_id
         note_id = Notes.new(@database.db).resolve_stable_id(stable_id)
         return refuse(context, 404, "no note #{stable_id} on this host") unless note_id
-        holder = context.request.headers[SignedRequest::SIGNER_HEADER]? || Fork::CODE_HOLDER
         root = params["root"]?
         return refuse(context, 400, "root= names a tree by its 64 hex digits") if root && !root.matches?(/\A[0-9a-f]{64}\z/)
         retired = params["retire"]?.try { |copy_id| {copy_id, Fork.retire!(@database, copy_id, root, holder)} }
@@ -118,45 +117,71 @@ module Burl
       end
 
       # A `/sync/tree` request's body, once the request is admitted, or nil
-      # once the refusal is written. A signed request is admitted by its
-      # signature over the body's SHA-256, so the body, at most
-      # SYNC_TREE_MAX_BODY bytes, is read first; any other credential is
-      # admitted as on every route, before the body is read.
+      # once the refusal is written. No byte of the body is read before the
+      # caller is admitted (the break pass on 34d819f14, F1). A signed
+      # request states its length and is refused over SYNC_TREE_MAX_BODY on
+      # that alone. Then it passes a push's head check: the nonce spent, and
+      # the head signature over that length, the link and the Stop list
+      # asked. Only then is the body read, into a buffer of the declared
+      # length, and checked against the request signature over its
+      # SHA-256. Any other credential is admitted as on every route, then
+      # held to the same cap.
       private def tree_body(context : HTTP::Server::Context) : String?
         signed = context.request.headers.has_key?(SignedRequest::SIGNER_HEADER) &&
                  !bearer_token(context) && !session_valid?(context)
-        return nil unless signed || admitted?(context)
-        buffer = IO::Memory.new
-        context.request.body.try { |io| IO.copy(io, buffer, SYNC_TREE_MAX_BODY + 1) }
-        if buffer.size > SYNC_TREE_MAX_BODY
-          refuse(context, 413, "a #{SYNC_TREE_ROUTE} body over #{SYNC_TREE_MAX_BODY} bytes is not allowed")
-          return nil
-        end
-        body = buffer.to_s
+        declared = context.request.headers["Content-Length"]?.try(&.to_i64?)
         if signed
-          case signed_admit(context, SignedRequest.body_sha256(body)) # rule:treesigned
-          in Signed::Admitted
-            nil
-          in Signed::Refused
-            refuse_unlinked(context)
-            return nil
-          in Signed::Stopped
-            refuse_stopped(context)
+          unless declared # rule:treelength
+            refuse(context, 411, "a signed POST #{SYNC_TREE_ROUTE} states its Content-Length")
             return nil
           end
+          return tree_too_big(context) if declared > SYNC_TREE_MAX_BODY      # rule:treecap
+          signer, nonce = admit_signed_push(context, declared) || return nil # rule:treehead
+          body = tree_read(context, declared) || return nil
+          unless signed_body_admit?(context, signer, nonce, SignedRequest.body_sha256(body)) # rule:treesigned
+            refuse_unlinked(context)
+            return nil
+          end
+          return body
         end
-        body
+        return nil unless admitted?(context)
+        return tree_too_big(context) if declared && declared > SYNC_TREE_MAX_BODY
+        tree_read(context, declared)
+      end
+
+      # The body of an admitted `/sync/tree` request: exactly `declared`
+      # bytes when it states a length, else read until it ends and refused
+      # past SYNC_TREE_MAX_BODY. Nil once the refusal is written.
+      private def tree_read(context : HTTP::Server::Context, declared : Int64?) : String?
+        io = context.request.body || return ""
+        if declared
+          buffer = Bytes.new(declared)
+          begin
+            io.read_fully(buffer)
+          rescue IO::EOFError
+            refuse(context, 400, "the #{SYNC_TREE_ROUTE} body ended before its Content-Length")
+            return nil
+          end
+          return String.new(buffer)
+        end
+        buffer = IO::Memory.new
+        IO.copy(io, buffer, SYNC_TREE_MAX_BODY + 1)
+        return tree_too_big(context) if buffer.size > SYNC_TREE_MAX_BODY
+        buffer.to_s
+      end
+
+      private def tree_too_big(context : HTTP::Server::Context) : Nil
+        refuse(context, 413, "a #{SYNC_TREE_ROUTE} body over #{SYNC_TREE_MAX_BODY} bytes is not allowed")
       end
 
       private def serve_sync_ack(context : HTTP::Server::Context) : Nil
-        return unless admitted?(context)
+        holder = admitted_holder(context) || return
         return refuse(context, 404, "no route #{SYNC_ACK_ROUTE} on this host") unless @sync_enabled
         return refuse(context, 403, "forking is disabled on this host") unless @forks_enabled
         params = context.request.query_params
         stable_id = params["note"]?
         copy_id = params["copy"]?
         return refuse(context, 400, "POST #{SYNC_ACK_ROUTE}?note=<stable id>&copy=<copy id>") unless stable_id && copy_id
-        holder = context.request.headers[SignedRequest::SIGNER_HEADER]? || Fork::CODE_HOLDER
         unless SyncExchange.confirm!(@database, holder, stable_id, copy_id)
           return refuse(context, 404, "no sync #{copy_id} is waiting for this phone")
         end

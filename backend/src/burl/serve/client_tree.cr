@@ -15,7 +15,8 @@ module Burl
       # Asks home for the roots named in `want` and its live tree, minus
       # what the roots `held` reach (`POST /sync/tree`). Nil when home has
       # no such route (404), an older home, so the caller pulls `/burl` as
-      # before. A signed credential signs the body's SHA-256.
+      # before. A signed credential signs the body's SHA-256, and its
+      # length in the head signature home checks before reading it.
       #
       # `progress`, when given, is called on this thread with the bytes
       # decoded so far and the decoded total home announced (nil when it
@@ -27,7 +28,8 @@ module Burl
         target = at(base_url, Host::SYNC_TREE_ROUTE)
         body = {want: want, held: held}.to_json
         sha = code.is_a?(Signed) ? SignedRequest.body_sha256(body) : SignedRequest::EMPTY_BODY
-        request_headers = ask_keepalive(ask_gzip(headers(base_url, code, "POST", target, body_sha256: sha), true))
+        signed = headers(base_url, code, "POST", target, body_sha256: sha, content_length: body.bytesize.to_i64)
+        request_headers = ask_keepalive(ask_gzip(signed, true))
         request_headers["Content-Type"] = "application/json"
         answer = silent_is_unreachable(base_url) do
           HTTP::Client.new(uri) do |http|

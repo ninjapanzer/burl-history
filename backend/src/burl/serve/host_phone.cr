@@ -59,7 +59,10 @@ module Burl
       # with `Fork::SERVED_REASON`, and streamed back with its copy id and
       # digest. The file is unlinked once open, as `/burl`'s snapshot is.
       private def serve_fork(context : HTTP::Server::Context) : Nil
-        return unless admitted?(context)
+        # Who this fork is for (ADR-0059 section 6): the signer whose signature
+        # admitted the request, and `code` for any other credential -- never
+        # the X-Burl-Signer header itself (the break pass on 34d819f14, F2).
+        holder = admitted_holder(context) || return
         return refuse(context, 403, "forking is disabled on this host") unless @forks_enabled
 
         params = context.request.query_params
@@ -68,10 +71,6 @@ module Burl
         note_id = Notes.new(@database.db).resolve_stable_id(stable_id)
         return refuse(context, 404, "no note #{stable_id} on this host") unless note_id
 
-        # Who this fork is for (ADR-0059 section 6): the signer, when the request
-        # was admitted by its signature (an admitted request carrying the
-        # header was), and `code` for a caller a code admitted.
-        holder = context.request.headers[SignedRequest::SIGNER_HEADER]? || Fork::CODE_HOLDER
         # `root=` (F5-A): the root of the copy being retired, from a phone
         # that sent nothing because nothing waited; `Fork.retire!` checks it
         # against home's own record of that fork's base.

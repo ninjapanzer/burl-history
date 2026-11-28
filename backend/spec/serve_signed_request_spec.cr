@@ -452,6 +452,131 @@ describe "POST /sync/tree from a paired machine" do
       HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: headers, body: body).status_code.should eq(401)
     end
   end
+
+  # Predicted: a caller with no credential at all gets the code-entry 401.
+  it "refuses a caller with no credential" do
+    with_signed_home do |s|
+      HTTP::Client.post("#{s.host.base_url}/sync/tree", body: sreq_tree_body(s)).status_code.should eq(401)
+    end
+  end
+
+  # Predicted: a machine paired by the code, which signs nothing, pulls by
+  # diff with today's code as on every other route.
+  it "answers a pull by today's code" do
+    with_signed_home do |s|
+      held = s.db.merkle.roots.map(&.hash).uniq
+      got = Burl::Serve::Client.sync_tree(s.host.base_url, s.gate.code, [] of String, held).not_nil!
+      got.tree.live.should eq(s.db.merkle.root_hash)
+    end
+  end
+
+  # Burl-coordinator's break pass on 34d819f14, F1: the head is checked
+  # before a byte of the body is read. Predicted: a head signed by
+  # another key is refused at once, though the declared body never
+  # arrives; the control, the same request with a good head, is still
+  # waiting for its body when the client gives up.
+  it "refuses a bad head signature without reading the body" do
+    with_signed_home do |s|
+      declared = "x" * 1_000_000
+      forged = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: declared, head_by: s.stranger)
+      sreq_raw_status(s, "/sync/tree", forged, declared.bytesize).should eq("401")
+      good = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: declared)
+      sreq_raw_status(s, "/sync/tree", good, declared.bytesize).should eq("timeout")
+    end
+  end
+
+  # F1 too: a body over the cap is refused on its declared length, before
+  # it is read or the signature asked; and a signed request must declare
+  # one. Predicted: 413 without the body, and 411 for a chunked body.
+  it "refuses a declared body over the cap, and a signed one that declares no length, before reading it" do
+    with_signed_home do |s|
+      over = Burl::Serve::Host::SYNC_TREE_MAX_BODY + 1
+      headers = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: "x" * over)
+      sreq_raw_status(s, "/sync/tree", headers, over).should eq("413")
+      coded = HTTP::Headers{Burl::Serve::Host::CODE_HEADER => s.gate.code}
+      sreq_raw_status(s, "/sync/tree", coded, over).should eq("413")
+
+      body = sreq_tree_body(s)
+      chunked = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: body)
+      response = HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: chunked, body: IO::Memory.new(body))
+      response.status_code.should eq(411)
+    end
+  end
+end
+
+# The status a POST of `path` with `headers` and a declared Content-Length
+# of `declared` answers before any of its body is sent, or "timeout" when
+# the host is still waiting for the body after two seconds.
+private def sreq_raw_status(s : SignedHome, path : String, headers : HTTP::Headers, declared : Int) : String
+  uri = URI.parse(s.host.base_url)
+  socket = TCPSocket.new(uri.host.not_nil!, uri.port.not_nil!)
+  socket.read_timeout = 2.seconds
+  begin
+    socket << "POST #{path} HTTP/1.1\r\nHost: #{uri.host}:#{uri.port}\r\nContent-Length: #{declared}\r\n"
+    headers.each { |name, values| values.each { |value| socket << name << ": " << value << "\r\n" } }
+    socket << "\r\n"
+    socket.flush
+    line = socket.gets || return "closed"
+    line.split(' ')[1]
+  rescue IO::TimeoutError
+    "timeout"
+  ensure
+    socket.close
+  end
+end
+
+# A browser session's cookie, bought with today's code at POST /session.
+private def sreq_session(s : SignedHome) : String
+  posted = HTTP::Client.post("#{s.host.base_url}/session",
+    headers: HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded"}, body: "code=#{s.gate.code}")
+  posted.status_code.should eq(303)
+  posted.headers["Set-Cookie"].split(';').first
+end
+
+# Break pass F2: a session holder names a phone in X-Burl-Signer and signs
+# nothing. The holder of what it asks for is the code's, never the phone's.
+describe "The holder of a sync or a fork, behind a session (break pass F2)" do
+  # Predicted: home's record of the pending sync is under `code`, and
+  # nothing is recorded under the phone it named.
+  it "records a session's /sync under the code, not the signer it names" do
+    with_signed_home(forks: true) do |s|
+      stable_id = s.db.db.scalar("SELECT stable_id FROM notes LIMIT 1").as(String)
+      headers = HTTP::Headers{"Cookie" => sreq_session(s), Burl::Serve::SignedRequest::SIGNER_HEADER => s.phone.fingerprint}
+      HTTP::Client.post("#{s.host.base_url}/sync?note=#{stable_id}", headers: headers).status_code.should eq(200)
+      peers = s.db.db.query_all("SELECT DISTINCT peer FROM sync_peers", as: String)
+      peers.should eq([Burl::Fork::CODE_HOLDER])
+    end
+  end
+
+  # Predicted: the phone's own signed sync leaves a pending record; a
+  # session naming the phone cannot confirm it (404), and the phone's
+  # record is still pending afterward, so its own ack still lands.
+  it "lets no session confirm a phone's pending sync" do
+    with_signed_home(forks: true) do |s|
+      stable_id = s.db.db.scalar("SELECT stable_id FROM notes LIMIT 1").as(String)
+      route = "/sync?note=#{stable_id}"
+      synced = HTTP::Client.post("#{s.host.base_url}#{route}", headers: s.signed(s.phone, "POST", route, s.nonce))
+      synced.status_code.should eq(200)
+      copy_id = synced.headers[Burl::Serve::Host::COPY_HEADER]
+      ack = "/sync/ack?note=#{stable_id}&copy=#{copy_id}"
+      headers = HTTP::Headers{"Cookie" => sreq_session(s), Burl::Serve::SignedRequest::SIGNER_HEADER => s.phone.fingerprint}
+      HTTP::Client.post("#{s.host.base_url}#{ack}", headers: headers).status_code.should eq(404)
+      # The control: the phone's own signed ack confirms it.
+      HTTP::Client.post("#{s.host.base_url}#{ack}", headers: s.signed(s.phone, "POST", ack, s.nonce)).status_code.should eq(204)
+    end
+  end
+
+  # Predicted: the fork's holder is `code`, not the phone it named.
+  it "records a session's /fork for the code, not the signer it names" do
+    with_signed_home(forks: true) do |s|
+      stable_id = s.db.db.scalar("SELECT stable_id FROM notes LIMIT 1").as(String)
+      headers = HTTP::Headers{"Cookie" => sreq_session(s), Burl::Serve::SignedRequest::SIGNER_HEADER => s.phone.fingerprint}
+      forked = HTTP::Client.post("#{s.host.base_url}/fork?note=#{stable_id}", headers: headers)
+      forked.status_code.should eq(200)
+      copy_id = forked.headers[Burl::Serve::Host::COPY_HEADER]
+      s.db.db.scalar("SELECT holder FROM published_copies WHERE copy_id = ?", copy_id).as(String).should eq(Burl::Fork::CODE_HOLDER)
+    end
+  end
 end
 
 describe "Serve::Client with a Signed credential (ID1-PAIR)" do

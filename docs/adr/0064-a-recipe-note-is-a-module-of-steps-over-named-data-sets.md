@@ -463,6 +463,40 @@ Acceptance hashes a note's text with its links resolved, and one acceptance cove
 
 Recommended: **A**, because acceptance protects a person's notes from writes they did not read, and an example writes only to its throwaway notebook.
 
+### 12. One grammar, one IR and one interpreter, or a reader per consumer
+
+Paul asked *"will our gherkin style have a IR and grammar for an interpeter?"*, then *"I figure thats something crystal might be good at"*.
+
+Today a recipe line is read several times, by several readers. `Document` splits the note into lines. The linter, the runner's planner, the vocabulary's call graph and VERBLINKS' CALLS list each walk those lines and call `Vocabulary.split_binding` and `Vocabulary.best` for themselves. The schedule reader matches raw words with `strip.split` and never sees tokens at all. The completer builds its own `Document` from the lines above the caret. Two structures already serve as an informal intermediate representation (IR): the `Token` and `Phrase` of the phrase reader, and the runner's `Run::Step`. No grammar is written down anywhere except in this record.
+
+The options below were proposed by burl-coordinator and are not ruled.
+
+**A. The grammar in this record is normative, one parser reads it, one typed IR comes out, and the interpreter walks the IR (recommended).**
+
+- **One parser.** It is hand-written recursive descent, which is how Crystal's own compiler parses. A spec walks every example in this record's grammar, so the grammar and the parser cannot drift apart.
+- **One IR, resolved once.** It holds the module and its blocks (each block's kind and visibility). Each step carries its chosen clause, its slot values and their kinds, and whether it takes one item or a set. It also holds the `as` bindings with their kinds, the conditions and the `Expect` lines.
+- **Every reader uses that IR.** The linter, completer, runner, step-through, preview, CALLS and USED BY, acceptance and the MCP lint tool all read it. Clause choice and single assignment are settled when the IR is resolved, and the interpreter never decides either.
+
+In Crystal the IR's nodes are records joined in one union alias. Every reader dispatches on them with `case ... in`, and adding a node kind is then a compile error in every reader that does not handle it. This was measured with Crystal 1.21.0 on a three-type probe. Over a union alias of records, `case ... in` missing one type fails with `case is not exhaustive`, and covering all three compiles. Over an abstract struct with three concrete subtypes, covering all three still fails, because the compiler also asks for the abstract type itself. Satisfying it needs a catch-all branch, which gives the check up. So the IR is a union of records, not a class or struct hierarchy.
+
+- *Cost:* it is the refactor's first and largest slice, and every slice after it builds on it. Each reader listed above is rewritten to read the IR. The parser must also serve the editor. It has to read half-typed lines and keep going after an error, producing error nodes the linter turns into marks. Its cost per editing frame has to be measured against today's lint, which is already cached by `Vocabulary.inputs_digest`.
+- *Buys:* one reading of a line, so the linter and the runner cannot disagree about which verb or clause a step calls. Each new construct in this record (blocks, Data Tables, Doc Strings, JSON, clauses, set kinds, `Example:`) is added once, in the parser and the IR, instead of in six readers. Exhaustive dispatch turns a forgotten case into a build failure.
+- *Fails:* until the slice lands, nothing else in the refactor can start, so the first visible change waits for it.
+
+**B. One shared parser and syntax tree, with resolution left to each reader.**
+
+- *Cost:* a smaller first slice. Lines are tokenized once and blocks found once, while each reader still matches clauses and kinds itself.
+- *Buys:* one place that knows the shape of a note.
+- *Fails:* clause choice and kind checking stay duplicated in the linter and the runner, which is exactly where clauses chosen by kind make them most likely to disagree.
+
+**C. Keep a reader per consumer, as today.**
+
+- *Cost:* none up front.
+- *Buys:* no large first slice, so the first construct ships sooner.
+- *Fails:* each construct in this record is added to every reader separately. The readers already differ: the schedule reader splits raw words while the linter reads tokens.
+
+Recommended: **A**, because clauses chosen by kind are only safe when one resolver decides the clause for linting and for running alike.
+
 ## Backward compatibility
 
 None, on Paul's word: *"since no one uses them we don't have to be backwards compat we just refactor and update the docs"*. A recipe written for today's grammar is read by the new one and linted like any other text. Three marks will appear on today's recipes:

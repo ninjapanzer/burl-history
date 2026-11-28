@@ -155,4 +155,38 @@ describe "Merkle's delta writer (ADR-0063)" do
       db.merkle.consistent?.should be_true
     end
   end
+
+  # Predicted: `#ingest!` stores a received note version as a delta of the
+  # base slice B names, and a received root in full though a base is
+  # named (rule 1). `#ingest!` checks a hash against the body and list it
+  # came with and parses neither, so each received object here is a held
+  # one's body with a longer list.
+  it "takes ingest!'s base for a note, and never for a root" do
+    with_test_db do |db|
+      notes = Burl::Notes.new(db.db)
+      note = notes.create(nil, "Synced", body: mdw_lines(20))
+      db.db.using_connection { |conn| Burl::EdgeLists.flatten!(conn) }
+      base = mdw_versions(db, note.id).last.hexstring
+      list = db.merkle.edges_of(base)
+      body = db.db.scalar("SELECT body FROM objects WHERE hash = ?", base.hexbytes).as(String)
+      children = list + [list.first]
+      received = Burl::Merkle::Blob.of("note", body, children)
+      db.merkle.ingest!(received.hash, "note", body, children, base: base).should be_true
+      mdw_is_delta?(db, received.hash.hexbytes).should be_true
+      db.merkle.edges_of(received.hash).should eq(children)
+
+      # Two received roots, the second one entry longer than the first and
+      # naming it as base. Long enough that a delta would be smaller, so
+      # only rule 1 keeps the second in full.
+      root_body = db.db.scalar("SELECT body FROM objects WHERE hash = ?", db.merkle.root_hash.hexbytes).as(String)
+      first_children = db.merkle.edges_of(db.merkle.root_hash) + list
+      first = Burl::Merkle::Blob.of("root", root_body, first_children)
+      db.merkle.ingest!(first.hash, "root", root_body, first_children).should be_true
+      second_children = first_children + [received.hash]
+      second = Burl::Merkle::Blob.of("root", root_body, second_children)
+      db.merkle.ingest!(second.hash, "root", root_body, second_children, base: first.hash).should be_true
+      mdw_is_delta?(db, second.hash.hexbytes).should be_false
+      db.merkle.edges_of(second.hash).should eq(second_children)
+    end
+  end
 end

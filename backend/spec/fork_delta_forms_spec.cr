@@ -102,4 +102,32 @@ describe "Burl::Fork and list forms (ADR-0063)" do
       end
     end
   end
+
+  # Predicted: home stores its current Plan as a delta, and the fork, which
+  # names the same hash, holds it in full. Stamping home with the fork's
+  # store leaves home's rows alone: the base row stays, no full-list row
+  # joins it, and the list reads back whole.
+  it "keeps home's form when Fork.write! stamps a hash home stores as a delta" do
+    fdf_with_home do |home, plan_id|
+      stable = home.db.scalar("SELECT stable_id FROM notes WHERE title = 'Plan'").as(String)
+      versions = home.db.query_all("SELECT hash FROM objects WHERE kind = 'note' AND substr(body, instr(body, ',32:') + 4, 32) = ? ORDER BY rowid",
+        stable, as: Bytes)
+      newest, base = versions.last, versions.first
+      list = Burl::EdgeLists.resolve(home.db, newest)
+      home.db.using_connection do |conn|
+        conn.exec "DELETE FROM object_edges WHERE parent_hash = ?", newest
+        Burl::EdgeLists.store_delta!(conn, newest, list, base, Burl::EdgeLists.resolve(conn, base)).should be_true
+      end
+      with_scratch_path do |dest|
+        Burl::Fork.write!(home, plan_id, dest)
+        # The fixture fired: the fork names the same hash, in full.
+        DB.open("sqlite3:#{dest}") do |raw|
+          raw.scalar("SELECT count(*) FROM object_edges WHERE parent_hash = ? AND seq >= 0", newest).as(Int64).should eq(list.size)
+        end
+        fdf_delta_rows(home.db, newest)[0].should eq(1)
+        Burl::EdgeLists.resolve(home.db, newest).should eq(list)
+        Burl::EdgeLists.digests_to_itself?(home.db, newest).should be_true
+      end
+    end
+  end
 end

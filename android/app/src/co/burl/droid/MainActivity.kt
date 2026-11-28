@@ -1155,7 +1155,20 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         if (!opening.startsWith("ok:")) return
         opened = true
         readPaired()
+        republish(showing)
         readOnlyFor = null
+    }
+
+    // On the engine thread, after an open that showed nothing new: publish
+    // `id`'s pages again, so the engine knows where they are. An answer or
+    // a remark writes its page there, and without a publish in this open
+    // the engine refuses it ("nothing is published yet", seen on the S24,
+    // run (e)). The WebView keeps the page it has.
+    private fun republish(id: String) {
+        val held = Engine.held()
+        val rows = Engine.tree()
+        val index = publishPages(id, held, rows)
+        Log.i(TAG, "republish $id: ${index.take(120)}")
     }
 
     // The running card's words on Notebooks (p8), repainted with the strip.
@@ -1267,7 +1280,11 @@ class MainActivity : Activity(), SyncRunner.Viewer {
             return
         }
         markSynced()
-        publishAndShow()
+        // M8: on Notebooks (Sync all, a card's Sync) the list stays and
+        // redraws; it used to jump to the notebook (seen on the S24, run (e)).
+        val onList = root.getChildAt(0).let { it != null && it === listFrame }
+        publishAndShow(show = !onList)
+        if (onList) runOnUiThread { showNotebooks() }
         val before = treeBefore?.rows ?: emptyList()
         val changes = SyncWords.changed(before, tree?.rows ?: emptyList())
         record(outcome, SyncLog.entryFor(at, o, changes.map { SyncLog.Change(it.sid, it.title, it.kind.name.lowercase()) },
@@ -1277,7 +1294,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         runOnUiThread {
             showFoot(views.snackbar(SyncWords.snackTitle(home, clock), SyncWords.snackLine(o.sentAnswers, o.conflicts, changes.size),
                 if (changes.isEmpty()) null else { { openEntry(at) } }),
-                hideAfterMs = 8_000)
+                hideAfterMs = 8_000, frame = if (onList) listFrame else notebookFrame)
         }
     }
 
@@ -1570,6 +1587,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
                     if (!opening.startsWith("ok:")) { show(opening); return@execute }
                     opened = true
                     readPaired()
+                    republish(id)
                     runOnUiThread {
                         if (nb != id) return@runOnUiThread
                         readOnlyFor = null
@@ -1639,6 +1657,9 @@ class MainActivity : Activity(), SyncRunner.Viewer {
     }
 
     private fun drawNotebooks(waiting: Map<String, Pair<Int, Int>>): FrameLayout {
+        // A sync started from a chip is the line's running one too, or its
+        // card would offer Sync (seen on the S24, run (e)).
+        syncingId?.let { if (queue.running == null) queue.add(it) }
         val cards = books.ids.map { id ->
             val (answers, remarks) = waiting[id] ?: (0 to 0)
             MultiScreens.Card(book(id), pairingOf(id), syncedWords(id), answers, id == nb, remarks,
@@ -1798,7 +1819,8 @@ class MainActivity : Activity(), SyncRunner.Viewer {
 
     // On the engine thread. Runs after every open and every sync, which
     // replaces the copy, so the age is read again here.
-    private fun publishAndShow() {
+    // `show` false publishes without drawing the notebook (Notebooks stays).
+    private fun publishAndShow(show: Boolean = true) {
         val held = Engine.held()
         Log.i(TAG, "held: $held")
         pulledAt = if (held.startsWith("ok:")) CopyAge.parseHeld(held.removePrefix("ok:")) else null
@@ -1809,7 +1831,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
         Log.i(TAG, "publish: $index")
         if (!index.startsWith("ok:")) { show(index); return }
         ReaderMemory.page = index.removePrefix("ok:"); ReaderMemory.tree = tree; ReaderMemory.pulledAt = pulledAt
-        runOnUiThread { showNotebook() }
+        if (show) runOnUiThread { showNotebook() }
         load(index.removePrefix("ok:"))
         pendingLink?.let { link -> pendingLink = null; route(link) }
     }
@@ -2412,6 +2434,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
                 frame.addView(peek, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h, Gravity.BOTTOM))
                 waitingStrip = peek
                 setStripSpace(h)
+                raiseFoot()
             }
             return
         }
@@ -2467,6 +2490,7 @@ class MainActivity : Activity(), SyncRunner.Viewer {
                 answerNote = row.id
                 strip.open()
                 setStripSpace(strip.peekHeight)
+                raiseFoot()
             }
         }
     }
@@ -2475,12 +2499,28 @@ class MainActivity : Activity(), SyncRunner.Viewer {
 
     private fun footParams() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         Gravity.BOTTOM).apply {
-        setMargins(screens.dp(12), 0, screens.dp(12), screens.dp(12) + (answerStrip?.takeIf { !it.closed }?.peekHeight ?: 0))
+        setMargins(screens.dp(12), 0, screens.dp(12), screens.dp(12) + (answerStrip?.takeIf { !it.closed }?.peekHeight
+            ?: waitingStrip?.layoutParams?.height ?: 0))
     }
 
-    private fun showFoot(view: View, hideAfterMs: Long, frame: FrameLayout? = notebookFrame) {
+    // A strip that opens after the foot was shown would cover it (seen on
+    // the S24, run (e): "Synced Trips" hidden under Watering plan's answers
+    // strip). The foot moves up above the strip and in front of it.
+    private fun raiseFoot() {
+        footView?.let { it.layoutParams = footParams(); it.bringToFront(); it.translationZ = screens.dp(12).toFloat() }
+    }
+
+    // The frame on screen, Notebooks or the notebook: a foot shown from
+    // Notebooks (Sync all, a queued sync, a notebook that waits) went to the
+    // notebook's frame, off screen (seen on the S24, run (e)).
+    private fun shownFrame(): FrameLayout? =
+        (root.getChildAt(0) as? FrameLayout)?.takeIf { it === listFrame || it === notebookFrame } ?: notebookFrame
+
+    private fun showFoot(view: View, hideAfterMs: Long, frame: FrameLayout? = shownFrame()) {
         clearFoot()
         footView = view
+        // Above a sheet's panel, whose elevation would draw it over the foot.
+        view.translationZ = screens.dp(12).toFloat()
         frame?.addView(view, footParams())
         if (hideAfterMs > 0) view.postDelayed({ if (footView === view) clearFoot() }, hideAfterMs)
     }

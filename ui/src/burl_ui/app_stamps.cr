@@ -234,6 +234,28 @@ module Burl
         j.field "stamps" { j.array { @stamps_drawn.each { |s| j.string s } } }
         j.field "stamp_shader_asks" { j.array { @stamp_shader_asks.to_a.sort!.each { |s| j.string s } } }
         j.field "stamp_plays" { j.array { @stamp_plays.each { |s| j.string s } } }
+        manifest_stamp_panel(j)
+      end
+
+      # The open panel's tiles by label in grid order, "+ picture" last; the
+      # chosen tile; the line under the grid; and whether Place is on (plan
+      # 1857 PICTURE-REOPEN and PICTURE-KEYS). Null while the panel is
+      # closed. Only the pixels said any of this before.
+      private def manifest_stamp_panel(j : JSON::Builder) : Nil
+        panel = @stamp_panel
+        unless panel
+          j.field "stamp_panel", nil
+          return
+        end
+        add = "#{STAMP_ADD_PLUS} #{STAMP_ADD_WORD}"
+        j.field "stamp_panel" do
+          j.object do
+            j.field "tiles" { j.array { panel.choices.each { |c| j.string c.label }; j.string add } }
+            j.field "chosen", panel.add_tile_chosen? ? add : panel.chosen.try(&.label)
+            j.field "line", stamp_label_words(panel)
+            j.field "place", stamp_place_on?(panel) ? "on" : "grey"
+          end
+        end
       end
 
       # The `stamp-place:<shader>:<x>:<y>:<animation>:<size>[:<caption>]` step

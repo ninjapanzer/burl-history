@@ -55,6 +55,35 @@ module Burl
         say_refusal!(PictureCaps.unreadable(File.basename(path)))
       end
 
+      # The pictures stickers in this file have used, as tiles for a panel
+      # that opens again (plan 1857 PICTURE-REOPEN; Paul's answers on the
+      # "Earlier pictures" review: B, A, newest first). Newest use first,
+      # removed stickers included. burl's own are left out because they
+      # already have their tiles, and a picture whose bytes are not in the
+      # file is left out because it would draw an empty tile. A picture added
+      # but never placed has no sticker row, so it is not here.
+      private def earlier_picture_choices : Array(StampPanel::Choice)
+        pictures = Burl::PictureBytes.new(@db.db)
+        Burl::Stamps.new(@db.db).pictures_used.compact_map do |hash|
+          next if StickerPictures.for_hash(hash)
+          bytes = pictures.read(hash) || next
+          name = pictures.filename(hash) || next
+          StampPanel::Choice.new(StampPanel::PICTURE, earlier_picture_label(name, bytes), "", "once", image_hash: hash)
+        end
+      end
+
+      # The label the tile had when the picture was added
+      # (`#stamp_picture_copy`), read off the stored copy, whose name already
+      # carries the stored format's extension.
+      private def earlier_picture_label(name : String, bytes : Bytes) : String
+        stem = File.basename(name, File.extname(name))
+        if PictureCaps.format(bytes).try(&.gif?)
+          StampPictureLabel.gif(stem, GifDelays.read(bytes).try(&.frames) || 0)
+        else
+          StampPictureLabel.still(stem, bytes.size)
+        end
+      end
+
       # What is stored, under which name, and the tile's label line: a still
       # becomes its scaled copy (PNG if it has transparency, else JPEG, so
       # the name's extension follows the format); a GIF is kept as it is.

@@ -8946,3 +8946,25 @@ stamp-replay-scrolled-back	shader-feature-on,down,frame:2,stamp-place-picture:do
 stamp-replay-still	shader-feature-on,down,frame:2,stamp-place-picture:done.gif:112:80:once:3,frame:60,stamp-scroll:2	70	1280x800
 stamp-replay-below-fold	shader-feature-on,down,frame:2,stamp-place-picture:done.gif:112:400:once:3,frame:80,stamp-scroll:30	88	1280x800
 stamp-replay-below-fold-unseen	shader-feature-on,down,frame:2,stamp-place-picture:done.gif:112:400:once:3	88	1280x800
+# Plan 1857 PICTURE-REOPEN (Paul's answers on the "Earlier pictures" review:
+# B, A, newest first): the panel opens again with every picture a sticker in
+# the file has used, after burl's own and before "+ picture", newest use
+# first. The still is placed first and at the older time, so neither the
+# order they were placed in nor oldest-first puts the GIF before it.
+stamp-reopen-pictures	stamp-stickers,shader-feature-on,expand-all,down,down,down,frame:2,stamp-open,stamp-add-picture:%IMAGE%,stamp-place-now-at:2026-01-01T00:00:00.000Z,stamp-open,stamp-add-picture:%FIXTURE:side-eye.gif%,stamp-place-now-at:2026-01-02T00:00:00.000Z,stamp-open,stamp-tile:10	30	1280x800
+# Its control: a picture added and never placed has no tile when the panel
+# opens again, though it is now one of the note's attachments; nor has burl's
+# side eye, placed as a sticker, a second tile beside its own.
+stamp-reopen-unplaced	stamp-stickers,shader-feature-on,expand-all,down,down,down,frame:2,stamp-place-picture:sideeye.gif:112:136:once:3,stamp-open,stamp-add-picture:%WIDE%,stamp-cancel,stamp-open,stamp-tile:9	30	1280x800
+# Plan 1857 PICTURE-KEYS (frame pics-keys-a): Right from the last sticker
+# chooses "+ picture"; Place is grey and the line says what Enter does.
+# stamp-picture-scrolled is its no-key control.
+stamp-keys-add-tile	stamp-stickers,shader-feature-on,expand-all,down,down,down,frame:2,stamp-open,stamp-tile:9,stamp-right	30	1280x800
+# Enter on "+ picture" opens Add a picture, over the panel.
+stamp-keys-enter-browser	stamp-stickers,shader-feature-on,expand-all,down,down,down,frame:2,stamp-open,stamp-tile:9,stamp-right,stamp-place	30	1280x800
+# Its control, the same panel without the Right: Enter on "all fine" places it
+# and closes the panel.
+stamp-keys-enter-places	stamp-stickers,shader-feature-on,expand-all,down,down,down,frame:2,stamp-open,stamp-tile:9,stamp-place	30	1280x800
+# PICTURE-REOPEN: a picture whose bytes are gone from the file (its
+# attachment removed) has no tile, since it would draw an empty one.
+stamp-reopen-missing	stamp-stickers,shader-feature-on,expand-all,down,down,down,frame:2,stamp-open,stamp-add-picture:%IMAGE%,stamp-place-now-at:2026-01-01T00:00:00.000Z,remove-attachment:0,stamp-open,stamp-tile:9	30	1280x800

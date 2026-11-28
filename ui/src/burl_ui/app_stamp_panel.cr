@@ -56,6 +56,7 @@ module Burl
       STAMP_CAPTION_HINT  = "optional, up to 60 letters"
       STAMP_ADD_PLUS      = "+"
       STAMP_ADD_WORD      = "picture"
+      STAMP_ADD_ENTER     = "Enter opens the browser"
 
       def stamp_panel : StampPanel?
         @stamp_panel
@@ -101,12 +102,14 @@ module Burl
       # starters (item 7 A, Paul 2026-11-27: their tiles run at once, even in
       # a file whose shaders are not enabled, because they are burl's own
       # code and not the file's). Placing a starter copies it into the file.
+      # Then burl's picture stickers, and last the pictures this file's
+      # stickers have used (PICTURE-REOPEN), just before "+ picture".
       private def stamp_choices : Array(StampPanel::Choice)
         names = shader_icons_enabled? ? @shader_sources.keys.select { |name| icon_shader(name) } : [] of String
         own = StickerShaders::ALL.keys.select { |name| names.includes?(name) }
         files = (own + (names - own).sort!).map { |name| stamp_choice(name, false) }
         starters = StickerShaders::ALL.keys.reject { |name| @shader_sources.has_key?(name) }
-        files + starters.map { |name| stamp_choice(name, true) } + bundled_picture_choices
+        files + starters.map { |name| stamp_choice(name, true) } + bundled_picture_choices + earlier_picture_choices
       end
 
       # burl's picture stickers (`StickerPictures`), after the shader ones:
@@ -227,7 +230,7 @@ module Burl
         panel.visible.each_with_index do |index, slot|
           x, y, w, h = StampPanelLayout.tile(px, py, slot)
           if panel.add_tile?(index)
-            draw_stamp_add_tile(x, y, w, h)
+            draw_stamp_add_tile(x, y, w, h, panel.add_tile_chosen?)
             next
           end
           chosen = index == panel.selected
@@ -238,20 +241,35 @@ module Burl
           paint_stamp(choice.shader, choice.image_hash, choice.default_caption, key, "perpetual",
             x + (w - STAMP_TILE_PICTURE) // 2, y + 6, STAMP_TILE_PICTURE, choice.starter)
         end
-        if choice = panel.chosen
-          more = panel.more_below
-          tail = more > 0 ? " - #{more} more below (scroll)" : ""
-          words = choice.starter ? "#{choice.label} - #{STAMP_STARTER_NOTE}#{tail}" : "#{choice.label}#{tail}"
+        if words = stamp_label_words(panel)
           stamp_caption_lines(words, StampPanelLayout::W - 2 * StampPanelLayout::PAD).each_with_index do |line, i|
             draw_text(line, px + StampPanelLayout::PAD, StampPanelLayout.caption_y(py) + i * 11, 11, Chrome.hint)
           end
         end
       end
 
+      # The line under the grid: the chosen sticker's label, or what Enter
+      # does on "+ picture" (frame pics-keys-a), then how many tiles are
+      # below. Nil when nothing is chosen.
+      private def stamp_label_words(panel : StampPanel) : String?
+        more = panel.more_below
+        tail = more > 0 ? " - #{more} more below (scroll)" : ""
+        return "#{STAMP_ADD_PLUS} #{STAMP_ADD_WORD} - #{STAMP_ADD_ENTER}#{tail}" if panel.add_tile_chosen?
+        choice = panel.chosen || return
+        choice.starter ? "#{choice.label} - #{STAMP_STARTER_NOTE}#{tail}" : "#{choice.label}#{tail}"
+      end
+
+      # Place is blue while there is a sticker to place, and grey on "+
+      # picture" (frame pics-keys-a), where `#stamp_place!` does nothing.
+      private def stamp_place_on?(panel : StampPanel) : Bool
+        !panel.chosen.nil?
+      end
+
       # The "+ picture" tile (frame pic-1-tile): a dashed blue edge, a plus
-      # and the word.
-      private def draw_stamp_add_tile(x : Int32, y : Int32, w : Int32, h : Int32) : Nil
-        Raylib.draw_rectangle(x, y, w, h, STAMP_TILE)
+      # and the word, on the chosen fill when the arrow keys rest on it
+      # (frame pics-keys-a).
+      private def draw_stamp_add_tile(x : Int32, y : Int32, w : Int32, h : Int32, chosen : Bool) : Nil
+        Raylib.draw_rectangle(x, y, w, h, chosen ? STAMP_CHOSEN : STAMP_TILE)
         draw_dashed_outline(x, y, w, h, STAMP_CHOSEN_EDGE)
         draw_text(STAMP_ADD_PLUS, x + (w - measure_text(STAMP_ADD_PLUS, 22)) // 2, y + 12, 22, STAMP_CHOSEN_EDGE)
         draw_text(STAMP_ADD_WORD, x + (w - measure_text(STAMP_ADD_WORD, 11)) // 2, y + 40, 11, STAMP_CHOSEN_EDGE)
@@ -334,7 +352,7 @@ module Burl
         text = panel.size_cells.to_s
         draw_text(text, px + pad + StampPanelLayout::STEP_W + (StampPanelLayout::GROUP_W - 2 * StampPanelLayout::STEP_W - 6 - measure_text(text, STAMP_TEXT)) // 2,
           StampPanelLayout.numbers_y(py) + 19, STAMP_TEXT, Chrome.ink)
-        stamp_button(StampPanelLayout.place(px, py), "Place", true)
+        stamp_button(StampPanelLayout.place(px, py), "Place", stamp_place_on?(panel))
         stamp_button(StampPanelLayout.cancel(px, py), "Cancel")
       end
 
@@ -439,6 +457,7 @@ module Burl
         when "stamp-open"                                                then open_stamp_panel!
         when "stamp-stickers"                                            then install_stickers_for_scenario!
         when "stamp-place-now"                                           then stamp_place!
+        when .starts_with?("stamp-place-now-at:")                        then stamp_place!(step[19..])
         when "stamp-cancel"                                              then close_stamp_panel!
         when "stamp-browse-picture"                                      then open_picture_browser!
         when .starts_with?("stamp-add-picture:")                         then add_stamp_picture!(step[18..])
@@ -476,6 +495,11 @@ module Burl
           panel.nudge_size!(step[11..].to_i - panel.size_cells)
         when .starts_with?("stamp-plays:")
           (@stamp_panel || raise "stamp-plays: the panel is not open").animation = step[12..]
+        when "stamp-left", "stamp-right", "stamp-up", "stamp-down", "stamp-place"
+          # The verbs the panel's arrow keys and Enter fire (StampKeys), by
+          # the same `@actions` entry. Their names start "stamp-", so they
+          # arrive here and not at the step runner's action table.
+          @actions[step].call
         else
           raise "unknown stamp step #{step}"
         end

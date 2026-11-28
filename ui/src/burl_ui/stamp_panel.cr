@@ -68,6 +68,12 @@ module Burl
         index == add_tile
       end
 
+      # Whether the arrow keys rest on "+ picture" (frame pics-keys-a), so
+      # Enter opens the browser and Place does nothing. `chosen` is nil then.
+      def add_tile_chosen? : Bool
+        !@choices.empty? && @selected == add_tile
+      end
+
       def rows : Int32
         (tiles + COLUMNS - 1) // COLUMNS
       end
@@ -85,26 +91,29 @@ module Burl
         Math.max(0, tiles - (@scroll_row + VISIBLE_ROWS) * COLUMNS)
       end
 
-      # Choose tile `index`: scrolls it into view, and takes the sticker's
-      # own way of playing, because that is what its caption promised.
+      # Choose tile `index`, "+ picture" included: scrolls it into view, and
+      # takes the sticker's own way of playing, because that is what its
+      # caption promised. "+ picture" has no way of playing, so the last one
+      # stays.
       def select!(index : Int32) : Nil
         return if @choices.empty?
-        index = index.clamp(0, @choices.size - 1)
+        index = index.clamp(0, add_tile)
         return if index == @selected
         @selected = index
-        @animation = @choices[index].animation
+        @animation = @choices[index].animation unless add_tile?(index)
         row = index // COLUMNS
         @scroll_row = row if row < @scroll_row
         @scroll_row = row - VISIBLE_ROWS + 1 if row >= @scroll_row + VISIBLE_ROWS
       end
 
       # Arrow keys: a step across or down the grid. Stops at the ends, and
-      # a step down from a short last row lands on the last tile.
+      # a step down into a short last row lands on its last tile. The last
+      # tile is "+ picture" (PICTURE-KEYS, frame pics-keys-a).
       def move!(dcol : Int32, drow : Int32) : Nil
         return if @choices.empty?
         target = @selected + dcol + drow * COLUMNS
-        if drow > 0 && target >= @choices.size && @selected // COLUMNS < rows - 1
-          target = @choices.size - 1
+        if drow > 0 && target > add_tile && @selected // COLUMNS < rows - 1
+          target = add_tile
         end
         select!(target)
       end

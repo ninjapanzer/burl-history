@@ -102,15 +102,28 @@ module Burl
       end
 
       # Place and Enter (ruling d): the chosen sticker in the middle of the
-      # visible page, and the panel closes, as after a drop.
-      def stamp_place! : Nil
+      # visible page, and the panel closes, as after a drop. With "+ picture"
+      # chosen there is no sticker, so Place does nothing (frame
+      # pics-keys-a). `at` pins the sticker's time, for a scenario.
+      def stamp_place!(at : String? = nil) : Nil
         panel = @stamp_panel || return
         chosen = panel.chosen || return
         side = panel.size_cells * ROW_HEIGHT
         sx, sy = StampDrop.middle(stamp_page_rect, side)
         x8, y8 = StampPage.spot(sx, sy, @body_pane_x, body_text_top, stamp_scroll_px, ROW_HEIGHT)
         close_stamp_panel! if stamp_pin!(chosen.shader, chosen.starter, panel.animation, panel.size_cells, x8, y8,
-                                chosen.image_hash, stamp_caption_text || chosen.default_caption)
+                                chosen.image_hash, stamp_caption_text || chosen.default_caption, at)
+      end
+
+      # Enter: Place, or the browser when the arrow keys rest on "+ picture"
+      # (PICTURE-KEYS, frame pics-keys-a). The Place button is not Enter:
+      # it stays grey and does nothing there.
+      def stamp_enter! : Nil
+        if @stamp_panel.try(&.add_tile_chosen?)
+          open_picture_browser!
+        else
+          stamp_place!
+        end
       end
 
       # Writes a new sticker at (`x8`, `y8`). A starter is copied into the
@@ -119,7 +132,8 @@ module Burl
       # A picture sticker carries its picture's hash and installs nothing;
       # any sticker carries the caption typed in the panel.
       private def stamp_pin!(shader : String, starter : Bool, animation : String, size : Int32,
-                             x8 : Int32, y8 : Int32, image_hash : String? = nil, caption : String? = nil) : Bool
+                             x8 : Int32, y8 : Int32, image_hash : String? = nil, caption : String? = nil,
+                             at : String? = nil) : Bool
         note = @body_note_id || return false
         if image_hash
           if starter && (sticker = StickerPictures.for_hash(image_hash))
@@ -128,7 +142,7 @@ module Burl
         elsif starter && !install_starter!(shader)
           return false
         end
-        Burl::Stamps.new(@db.db).place(note, shader, x8, y8, animation, size, image_hash: image_hash, caption: caption)
+        Burl::Stamps.new(@db.db).place(note, shader, x8, y8, animation, size, image_hash: image_hash, caption: caption, at: at)
         true
       rescue Burl::Stamps::Error
         false

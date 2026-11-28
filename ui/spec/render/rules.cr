@@ -955,6 +955,13 @@ class Manifest
   # Each page sticker the frame drew, as "<shader> playing" or "<shader>
   # resting" (plan 1857 REPLAY). Nil before the field existed.
   getter stamp_plays : Array(String)?
+  # The open sticker panel: its tiles by label, the chosen tile, the line
+  # under the grid and Place's state (plan 1857 PICTURE-REOPEN and
+  # PICTURE-KEYS). Nil while the panel is closed, and nil with
+  # `stamp_panel_present` false before the field existed, so a rule about
+  # the panel fails on an old frame.
+  getter stamp_panel : Hash(String, JSON::Any)?
+  getter? stamp_panel_present : Bool = false
   # What the open file pins (ADR-0040, #49), key => value as text. Empty
   # for a file with no pins and for a manifest that predates the field;
   # `pinned <key> none` on the second still fails because the `pinned`
@@ -1340,6 +1347,8 @@ class Manifest
     @stamps = j["stamps"]?.try(&.as_a?).try(&.map(&.as_s))
     @stamp_shader_asks = j["stamp_shader_asks"]?.try(&.as_a?).try(&.map(&.as_s))
     @stamp_plays = j["stamp_plays"]?.try(&.as_a?).try(&.map(&.as_s))
+    @stamp_panel_present = !j["stamp_panel"]?.nil?
+    @stamp_panel = j["stamp_panel"]?.try(&.as_h?)
     @settings = {} of String => String
     j["settings"]?.try(&.as_h.each { |k, v| @settings[k] = v.raw.to_s })
     @settings_pinned = {} of String => String
@@ -4073,6 +4082,35 @@ class Rules
         plays_got = "none" if plays_got == ""
         check "stamp_plays: expected #{plays_want}, got #{plays_got.inspect}" do
           plays_got == plays_want
+        end
+      when "stamp_tiles_end", "stamp_chosen", "stamp_line", "stamp_place"
+        # About the open sticker panel (plan 1857 PICTURE-REOPEN and
+        # PICTURE-KEYS); each fails while the panel is closed.
+        # `stamp_tiles_end <label> | <label> ...` -- the grid's last tiles,
+        #   in grid order, "+ picture" the last of them. " | " separates,
+        #   because a GIF's label holds a comma.
+        # `stamp_chosen <label>` -- the chosen tile, "+ picture" included.
+        # `stamp_line <text>` -- the line under the grid, as words before
+        #   they are broken to fit.
+        # `stamp_place on|grey` -- whether Place is the blue button.
+        panel_want = line.split(' ', 2)[1]? || ""
+        panel = @manifest.stamp_panel
+        panel_got = case parts[0]
+                    when "stamp_tiles_end"
+                      tiles = panel.try(&.["tiles"]?).try(&.as_a.map(&.as_s))
+                      n = panel_want.split(" | ").size
+                      tiles.try { |t| t.size >= n ? t.last(n).join(" | ") : t.join(" | ") }
+                    when "stamp_chosen" then panel.try(&.["chosen"]?).try(&.as_s?)
+                    when "stamp_line"   then panel.try(&.["line"]?).try(&.as_s?)
+                    else                     panel.try(&.["place"]?).try(&.as_s?)
+                    end
+        check "#{parts[0]}: expected #{panel_want.inspect}, got #{panel_got.inspect}#{panel ? "" : " (the panel is not open)"}" do
+          panel_got == panel_want
+        end
+      when "stamp_panel"
+        # `stamp_panel closed` -- no sticker panel is open in this frame.
+        check "stamp_panel: expected closed, got #{@manifest.stamp_panel_present? ? "open" : "no stamp_panel field"}" do
+          @manifest.stamp_panel_present? && @manifest.stamp_panel.nil?
         end
       when "stamp_shader_asked"
         # `stamp_shader_asked <name> yes|no` -- whether the sticker path ever

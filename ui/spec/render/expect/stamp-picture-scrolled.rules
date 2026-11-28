@@ -22,3 +22,8 @@ forced_repaints >0
 rect_fill 883 508 8 6 FAFAFA
 rect_fill 923 508 8 6 FAFAFA
 rect_fill 963 508 8 6 FAFAFA
+
+# Plan 1857 PICTURE-KEYS, the no-key control for stamp-keys-add-tile: "all
+# fine" is chosen and Place is blue.
+stamp_chosen all fine
+stamp_place on

@@ -103,6 +103,40 @@ describe "Burl::Fork and list forms (ADR-0063)" do
     end
   end
 
+  # Predicted: a fork file that stores a version as a delta, which no
+  # build writes today but a file can hold, is adopted in that form: the
+  # base row and the copied run cross to home, and the list reads back
+  # whole and hashes to its object. The delta is written into the built
+  # fork directly, as a version of its Plan with one entry added.
+  it "copies a delta the fork file holds, and home reads the same list" do
+    fdf_with_home do |home, plan_id|
+      with_scratch_path do |dest|
+        built = Burl::Fork.build_only!(home, plan_id, dest)
+        delta, wanted = DB.open("sqlite3:#{dest}") do |raw|
+          stable = raw.scalar("SELECT stable_id FROM notes WHERE title = 'Plan'").as(String)
+          base = raw.query_one("SELECT hash FROM objects WHERE kind = 'note' AND substr(body, instr(body, ',32:') + 4, 32) = ?", stable, as: Bytes)
+          body = raw.query_one("SELECT body FROM objects WHERE hash = ?", base, as: String)
+          base_list = Burl::EdgeLists.resolve(raw, base)
+          list = base_list + [base_list.first]
+          hash = Burl::Merkle.bin(Burl::Merkle::Blob.of("note", body, list.map { |b| Burl::Merkle.hex(b) }).hash)
+          raw.exec "INSERT INTO objects (hash, kind, size, body) VALUES (?, 'note', ?, ?)", hash, body.bytesize, body
+          raw.exec "INSERT INTO object_edges (parent_hash, seq, child_hash) VALUES (?, -1, ?)", hash, base
+          raw.exec "INSERT INTO edge_copies (parent_hash, seq, base_seq, len) VALUES (?, 0, 0, ?)", hash, base_list.size.to_i64
+          raw.exec "INSERT INTO object_edges (parent_hash, seq, child_hash) VALUES (?, 1, ?)", hash, base_list.first
+          # The fixture fired: the fork reads the delta as the list.
+          Burl::EdgeLists.resolve(raw, hash).should eq(list)
+          Burl::EdgeLists.digests_to_itself?(raw, hash).should be_true
+          {hash, list}
+        end
+        home.db.scalar("SELECT count(*) FROM objects WHERE hash = ?", delta).as(Int64).should eq(0)
+        Burl::Fork.adopt!(home, built.copy_id, dest)
+        fdf_delta_rows(home.db, delta).should eq({1_i64, 1_i64})
+        Burl::EdgeLists.resolve(home.db, delta).should eq(wanted)
+        Burl::EdgeLists.digests_to_itself?(home.db, delta).should be_true
+      end
+    end
+  end
+
   # Predicted: home stores its current Plan as a delta, and the fork, which
   # names the same hash, holds it in full. Stamping home with the fork's
   # store leaves home's rows alone: the base row stays, no full-list row

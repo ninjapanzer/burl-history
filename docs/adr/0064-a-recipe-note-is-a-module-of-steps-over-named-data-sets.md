@@ -111,15 +111,15 @@ Meta lines sit directly under a header, before the first step.
 | `Verb:` | `Doc: <text>`, then one `<slot>: <meaning>` line per slot |
 | `Example:` | none |
 
-Paul on the recipe's description: *"lets go with Docs as thats whate have already"*, so `Doc:` is the one description keyword for both recipes and verbs. On the schedule: *"I do like the Schedule: sibling to Recipe: and Description"*, so `Schedule:` replaces today's `When` line, with the same three rules: `a day starts`, `every <day> [at HH:MM]`, and `cron "<expr>"`. `Skip if missed` stays as ADR-0061 defined it. A verb's `Doc:` and slot lines stay required and linted (Paul, review 1483 item 2: *"required and linted"*).
+Paul on the recipe's description: *"lets go with Docs as thats whate have already"*, so `Doc:` is the one description keyword for both recipes and verbs. On the schedule: *"I do like the Schedule: sibling to Recipe: and Description"*, so `Schedule:` replaces today's `When` line, with the same three rules: `a day starts`, `every <day> [at HH:MM]`, and `cron "<expr>"`. `Skip if missed` stays as ADR-0061 defined it. A verb's `Doc:` and slot lines stay required and linted (review 1483, where Paul chose the option "A Doc: line under the Verb: line and one line per slot, required and linted").
 
 ### 3. Steps
 
 A step is a verb's pattern with each slot filled by one value, optionally followed by `as <name>`.
 
-**Keywords carry no meaning.** Paul answered *"1 yes"* to the statement *"`Given`, `When`, `Then` and `And` are optional and ignored"*. A step may start with any of them, and it reads as the step after the word. Conditions are their own words (section 7) and assertions are their own step (section 8).
+**Keywords carry no meaning.** Paul answered *"1 yes"* to burl-coordinator's statement on plan 430 that "`Given`, `When`, `Then` and `And` are optional and ignored". A step may start with any of them, and it reads as the step after the word. Conditions are their own words (section 7) and assertions are their own step (section 8).
 
-**Binding is by `as`, once.** *"A scope is an ordinary step whose result is a set, named with `as` (`Tasks of [[Inbox]] as tasks`)"*, ruled by the same *"1 yes"*. A name is bound once per block, and binding it again is an error, as it is today. That is Erlang's single assignment.
+**Binding is by `as`, once.** The same *"1 yes"* accepted the statement that "a scope is an ordinary step whose result is a set, named with `as` (`Tasks of [[Inbox]] as tasks`)". A name is bound once per block, and binding it again is an error, as it is today. That is Erlang's single assignment.
 
 **A value is one of these:**
 
@@ -152,7 +152,7 @@ A data set comes from one of three places:
 - **A native collection**: the tasks of a todo.txt note, the rows of a markdown table note, and later perhaps a note's checkbox items or child notes.
 - **Another set**, through a step that filters, maps or subtracts, such as `Tasks of home not in [[Filed]] as fresh`.
 
-**A set action is one step.** Paul's ruling, as recorded on plan 430: *"A set action is one step, so it fails or succeeds as one step, and step-through and undo treat it as one step. The template step given a set makes one note per row because it is a set action, not because of a loop."*
+**A set action is one step.** burl-coordinator recorded what that ruling means on plan 430: "A set action is one step, so it fails or succeeds as one step, and step-through and undo treat it as one step. The template step given a set makes one note per row because it is a set action, not because of a loop."
 
 **Lists first, and code as data.** Paul on "lisping": *"yes 1 and by definition 2"*. Data sets are lists that steps transform and pass on by name. Recipes and verbs are notes, so a recipe can read, write or generate recipes and verbs. A recipe that writes a recipe or verb note un-accepts what it wrote, because acceptance hashes the text, so generated code never runs until a person accepts it on their machine.
 
@@ -175,7 +175,7 @@ The linter checks every call against the clauses' patterns and marks:
 - a call that two clauses match, which is an ambiguous kind (open point 2);
 - a clause that can never be chosen, because an earlier clause takes the same kinds.
 
-Today's rule that a verb note may not take a built-in's name stays (Paul, 2026-10-15: *"No, it's a lint error"*): a clause cannot extend a built-in.
+Today's rule that a verb note may not take a built-in's name stays (Paul, 2026-10-15, choosing the option "No, it's a lint error"): a clause cannot extend a built-in.
 
 ### 6. Background
 
@@ -183,7 +183,7 @@ Today's rule that a verb note may not take a built-in's name stays (Paul, 2026-1
 
 ### 7. Conditions
 
-Paul: *"when is also a conditional to me so a when to execute can also conditionall be a skip if and then a logical clause"*, then ruled that *"Conditions are their own words (`Skip if <clause>`, perhaps `Only if <clause>`)"*. Today's `Skip if missed` is one case of `Skip if <clause>`. Where a condition may be written and what a clause can say are open point 4.
+Paul: *"when is also a conditional to me so a when to execute can also conditionall be a skip if and then a logical clause"*, then answered *"1 yes"* to burl-coordinator's statement on plan 430 that "Conditions are their own words (`Skip if <clause>`, perhaps `Only if <clause>`)". Today's `Skip if missed` is one case of `Skip if <clause>`. Where a condition may be written and what a clause can say are open point 4.
 
 ### 8. Examples
 
@@ -285,7 +285,7 @@ A quoted value fits several kinds today: `"a.png"` is text and is also a filenam
 
 - *Cost:* none in the linter.
 - *Buys:* no marks at all, and order is the rule.
-- *Fails:* moving a block up or down the note changes which clause a call runs, with no mark, so a tidy-up edit changes behavior. It also overrides Paul's ruling that the linter marks *"a call that two clauses match (an ambiguous kind)"*.
+- *Fails:* moving a block up or down the note changes which clause a call runs, with no mark, so a tidy-up edit changes behavior. It also overrides Paul's ruling that *"the linter can then address arity on the binding pattern"*, which plan 430 records as marking "a call that two clauses match (an ambiguous kind)".
 
 Recommended: **A**, because it marks only the calls that are ambiguous to a person reading them.
 
@@ -387,7 +387,7 @@ Recommended: **A**, because the record of what was processed should be something
 
 ### 8. How a set step shows in step-through and undo
 
-Paul ruled that *"step-through and undo treat it as one step"*. What is open is how the one step is shown, and what a failure part-way through a set leaves.
+Under Paul's ruling that a set action is one step, plan 430 records that "step-through and undo treat it as one step". What is open is how the one step is shown, and what a failure part-way through a set leaves.
 
 **A. One record, its changes grouped by item, and a set step writes all or nothing (recommended).** Step-through pauses once before and once after the step. Its bindings show a set as its count and its first items, openable to the rest. Its changes are listed under each item. A set step runs inside one write, so a failure on any item leaves nothing of that step written, and the run stops there.
 

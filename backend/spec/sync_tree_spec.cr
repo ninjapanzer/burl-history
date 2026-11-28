@@ -207,6 +207,13 @@ describe "a whole-notebook pull by diff" do
           st_body(fetched, "Log").should eq(st_body(home, "Log"))
           rows = fetched.merkle.roots.map { |r| {r.name, r.hash, r.created_at} }.to_set
           tree.roots.each { |r| rows.should contain({r.name, r.hash, r.created_at}) }
+          # And nothing but home's rows and its live row: no row the
+          # rebuild wrote for itself, and none of the desk's own.
+          homes = home.merkle.roots.map { |r| {r.name, r.hash, r.created_at} }.to_set
+          fetched.merkle.roots.reject(&.kind.==("live")).each do |r|
+            homes.should contain({r.name, r.hash, r.created_at})
+          end
+          fetched.db.scalar("SELECT count(*) FROM shortcuts").as(Int64).should eq(0)
         ensure
           fetched.close
         end

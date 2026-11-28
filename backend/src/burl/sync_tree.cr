@@ -173,13 +173,20 @@ module Burl
       end
     end
 
-    # Rebuilds home at `destination` from `tree` and the objects `source`
-    # holds, so `merge` can drain it as it drains a whole snapshot: home's
-    # live tree checked out, the wanted roots and the plan's carried rows
-    # under home's own names and times, home's copy row, and a marker
-    # naming the home roots the file carries. Attachment bytes are reused
-    # from `source` by content hash, or asked of `fetch`. Returns the
-    # file's size. A failure leaves no file behind.
+    # Rebuilds home at `destination` from `tree` and `source`, so `merge`
+    # can drain it as it drains a whole snapshot. The file starts as a
+    # snapshot of `source`, which already holds every object home did not
+    # send, and is checked out to home's live tree, which rewrites only the
+    # notes that differ. Its root rows are then exactly the wanted roots
+    # and the plan's carried rows, under home's own names and times, and
+    # its live row; it carries home's copy row and a marker naming the
+    # home roots it carries. Attachment bytes are reused from `source` by
+    # content hash, or asked of `fetch`. Returns the file's size. A failure
+    # leaves no file behind.
+    #
+    # Built fresh instead, object by object, the file took 104 s on a
+    # `.backup` copy of burl.burl, against 3 s for home to answer (measured
+    # 2026-11-28, release build of be8054e4e, laptop).
     def self.rebuild!(source : Database, tree : Tree, plan : PullPlan, destination : String,
                       & : String -> Bytes) : Int64
       raise Error.new("#{destination} already exists") if File.exists?(destination)
@@ -190,15 +197,16 @@ module Burl
         raise Error.new("attachment #{hash} arrived as #{got}") unless got == hash
         bytes[hash] = found
       end
-      dest = Database.create(destination)
+      source.publish_snapshot_to(destination)
+      dest = Database.open(destination)
       begin
-        fill!(dest, source, tree, plan)
+        fill!(dest, tree, plan)
         live = Live.new("", tree.live, [] of WireObject, tree.notes, tree.retired, tree.identity)
         Checkout.revert!(dest, PULLED_LIVE, DeviceId.current) do |conn|
           match_attachments!(conn, live, bytes)
           copy_rows!(conn, live)
         end
-        dest.db.exec "DELETE FROM merkle_roots WHERE name = ?", PULLED_LIVE
+        only_home_rows!(dest, plan.carried + tree.roots)
         dest.save
       rescue ex
         dest.close
@@ -209,21 +217,41 @@ module Burl
       File.size(destination)
     end
 
-    # The objects, root rows, copy row and marker of a rebuilt file, in one
-    # write.
-    private def self.fill!(dest : Database, source : Database, tree : Tree, plan : PullPlan) : Nil
+    # Drops every root row a rebuilt file wrote for itself: the checkout's
+    # pin, the history row naming the tree it replaced, and the checkpoint
+    # naming the new live tree, so its rows are home's and its live row.
+    # The replaced tree is the desk's own live tree, under the file's clock:
+    # left in, the drain's base search could take it as a tree both sides
+    # converged on, and the desk's edits would read as never made
+    # (`sync_tree_spec.cr`, "base").
+    private def self.only_home_rows!(dest : Database, rows : Array(RootRow)) : Nil
+      keep = rows.map(&.name).to_set
       WriteTransaction.open(dest.db) do |conn|
+        conn.query_all("SELECT name FROM merkle_roots WHERE name <> ?", Merkle::LIVE_ROOT, as: String).each do |name|
+          conn.exec "DELETE FROM merkle_roots WHERE name = ?", name unless keep.includes?(name) # rule:onlyhome
+        end
+      end
+    end
+
+    # The objects, root rows, copy row and marker of a rebuilt file, in one
+    # write. The file starts as the desk's snapshot, so its own roots,
+    # copy rows, sync records and shortcuts go first: shortcuts stay on the
+    # machine that made them, and a drain copies theirs onto every note it
+    # brings in.
+    private def self.fill!(dest : Database, tree : Tree, plan : PullPlan) : Nil
+      WriteTransaction.open(dest.db) do |conn|
+        conn.exec "DELETE FROM merkle_roots WHERE name <> ?", Merkle::LIVE_ROOT
+        {"published_copies", "sync_peer_roots", "sync_peers", "shortcuts"}.each { |t| conn.exec "DELETE FROM #{t}" }
         merkle = Merkle.new(conn)
-        from = source.merkle
         # In the order home walked them: a list delta's base and an
-        # object's children always come earlier, or are held here.
+        # object's children always come earlier, or are in the snapshot.
         tree.objects.each do |object|
-          object.base.try { |base| copy_held!(merkle, from, base) }
           children = expand(merkle, object)
-          children.each { |child| copy_held!(merkle, from, child) }
+          children.each do |child|
+            raise Error.new("#{child} neither arrived nor is held here") unless merkle.object_kind(child)
+          end
           merkle.ingest!(object.hash, object.kind, object.body, children, base: object.base)
         end
-        plan.carried.each { |row| copy_held!(merkle, from, row.hash) }
         rows = plan.carried + tree.roots
         rows.each do |row|
           conn.exec(<<-SQL, row.name, Merkle.bin(row.hash), row.kind, row.created_at)

@@ -607,4 +607,71 @@ describe "the up direction by diff" do
       home.db.scalar("SELECT count(*) FROM imports").as(Int64).should eq(before)
     end
   end
+
+  # The fourth break pass, on 6f31e75bf.
+
+  # L1: sent ordinals are paired with a note's lines by position, so ones
+  # that do not ascend in the tree's order would sort the rows against the
+  # note's hash. Predicted: a note's sent ordinals reversed are refused.
+  it "refuses sent ordinals that do not ascend in the tree's order" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      Burl::Notes.new(engine.db.db).append_body(id, "phone line")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      ords = up.ordinals.find! { |o| o.lines.size >= 2 }
+      keys = ords.lines.map(&.[1]).reverse
+      reversed = ords.lines.map_with_index { |(sid, _), i| {sid, keys[i]} }
+      forged = up.copy_with(ordinals: up.ordinals.map { |o| o.stable_id == ords.stable_id ? o.copy_with(lines: reversed) : o })
+      pin = Burl::SyncExchange.ingest_up!(home, forged)
+      begin
+        expect_raises(Burl::SyncExchange::Error, /ascend/) { Burl::Import.apply_objects!(home, forged, "sender") }
+      ensure
+        Burl::SyncExchange.release_up!(home, pin)
+      end
+    end
+  end
+
+  # L2: a run that is not two numbers, or overflows, raised past the down
+  # path's caller. Predicted: on a phone applying home's payload, "=x:1"
+  # and "=2147483647:1" are each the payload's error.
+  it "refuses a malformed run on the down path as the payload's error" do
+    su_phone do |_home, engine, _stable_id|
+      base = engine.db.merkle.root_hash
+      ["=x:1", "=2147483647:1", "=1"].each do |run|
+        object = Burl::SyncExchange::WireObject.new("cd" * 32, "root", "x", [run], base)
+        payload = Burl::SyncExchange::Payload.new([] of Burl::SyncExchange::Version, [object])
+        expect_raises(Burl::SyncExchange::Error) { Burl::SyncExchange.apply!(engine.db, payload) }
+      end
+    end
+  end
+
+  # NIT 4, on master before this lane: a copy file's ordinal that is not
+  # TEXT failed the drain's read with a type error, a 500 at /receive.
+  # Predicted: it refuses the drain.
+  it "refuses a copy file whose ordinal is not text" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      key = engine.db.db.query_one("SELECT ordinal FROM blocks WHERE note_id = ? ORDER BY ordinal LIMIT 1", id, as: String)
+      with_scratch_path do |copy|
+        engine.db.publish_snapshot_to(copy)
+        # The crafted file: blocks without STRICT, so a BLOB can sit there.
+        raw = DB.open("sqlite3://#{copy}")
+        begin
+          raw.exec "PRAGMA writable_schema = ON"
+          raw.exec "UPDATE sqlite_schema SET sql = replace(sql, ') STRICT', ')') WHERE name = 'blocks'"
+        ensure
+          raw.close
+        end
+        raw = DB.open("sqlite3://#{copy}")
+        begin
+          raw.exec "UPDATE blocks SET ordinal = X'41' WHERE note_id = ? AND ordinal = ?", id, key
+          raw.scalar("SELECT typeof(ordinal) FROM blocks WHERE note_id = ? AND ordinal = X'41'", id).should eq("blob")
+        ensure
+          raw.close
+        end
+        expect_raises(Burl::Import::Refused, /ordinal/) { Burl::Import.apply!(home, copy, origin: "sender") }
+      end
+    end
+  end
 end

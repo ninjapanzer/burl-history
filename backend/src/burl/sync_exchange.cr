@@ -455,13 +455,23 @@ module Burl
       # at most its own entries plus its base's. A longer one is refused
       # before it is built: runs repeating a whole base allocate their count
       # times its length (the third break pass on 3ac53a8a7). Both
-      # directions read lists through here.
+      # directions read lists through here. A list naming one child twice
+      # cannot use the bound to grow either: a block's hash covers its
+      # stable id, so no note lists the same block twice (the fourth pass,
+      # NIT 3).
       bound = object.list.size + base_list.size
       children = [] of String
       object.list.each do |entry|
         if entry.starts_with?(COPY_PREFIX)
-          start, count = entry[1..].split(':').map(&.to_i)
-          raise Error.new("#{object.hash}: run #{entry} is outside its base") if start < 0 || count < 1 || start + count > base_list.size
+          start, count = begin
+            parts = entry[1..].split(':').map(&.to_i)
+            raise Error.new("#{object.hash}: run #{entry} is not two numbers") unless parts.size == 2
+            # Checked as a sum here, so an overflow is the run's error.
+            raise Error.new("#{object.hash}: run #{entry} is outside its base") if parts[0] < 0 || parts[1] < 1 || parts[0] + parts[1] > base_list.size
+            {parts[0], parts[1]}
+          rescue ex : ArgumentError | OverflowError # rule:runparse
+            raise Error.new("#{object.hash}: run #{entry} is not two numbers: #{ex.message}")
+          end
           if children.size + count > bound # rule:runbound
             raise Error.new("#{object.hash}: its list would be longer than its #{object.list.size} entries and its base's #{base_list.size}")
           end

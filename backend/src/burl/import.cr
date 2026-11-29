@@ -2520,8 +2520,17 @@ module Burl
       {"blocks", "guidance_blocks"}.each do |table|
         next unless conn.query_one?("SELECT 1 FROM theirs.sqlite_master WHERE type = 'table' AND name = ?", table, as: Int32)
         keys = Hash(String, Array(String)).new { |h, k| h[k] = [] of String }
-        conn.query("SELECT n.stable_id, b.ordinal FROM theirs.#{table} b JOIN theirs.notes n ON n.id = b.note_id") do |rs|
-          rs.each { keys[rs.read(String)] << rs.read(String) }
+        # Read through typeof: a crafted file's table can hold a BLOB or a
+        # number where an ordinal belongs, which a typed read raised on as a
+        # 500 (the fourth break pass on 6f31e75bf, NIT 4).
+        conn.query("SELECT n.stable_id, typeof(b.ordinal), CAST(b.ordinal AS TEXT) FROM theirs.#{table} b JOIN theirs.notes n ON n.id = b.note_id") do |rs|
+          rs.each do
+            sid, kind, text = rs.read(String), rs.read(String), rs.read(String?)
+            unless kind == "text" && text # rule:ordinaltext
+              raise Refused.new("the source's note #{sid} has an ordinal of type #{kind}, which SortKey never writes, so nothing was drained")
+            end
+            keys[sid] << text
+          end
         end
         keys.each do |sid, ordinals|
           problem = ordinal_problem(ordinals) || next

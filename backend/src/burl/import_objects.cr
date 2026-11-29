@@ -144,6 +144,13 @@ module Burl
                                 device : String) : Array(TheirBlock)
       lines = hashes.map { |hash| store.block_object(hash) }
       if sent && sent.map(&.[0]) == lines.map(&.stable_id) # rule:upordinals
+        # In the tree's order, ascending: they are paired by position, so
+        # out of order they would sort the rows against the note's hash
+        # (the fourth break pass on 6f31e75bf, L1). /sync/up only; a file's
+        # rows are read in ordinal order.
+        unless sent.each_cons_pair.all? { |a, b| a[1] < b[1] } # rule:upascend
+          raise SyncExchange::Error.new("a note's sent ordinals do not ascend in its order (its lines from #{lines.first?.try(&.stable_id)})")
+        end
         return lines.zip(sent).map { |block, (_, ordinal)| TheirBlock.new(stable_id: block.stable_id, ordinal: ordinal, text: block.text, rich_spans: block.rich_spans) }
       end
       previous = nil.as(String?)

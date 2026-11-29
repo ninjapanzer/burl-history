@@ -4754,14 +4754,15 @@ send-button	file-menu,serve,disc:lan,disc-hover:none	4	1280x800
 send-picker	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-related:fork	4	1280x800
 send-picker-plain	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-related:plain	4	1280x800
 send-picker-typed	file-menu,serve,disc:lan,disc-hover:none,type:http://10.0.4.12:7373,pull-focus-next,type:482913,send-pin-related:plain	4	1280x800
+send-picker-older	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-related:fork-whole	4	1280x800
 # The click on the first row during the upload is the absence control for
 # "rows are inert while a send runs": the address must still name row 1.
-send-sending	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-sending:41984:98509,disc-click:0	4	1280x800
+send-sending	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-sending:1843:3679,disc-click:0	4	1280x800
 send-merging	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-sending:98509:98509	4	1280x800
 send-refused	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-refused:403	4	1280x800
 send-refused-code	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-refused:401	4	1280x800
 send-offline	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-unreachable	4	1280x800
-send-sent	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-sent:2	4	1280x800
+send-sent	file-menu,serve,disc:lan,disc-hover:none,disc-click:1,type:482913,send-pin-sent:2:3679	4	1280x800
 # One transfer at a time: a pull in flight greys Send.
 send-while-pulling	file-menu,serve,disc:lan,disc-hover:none,disc-click:0,type:482913,pull-pin-fetching:13002342:66060288	4	1280x800
 # At 500x300 (frame 08e, Revision 2): the panel opens as master's does,

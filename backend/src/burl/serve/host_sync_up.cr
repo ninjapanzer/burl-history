@@ -22,6 +22,10 @@ module Burl
       # names them. 204, or 400 when the bytes are not that digest's.
       SYNC_UP_FILE_ROUTE = "/sync/up/file"
 
+      # On `/roots` when this host takes `/sync/up`: "on". Absent from an
+      # older host, whose sender then sends the whole file.
+      SYNC_UP_HEADER = "X-Burl-Sync-Up"
+
       # The largest `/sync/up` body taken (the break pass on 7c88b1e95, M2).
       # Parsed whole, so it is held in memory, unlike `/receive`'s file,
       # which is spooled. 64 MiB is over the 45.6 MB of objects a first pull

@@ -1039,6 +1039,9 @@ module Burl
         context.response.content_type = "application/json"
         context.response.headers[ROOT_HEADER] = @database.merkle.root_hash
         context.response.headers[RECEIVE_HEADER] = @receive_enabled ? "on" : "off"
+        # A home that drains sends by diff says so, so a sender can say what
+        # it will send before it sends it (the Send panel, plan 247 item 7).
+        context.response.headers[SYNC_UP_HEADER] = "on" if @sync_enabled # rule:syncupheader
         JSON.build(context.response) do |json|
           json.object do
             json.field "live", @database.merkle.root_hash

@@ -1,4 +1,5 @@
 require "http/server"
+require "./timed_server"
 require "http/params"
 require "http/formdata"
 require "json"
@@ -225,6 +226,16 @@ module Burl
       # cap is a trivial way to fill somebody's disk.
       MAX_RECEIVE_BYTES = 1_073_741_824_i64
 
+      # How long a read on an accepted socket may wait for any bytes before
+      # the host closes the connection (READTIMEOUT, plan 247): twice
+      # `Client::IDLE_TIMEOUT`, the 30 s after which every burl client gives
+      # up on a silent connection itself, per read and per write. So a
+      # client still inside its own limit is never cut off by the host,
+      # and anything silent this long has already been given up by its
+      # sender, or is not a burl client. Per read, so a slow upload that
+      # keeps moving completes (`TimedServer`).
+      READ_TIMEOUT = 60.seconds
+
       # The cookie a browser holds after trading a code for one at
       # `POST /session` -- accepted anywhere `CODE_HEADER`
       # is accepted, by `#admit` below, so every route above answers a
@@ -371,7 +382,10 @@ module Burl
                      # that shares a scheduler with a window (burl-ui)
                      # passes one; the build holds that thread for as long
                      # as it runs otherwise (plan 1507, BUG syncfreeze).
-                     @fork_exe : String? = nil)
+                     @fork_exe : String? = nil,
+                     # Each accepted socket's per-read limit (`TimedServer`);
+                     # a spec shortens it.
+                     @read_timeout : Time::Span = READ_TIMEOUT)
         raise ArgumentError.new("a mount is empty or looks like /n/name, not #{@mount.inspect}") unless @mount.empty? || @mount.matches?(MOUNT)
         @address = nil
         # One per server, because its tier-1 index is what stops a
@@ -384,7 +398,7 @@ module Burl
         # signature, for home's "Admitted without a code" rows. In memory:
         # "never" after a restart means never since this serve began.
         @signed_seen = {} of String => Time
-        @server = HTTP::Server.new { |context| handle(context) }
+        @server = TimedServer.new(@read_timeout, ->(context : HTTP::Server::Context) { handle(context); nil })
       end
 
       getter mount : String

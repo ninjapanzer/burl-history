@@ -582,6 +582,13 @@ module Burl
     # home consumed at the last send among them, and without it merges
     # against the older fork root (phone_progress_spec's second sync went
     # from "No" to "Yes" and "No").
+    #
+    # Every list is rewritten in full before the collection, as a fork's
+    # is (`Fork.keep_only_the_fork_tree`; ADR-0063, writer rule 6). The
+    # history arrives as deltas of the versions before it, and a delta's
+    # base is one of its edges, so the collection would keep home's
+    # synced versions alive under the phone's own: 19 of them in
+    # phone_diff_sync_spec's fixture, merged with slice C.
     def self.lean_copy(db : Database, dest : String) : Nil
       {"", "-wal", "-shm"}.each { |suffix| File.delete?("#{dest}#{suffix}") }
       db.publish_snapshot_to(dest)
@@ -589,6 +596,7 @@ module Burl
       begin
         WriteTransaction.open(lean.db) do |conn|
           conn.exec "DELETE FROM merkle_roots WHERE reason = 'synced'"
+          EdgeLists.flatten!(conn) # rule:leanflat
         end
         lean.compact!
       ensure

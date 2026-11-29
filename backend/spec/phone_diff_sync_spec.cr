@@ -51,6 +51,21 @@ private def pds_synced_roots(db : Burl::Database) : Int64
   db.db.scalar("SELECT count(*) FROM merkle_roots WHERE reason = 'synced'").as(Int64)
 end
 
+# How many of `db`'s note objects no named root reaches, walking each
+# object's list as it hashes over it (`Merkle#edges_of`), so a delta's
+# base is not counted as reached by the delta.
+private def pds_unreached_notes(db : Burl::Database) : Int32
+  store = db.merkle
+  seen = Set(String).new
+  todo = db.db.query_all("SELECT hash FROM merkle_roots", as: Bytes).map { |hash| Burl::Merkle.hex(hash) }
+  while hash = todo.pop?
+    next unless seen.add?(hash)
+    todo.concat(store.edges_of(hash))
+  end
+  notes = db.db.query_all("SELECT hash FROM objects WHERE kind = 'note'", as: Bytes)
+  notes.count { |hash| !seen.includes?(Burl::Merkle.hex(hash)) }
+end
+
 describe "Burl::PhoneEngine syncing through /sync (plan 247, slice B)" do
   # Predicted: after home edits, a sync pulls through /sync. The phone's
   # live note reads home's text, it holds every checkpoint home names for
@@ -146,15 +161,20 @@ describe "Burl::PhoneEngine syncing through /sync (plan 247, slice B)" do
                 Burl::Fork.write!(home, active.id, fork)
                 sizes = {whole: File.size(whole), lean: File.size(lean), fork: File.size(fork)}
                 STDERR.puts "pds sizes: #{sizes}" if ENV["PDS_SIZES"]?
-                sizes[:lean].should be <= sizes[:fork] + 4 * 4096
-                sizes[:lean].should be < sizes[:whole]
                 checked = Burl::Database.open(lean)
                 begin
                   checked.db.scalar("SELECT count(*) FROM merkle_roots WHERE reason = 'synced'").as(Int64).should eq(0)
                   checked.db.scalar("SELECT count(*) FROM published_copies WHERE is_copy = 1").as(Int64).should eq(1)
+                  # Slice C stores a version's list as a delta of an older
+                  # one, and a delta's base is one of its edges, so a synced
+                  # version kept as a base would ride the lean copy home.
+                  # Every note object in it is one its own roots reach.
+                  pds_unreached_notes(checked).should eq(0)
                 ensure
                   checked.close
                 end
+                sizes[:lean].should be <= sizes[:fork] + 4 * 4096
+                sizes[:lean].should be < sizes[:whole]
               end
             end
           end

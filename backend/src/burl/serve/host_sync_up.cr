@@ -41,32 +41,72 @@ module Burl
       # could pile up for an hour each). A spec shortens it.
       property up_bytes_cap : Int64? = nil
 
-      # Where bytes sent ahead of an upload wait, one file per digest,
-      # outside the notebook (M1): `@spool`'s `sync-up-bytes`.
-      private def up_bytes_dir : String
+      # The most files that may wait in the spool for uploads at once (the
+      # second re-run, MEDIUM 4: a cap on bytes alone let tiny files pile
+      # up as directory entries). 10,000 keeps listing the spool, done once
+      # per request, a matter of milliseconds; a send naming more bytes than
+      # that is turned away by `/sync/up/file`, and the client sends its
+      # whole file instead. Not measured against a real notebook's count of
+      # attachments.
+      UP_BYTES_MAX_FILES = 10_000
+
+      # What a spec shortens.
+      property up_files_cap : Int32 = UP_BYTES_MAX_FILES
+
+      # Where bytes sent ahead of an upload wait, outside the notebook
+      # (M1): `@spool`'s `sync-up-bytes`, one directory per sender, so one
+      # sender's upload never spends or counts against bytes another sent
+      # (the second re-run, LOW 7).
+      private def up_bytes_root : String
         File.join(@spool, "sync-up-bytes").tap { |dir| Dir.mkdir_p(dir) }
       end
 
+      private def up_bytes_dir(holder : String) : String
+        File.join(up_bytes_root, Digest::SHA256.hexdigest(holder)[0, 16]).tap { |dir| Dir.mkdir_p(dir) } # rule:upholder
+      end
+
       # Drops spooled bytes older than `UP_BYTES_MAX_AGE`, which no upload
-      # came for. Asked at every `/sync/up` and `/sync/up/file`.
-      private def sweep_up_bytes : Nil
+      # came for, and answers how many files and bytes still wait, in one
+      # pass over the spool. Asked at every `/sync/up` and `/sync/up/file`.
+      private def sweep_up_bytes : {Int32, Int64}
         cutoff = Time.utc - UP_BYTES_MAX_AGE
-        Dir.each_child(up_bytes_dir) do |name|
-          path = File.join(up_bytes_dir, name)
-          File.delete?(path) if File.info?(path).try(&.modification_time.< cutoff) # rule:upsweep
+        files = 0
+        bytes = 0_i64
+        Dir.each_child(up_bytes_root) do |holder|
+          dir = File.join(up_bytes_root, holder)
+          next unless File.directory?(dir)
+          Dir.each_child(dir) do |name|
+            path = File.join(dir, name)
+            info = File.info?(path) || next
+            if info.modification_time < cutoff # rule:upsweep
+              File.delete?(path)
+            else
+              files += 1
+              bytes += info.size
+            end
+          end
         end
+        {files, bytes}
       end
 
       private def serve_sync_up(context : HTTP::Server::Context) : Nil
         return refuse(context, 404, "no route #{SYNC_UP_ROUTE} on this host") unless @sync_enabled # rule:upoff
         sweep_up_bytes
         # Never past what this host takes by `/receive` either.
-        with_up_spool(context, "json", Math.min(@sync_up_json_cap, @max_receive_bytes)) do |path, _sha| # rule:upreceivecap
+        with_up_spool(context, "json", Math.min(@sync_up_json_cap, @max_receive_bytes)) do |path, _sha, holder| # rule:upreceivecap
           up = begin
             File.open(path) { |file| SyncExchange::Up.from_json(file) }
           rescue JSON::ParseException | JSON::SerializableError
             return refuse(context, 400, "POST #{SYNC_UP_ROUTE} takes a SyncExchange::Up as JSON")
           end
+          # Before anything reads a file by a name the upload gave (the
+          # second re-run, HIGH): `lacking` looks digests up in the spool.
+          begin
+            SyncExchange.validate_up!(@database, up) # rule:upvalidatefirst
+          rescue ex : SyncExchange::Error
+            next refuse(context, 409, "the upload was refused: #{ex.message}")
+          end
+          up_bytes_dir = up_bytes_dir(holder)
           lacking = SyncExchange.lacking(@database, up, up_bytes_dir)
           unless lacking.empty?
             context.response.status_code = 409
@@ -76,7 +116,7 @@ module Burl
             next
           end
           result = begin
-            keeping_alive(context) { drain_up(context, up) }
+            keeping_alive(context) { drain_up(context, up, up_bytes_dir) }
           ensure
             # The bytes this upload named are spent, whether it committed
             # or was refused (M1).
@@ -108,17 +148,19 @@ module Burl
         unless digest && digest.matches?(/\A[0-9a-f]{64}\z/)
           return refuse(context, 400, "POST #{SYNC_UP_FILE_ROUTE}?digest=<64 hex digits> names the bytes it sends")
         end
-        sweep_up_bytes
-        with_up_spool(context, "bytes", @max_receive_bytes) do |path, sha|
+        waiting_files, waiting = sweep_up_bytes
+        with_up_spool(context, "bytes", @max_receive_bytes) do |path, sha, holder|
           # Hashed as it streamed to disk, never read into memory (M2).
           next refuse(context, 400, "the bytes sent are not #{digest}") unless sha == digest # rule:updigest
           size = File.size(path)
-          waiting = Dir.children(up_bytes_dir).sum(0_i64) { |name| File.info?(File.join(up_bytes_dir, name)).try(&.size) || 0_i64 }
           cap = @up_bytes_cap || @max_receive_bytes
           if waiting + size > cap # rule:upspoolcap
             next refuse(context, 413, "bytes waiting for uploads here would pass #{cap} bytes")
           end
-          File.rename(path, File.join(up_bytes_dir, digest))
+          if waiting_files + 1 > @up_files_cap # rule:upfilescap
+            next refuse(context, 413, "files waiting for uploads here would pass #{@up_files_cap}")
+          end
+          File.rename(path, File.join(up_bytes_dir(holder), digest))
           context.response.status_code = 204
           log("204 #{SYNC_UP_FILE_ROUTE} #{digest[0, 12]} #{size} bytes")
         end
@@ -126,14 +168,14 @@ module Burl
 
       # Ingests `up` and drains it, then saves: nil once a refusal is
       # written. The pin `ingest_up!` set goes on every path.
-      private def drain_up(context : HTTP::Server::Context, up : SyncExchange::Up) : Import::Result?
+      private def drain_up(context : HTTP::Server::Context, up : SyncExchange::Up, spool : String) : Import::Result?
         pin = begin
           SyncExchange.ingest_up!(@database, up)
         rescue ex : SyncExchange::Error | Merkle::Error
           return refuse(context, 409, "the sent objects were refused: #{ex.message}")
         end
         merged = begin
-          Import.apply_objects!(@database, up, "burl-sync-up-#{Process.pid}-#{Random::Secure.hex(6)}", spool: up_bytes_dir)
+          Import.apply_objects!(@database, up, "burl-sync-up-#{Process.pid}-#{Random::Secure.hex(6)}", spool: spool)
         rescue ex : Import::Refused | Merkle::Error | UnknownSchemaRefused | NewerFileRefused | HeldElsewhereRefused | SyncExchange::Error | SQLite3::Exception
           # A row home's own constraints refuse (an identity row, say) is a
           # drain refused, as a file's would be, not a 500.
@@ -152,19 +194,21 @@ module Burl
       # push's head check before a byte is read, and its body is checked
       # against the request signature once spooled. Any other credential is
       # admitted as on every route, then held to the same cap. The block
-      # gets the file and its SHA-256, taken as it streamed.
-      private def with_up_spool(context : HTTP::Server::Context, kind : String, cap : Int64, & : String, String ->) : Nil
+      # gets the file, its SHA-256, taken as it streamed, and the holder:
+      # the signer whose signature verified, or the code's.
+      private def with_up_spool(context : HTTP::Server::Context, kind : String, cap : Int64, & : String, String, String ->) : Nil
         signed = context.request.headers.has_key?(SignedRequest::SIGNER_HEADER) &&
                  !bearer_token(context) && !session_valid?(context)
         declared = context.request.headers["Content-Length"]?.try(&.to_i64?)
         head = nil.as({String, String}?)
+        holder = Fork::CODE_HOLDER
         route = context.request.path
         if signed
           return refuse(context, 411, "a signed POST #{route} states its Content-Length") unless declared
           return up_too_big(context, route, cap) if declared > cap # rule:upcap
           head = admit_signed_push(context, declared) || return    # rule:uphead
         else
-          return unless admitted?(context)
+          holder = admitted_holder(context) || return
           return up_too_big(context, route, cap) if declared && declared > cap
         end
         return refuse(context, 403, "receiving is disabled on this host") unless @receive_enabled
@@ -179,7 +223,7 @@ module Burl
           if (signer = head) && !signed_body_admit?(context, signer[0], signer[1], sha) # rule:upsigned
             return refuse(context, 401, SIGNED_BODY_REFUSED)
           end
-          yield path, sha
+          yield path, sha, head.try(&.[0]) || holder
         ensure
           File.delete?(path)
         end

@@ -27,7 +27,13 @@ module Burl
             return nil unless attempt.zero? # rule:uponce
             answer.each do |digest|
               bytes = SyncExchange.bytes_of(db, digest) || raise Error.new("home asked for #{digest[0, 12]}..., which this notebook does not hold")
-              send_up_file(base_url, code, digest, bytes)
+              begin
+                send_up_file(base_url, code, digest, bytes)
+              rescue Refused # rule:upfilerefused
+                # Home would not take them (its spool full, say): the whole
+                # file is the answer, as for any refused drain.
+                return nil
+              end
             end
           end
         end

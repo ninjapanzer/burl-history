@@ -189,13 +189,23 @@ module Burl
       end
 
       # An absent handle arrives as one: the row and no chunks, for a
-      # rehydrate to fill (ADR-0038).
+      # rehydrate to fill (ADR-0038). A present one is copied from the
+      # spool a chunk at a time, or, at most an embedded file's size, from
+      # bytes this store already holds.
       def copy_file(conn : DB::Connection, t : AttachmentRow) : Int64
         unless t.present
           return conn.scalar(<<-SQL, t.digest, t.filename, t.mime, t.size).as(Int64)
             INSERT INTO files (content_hash, name_hint, mime, size_raw, size_stored, codec)
             VALUES (?, ?, ?, ?, 0, 'stored') RETURNING id
             SQL
+        end
+        if path = spooled(t)
+          id = conn.scalar(<<-SQL, t.digest, t.filename, t.mime).as(Int64)
+            INSERT INTO files (content_hash, name_hint, mime, size_raw, size_stored, codec)
+            VALUES (?, ?, ?, 0, 0, 'stored') RETURNING id
+            SQL
+          chunks_from!(conn, id, path, t)
+          return id
         end
         Attachments.store_file(conn, t.filename, bytes!(conn, t), t.mime)[0]
       end
@@ -205,36 +215,94 @@ module Burl
       end
 
       # An absent handle here gets the bytes that arrived, rather than
-      # being taken as it is (the break pass on 7c88b1e95, M3): the chunks
+      # being taken as it is (the break pass on 7c88b1e95, M3), whatever
+      # size it says: the bytes are checked against the digest, so their
+      # size is the true one (the second re-run, MEDIUM-LOW 5). The chunks
       # `Attachments#fill!` would write, on the drain's own connection,
       # which already holds the write lock `#fill!` would open.
       def fill(conn : DB::Connection, file_id : Int64, t : AttachmentRow) : Nil
-        size = conn.query_one?("SELECT size_raw FROM files WHERE id = ?", file_id, as: Int64) || return
-        return if size.zero? || conn.query_one?("SELECT 1 FROM file_chunks WHERE file_id = ? LIMIT 1", file_id, as: Int64)
-        bytes = bytes!(conn, t)
-        return unless bytes.size == size # rule:upfill
-        chunks = Attachments.chunk(bytes)
-        compressed = chunks.map { |c| Attachments.deflate(c) }
-        stored_total = compressed.sum(&.size)
-        use_deflate = stored_total < bytes.size
-        (use_deflate ? compressed : chunks).each_with_index do |data, seq|
-          conn.exec "INSERT INTO file_chunks (file_id, seq, data, size_raw) VALUES (?, ?, ?, ?)",
-            file_id, seq, data, chunks[seq].size
+        return if conn.query_one?("SELECT 1 FROM file_chunks WHERE file_id = ? LIMIT 1", file_id, as: Int64)
+        return if t.digest == SyncExchange::EMPTY_DIGEST
+        if path = spooled(t)
+          chunks_from!(conn, file_id, path, t) # rule:upfill
+        else
+          chunks_from!(conn, file_id, IO::Memory.new(bytes!(conn, t)), t)
         end
-        conn.exec "UPDATE files SET size_stored = ?, codec = ? WHERE id = ?",
-          use_deflate ? stored_total : bytes.size, use_deflate ? "deflate" : "stored", file_id
       end
 
+      # Writes `file_id`'s chunks from the bytes at `source` (a spooled
+      # file's path, or the bytes themselves), one chunk in memory at a
+      # time, as `Attachments.store_file` would write them: one codec for
+      # the whole file, deflate only if it helps in total. Two passes, the
+      # first hashing the bytes and sizing them deflated, so the file is
+      # never held whole (the second re-run, LOW 7). Refuses bytes that are
+      # not the digest's.
+      private def chunks_from!(conn : DB::Connection, file_id : Int64, source : String | IO, t : AttachmentRow) : Nil
+        digest = OpenSSL::Digest.new("SHA256")
+        raw = 0_i64
+        deflated = 0_i64
+        each_chunk(source) do |chunk|
+          digest.update(chunk)
+          raw += chunk.size
+          deflated += Attachments.deflate(chunk).size
+        end
+        unless digest.final.hexstring == t.digest
+          raise Refused.new("the bytes of #{t.filename} are not #{t.digest}, so nothing was drained")
+        end
+        use_deflate = deflated < raw
+        seq = 0
+        each_chunk(source) do |chunk|
+          conn.exec "INSERT INTO file_chunks (file_id, seq, data, size_raw) VALUES (?, ?, ?, ?)",
+            file_id, seq, use_deflate ? Attachments.deflate(chunk) : chunk.dup, chunk.size
+          seq += 1
+        end
+        conn.exec "UPDATE files SET size_raw = ?, size_stored = ?, codec = ? WHERE id = ?",
+          raw, use_deflate ? deflated : raw, use_deflate ? "deflate" : "stored", file_id
+      end
+
+      private def each_chunk(source : String | IO, & : Bytes ->) : Nil
+        io = source.is_a?(String) ? File.open(source) : source.tap(&.rewind)
+        begin
+          buffer = Bytes.new(Attachments::CHUNK_BYTES)
+          loop do
+            filled = 0
+            while filled < buffer.size && (read = io.read(buffer[filled..])) > 0
+              filled += read
+            end
+            break if filled.zero?
+            yield buffer[0, filled]
+            break if filled < buffer.size
+          end
+        ensure
+          io.close if source.is_a?(String)
+        end
+      end
+
+      # The spooled file for `t`'s digest, or nil.
+      private def spooled(t : AttachmentRow) : String?
+        spool = @spool || return nil
+        digest = t.digest || return nil
+        return nil unless digest.matches?(/\A[0-9a-f]{64}\z/)
+        path = File.join(spool, digest)
+        File.file?(path) ? path : nil
+      end
+
+      # `t`'s bytes whole, for an embedded file: from this store, or the
+      # spool, checked against the digest. Never more than an embedded file
+      # holds, since they are read whole.
       private def bytes!(conn : DB::Connection, t : AttachmentRow) : Bytes
         digest = t.digest || raise Refused.new("#{t.filename} arrived with no digest, so nothing was drained")
         if row = conn.query_one?("SELECT data, sz FROM sqlar WHERE content_hash = ? LIMIT 1", digest, as: {Bytes, Int64})
           data, sz = row
           return data.size == sz ? data : Attachments.inflate(data)
         end
-        if file_id = conn.query_one?("SELECT id FROM files WHERE content_hash = ? LIMIT 1", digest, as: Int64)
-          Attachments.file_bytes?(conn, file_id).try { |bytes| return bytes unless bytes.empty? && digest != SyncExchange::EMPTY_DIGEST }
+        if found = conn.query_one?("SELECT id, size_raw FROM files WHERE content_hash = ? LIMIT 1", digest, as: {Int64, Int64})
+          file_id, size = found
+          if size <= Attachments::SQLAR_MAX_BYTES
+            Attachments.file_bytes?(conn, file_id).try { |bytes| return bytes unless bytes.empty? && digest != SyncExchange::EMPTY_DIGEST }
+          end
         end
-        if (spool = @spool) && File.exists?(path = File.join(spool, digest))
+        if (path = spooled(t)) && File.size(path) <= Attachments::SQLAR_MAX_BYTES
           bytes = File.read(path).to_slice
           return bytes if Attachments.content_digest(bytes) == digest
         end

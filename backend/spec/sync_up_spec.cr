@@ -422,4 +422,118 @@ describe "the up direction by diff" do
       Burl::SyncExchange.lacking(home, up).should eq([digest])
     end
   end
+
+  # The /sync/up break pass's second re-run, on ea60c7056.
+
+  # HIGH: an attachment's digest named a spool file by path. Predicted: a
+  # digest that is not 64 hex digits is refused before anything reads a
+  # file by it.
+  it "refuses an attachment digest that is not a hash" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      Burl::Attachments.new(engine.db.db).add(id, "pic.png", "a picture".to_slice, "image/png")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      ["../../dev/zero", "a\0b"].each do |digest|
+        evil = up.copy_with(notes: up.notes.map { |n| n.copy_with(attachments: n.attachments.map { |a| a.copy_with(digest: digest) }) })
+        expect_raises(Burl::SyncExchange::Error, /digest/) { Burl::SyncExchange.validate_up!(home, evil) }
+      end
+    end
+  end
+
+  # MEDIUM: a child's kind came from the sender before the store. Predicted:
+  # a held block resent as a "note", under a new root that names it as a
+  # note, is refused, as is one hash sent twice.
+  it "takes a held child's kind from the store, and refuses a hash sent twice" do
+    su_phone do |home, engine, _stable_id|
+      block = home.db.query_all("SELECT hash FROM objects WHERE kind = 'block' LIMIT 1", as: Bytes).first
+      held = Burl::Merkle.hex(block)
+      body = home.merkle.object(held).not_nil!
+      root = Burl::Merkle::Blob.of("root", Burl::Merkle.serialize_root(1, false), [held])
+      forged = Burl::SyncExchange::Up.new(root.hash,
+        [Burl::SyncExchange::WireObject.new(held, "note", body, [] of String),
+         Burl::SyncExchange::WireObject.new(root.hash, "root", root.text, [held])],
+        [] of Burl::SyncExchange::ClaimRow, [] of Burl::SyncExchange::RootRow, [] of Burl::SyncExchange::UpNote,
+        [] of Burl::SyncExchange::Ordinals, [] of Burl::SyncExchange::RetiredRow, [] of Burl::SyncExchange::IdentityTable,
+        [] of Burl::SyncExchange::SettingRow, [] of {String, String}, [] of {String, String})
+      expect_raises(Burl::SyncExchange::Error, /#{root.hash}/) { Burl::SyncExchange.ingest_up!(home, forged) }
+      home.merkle.object_kind(root.hash).should be_nil
+      twice = forged.copy_with(objects: [forged.objects[1], forged.objects[1]])
+      expect_raises(Burl::SyncExchange::Error, /twice/) { Burl::SyncExchange.ingest_up!(home, twice) }
+    end
+  end
+
+  # MEDIUM-LOW: the scope walk followed a resent held object's list as
+  # sent. Predicted: home's own live root resent with a list naming a
+  # stray block does not make that block reached.
+  it "walks a held object by its stored list, not the one sent" do
+    su_phone do |home, _engine, _stable_id|
+      live = home.merkle.root_hash
+      stray = Burl::Merkle::Blob.of("block", Burl::Merkle.serialize_block("01a2bad0000000000000000000000002", "stray", nil), [] of String)
+      forged = Burl::SyncExchange::Up.new(live,
+        [Burl::SyncExchange::WireObject.new(stray.hash, stray.kind, stray.text, [] of String),
+         Burl::SyncExchange::WireObject.new(live, "root", home.merkle.object(live).not_nil!, [stray.hash])],
+        [] of Burl::SyncExchange::ClaimRow, [] of Burl::SyncExchange::RootRow, [] of Burl::SyncExchange::UpNote,
+        [] of Burl::SyncExchange::Ordinals, [] of Burl::SyncExchange::RetiredRow, [] of Burl::SyncExchange::IdentityTable,
+        [] of Burl::SyncExchange::SettingRow, [] of {String, String}, [] of {String, String})
+      expect_raises(Burl::SyncExchange::Error, /#{stray.hash}/) { Burl::SyncExchange.ingest_up!(home, forged) }
+      home.merkle.object_kind(stray.hash).should be_nil
+    end
+  end
+
+  # MEDIUM-LOW: an absent handle here of the wrong size made the fill
+  # return without filling. Predicted: the verified bytes fill it, and its
+  # size becomes theirs.
+  it "fills an absent handle of the wrong size with the verified bytes" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      bytes = Random.new(9).random_bytes(200_000)
+      Burl::Attachments.new(engine.db.db).add_chunked(id, "big.bin", bytes, "application/octet-stream")
+      engine.db.save
+      digest = Burl::Attachments.content_digest(bytes)
+      handle = Burl::WriteTransaction.open(home.db) do |conn|
+        conn.scalar("INSERT INTO files (content_hash, name_hint, mime, size_raw, size_stored, codec) VALUES (?, 'big.bin', NULL, 999, 0, 'stored') RETURNING id", digest).as(Int64)
+      end
+      with_scratch_path(".spool") do |spool|
+        Dir.mkdir_p(spool)
+        File.write(File.join(spool, digest), bytes)
+        up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+        pin = Burl::SyncExchange.ingest_up!(home, up)
+        begin
+          Burl::Import.apply_objects!(home, up, "sender", spool: spool)
+        ensure
+          Burl::SyncExchange.release_up!(home, pin)
+        end
+      end
+      Burl::Attachments.file_bytes?(home.db, handle).should eq(bytes)
+      home.db.query_one("SELECT size_raw FROM files WHERE id = ?", handle, as: Int64).should eq(bytes.size)
+    end
+  end
+
+  # LOW: these were 500s. Predicted: a table's key column left out, a list
+  # entry that is not a hash, and identity cells that are not cells are
+  # each the upload's error.
+  it "refuses a missing key column, a list entry that is not a hash, and a cell that is not one" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      Burl::Notes.new(engine.db.db).append_body(id, "phone line")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      table, keys = Burl::Migrate::IDENTITY_KEYS.first
+      columns = home.db.query_all("SELECT name FROM pragma_table_info(?)", table, as: String) - keys
+      keyless = up.copy_with(identity: [Burl::SyncExchange::IdentityTable.new(table, columns, [] of Array(JSON::Any))])
+      expect_raises(Burl::SyncExchange::Error, /key/) { Burl::SyncExchange.validate_up!(home, keyless) }
+      note = up.objects.find! { |o| o.kind == "note" }
+      not_hex = up.copy_with(objects: up.objects.map { |o| o.hash == note.hash ? o.copy_with(base: nil, list: ["zz"]) : o })
+      expect_raises(Burl::SyncExchange::Error, /zz/) { Burl::SyncExchange.validate_up!(home, not_hex) }
+      writes = up.identity.find! { |t| t.table == "attribution_writes" && !t.rows.empty? }
+      [JSON::Any.new({"b64" => JSON::Any.new(5_i64)}), JSON::Any.new({"x" => JSON::Any.new("y")}),
+       JSON::Any.new({"b64" => JSON::Any.new("not base64!")}), JSON::Any.new([JSON::Any.new(1_i64)])].each do |cell|
+        bad = writes.copy_with(rows: [[cell] + writes.rows.first[1..]])
+        expect_raises(Burl::SyncExchange::Error, /cell/) do
+          Burl::SyncExchange.validate_up!(home, up.copy_with(identity: [bad]))
+        end
+      end
+    end
+  end
 end

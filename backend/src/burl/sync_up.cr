@@ -17,10 +17,10 @@ module Burl
       include JSON::Serializable
     end
 
-    # A note's rows outside the tree, for the up direction: its times and
-    # view, and every attachment, shortcuts and absent handles included.
-    record UpNote, stable_id : String, created_at : String, updated_at : String,
-      view : String?, attachments : Array(UpAttachment) do
+    # A note's attachment rows, for the up direction, shortcuts and absent
+    # handles included. Not its times or view: a file drain reads neither
+    # of theirs (`.source_rows` selects neither), so neither travels here.
+    record UpNote, stable_id : String, attachments : Array(UpAttachment) do
       include JSON::Serializable
     end
 
@@ -134,13 +134,28 @@ module Burl
     #   table has (C1): `.union_identity!` writes both into its SQL.
     # - Every attachment filename passes `Attachments.check_filename!`, as
     #   `.refuse_unsafe_attachment_names!` makes a file's pass (H1).
-    # - An absent handle names bytes of some size above 0 (L1).
-    # - Every hash the upload names is 64 hex digits.
+    # - An absent handle names bytes of some size above 0 (L1), and an
+    #   embedded one fits an `sqlar` row (`Attachments::SQLAR_MAX_BYTES`),
+    #   since it is read whole.
+    # - Every hash the upload names is 64 hex digits, attachment digests
+    #   included: a digest names a spool file by path (the second re-run on
+    #   ea60c7056, HIGH). No hash is sent twice, and every list entry is a
+    #   hash or, beside a base, a run of it.
+    # - An identity table's key columns (`Migrate::IDENTITY_KEYS`) are all
+    #   there, and every cell is one `.cell` reads.
     def self.validate_up!(db : Database, up : Up) : Nil
       hashes = [up.root] + up.roots.map(&.hash) + up.claims.map(&.fork_root) + up.drains.map(&.[1]) +
                up.objects.flat_map { |o| [o.hash] + (o.base.try { |b| [b] } || [] of String) }
       if bad = hashes.find { |h| !h.matches?(/\A[0-9a-f]{64}\z/) }
         raise Error.new("the upload names #{bad.inspect}, which is not a hash")
+      end
+      seen = Set(String).new
+      up.objects.each do |o|
+        raise Error.new("the upload sends #{o.hash} twice") unless seen.add?(o.hash) # rule:uptwice
+        o.list.each do |entry|
+          next if entry.matches?(/\A[0-9a-f]{64}\z/) || (o.base && entry.matches?(/\A=\d{1,9}:\d{1,9}\z/)) # rule:uplist
+          raise Error.new("#{o.hash}'s list names #{entry.inspect}, which is neither a hash nor a run of its base")
+        end
       end
       up.notes.each do |note|
         note.attachments.each do |a|
@@ -150,6 +165,12 @@ module Burl
             raise Error.new("note #{note.stable_id} has an attachment named #{a.filename.inspect}: #{ex.message}")
           end
           raise Error.new("#{a.filename.inspect} is of kind #{a.kind.inspect}") unless {"sqlar", "chunked", "shortcut"}.includes?(a.kind)
+          if a.kind != "shortcut" && !a.digest.try(&.matches?(/\A[0-9a-f]{64}\z/)) # rule:updigesthex
+            raise Error.new("#{a.filename.inspect} names the digest #{a.digest.inspect}, which is not a hash")
+          end
+          if a.kind == "sqlar" && a.size > Attachments::SQLAR_MAX_BYTES
+            raise Error.new("#{a.filename.inspect} is #{a.size} bytes, over what an embedded file holds")
+          end
           if !a.present && (a.kind != "chunked" || a.size <= 0) # rule:upabsent
             raise Error.new("#{a.filename.inspect} is an absent handle of size #{a.size}; only a chunked file of some size can be absent")
           end
@@ -165,6 +186,19 @@ module Burl
         end
         if t.rows.any? { |r| r.size != t.columns.size }
           raise Error.new("the upload's #{t.table} rows do not have #{t.columns.size} cells each")
+        end
+        keys = Migrate::IDENTITY_KEYS[t.table]? || [] of String
+        if t.columns.empty? || (missing = keys.find { |k| !t.columns.includes?(k) }) # rule:upidkeys
+          raise Error.new("the upload's #{t.table} rows leave out the key column #{(missing || "every column").inspect}")
+        end
+        t.rows.each do |row|
+          row.each do |value|
+            begin
+              cell(value)
+            rescue ex : KeyError | TypeCastError | Base64::Error | Error # rule:upcell
+              raise Error.new("the upload's #{t.table} rows hold #{value.to_json[0, 40]}, which is not a cell")
+            end
+          end
         end
       end
     end
@@ -205,10 +239,14 @@ module Burl
         declared = up.objects.to_h { |o| {o.hash, o.kind} }
         lists = {} of String => Array(String)
         up.objects.each do |object|
+          # Held already: its stored list and kind stand, and the sent ones
+          # are not read (the second re-run, MEDIUMs 2 and 3).
+          next if merkle.object_kind(object.hash) # rule:upheldwalk
           children = expanded(merkle, object)
           lists[object.hash] = children
-          next if merkle.object_kind(object.hash)
-          kinds = children.map { |child| declared[child]? || merkle.object_kind(child) }
+          # The stored kind first: a held child's kind is the store's, never
+          # the sender's.
+          kinds = children.map { |child| merkle.object_kind(child) || declared[child]? } # rule:upstoredkind
           begin
             Merkle.check_object!(object.hash, object.kind, object.body.bytesize.to_i64, object.body, children, kinds) # rule:upkind
           rescue ex : Merkle::Error
@@ -220,6 +258,8 @@ module Burl
         queue = [up.root]
         while hash = queue.pop?
           next unless reached.add?(hash)
+          # Nothing new lies under an object held before this upload, and a
+          # held one has no entry here: its sent list never counts.
           lists[hash]?.try { |children| queue.concat(children) }
         end
         if stray = up.objects.find { |o| !reached.includes?(o.hash) } # rule:upscope
@@ -283,14 +323,13 @@ module Burl
         conn.query("SELECT name, mode, mtime FROM sqlar") do |rs|
           rs.each { modes[rs.read(String)] = {rs.read(Int64), rs.read(Int64)} }
         end
-        conn.query_all("SELECT stable_id, created_at, updated_at, view FROM notes ORDER BY stable_id",
-          as: {String, String, String, String?}).map do |(sid, created, updated, view)|
+        conn.query_all("SELECT stable_id FROM notes ORDER BY stable_id", as: String).map do |sid|
           attachments = (rows[sid]? || [] of Import::AttachmentRow).map do |a|
             mode, mtime = a.kind.sqlar? ? (modes[a.key]? || {nil, nil}) : {nil, nil}
             UpAttachment.new(a.filename, a.kind.to_s.downcase, a.digest, a.size, a.mime, a.present, a.role,
               a.external_path, mode, mtime)
           end
-          UpNote.new(sid, created, updated, view, attachments)
+          UpNote.new(sid, attachments)
         end
       end
     end

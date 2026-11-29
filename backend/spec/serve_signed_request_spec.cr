@@ -1718,7 +1718,7 @@ describe "POST /sync/up from a paired machine" do
         headers = s.signed(s.phone, "POST", path, s.nonce, body: bytes)
         HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: bytes).status_code.should eq(204)
         s.db.db.scalar("SELECT count(*) FROM files").as(Int64).should eq(files_before)
-        waiting = File.join(s.host.@spool, "sync-up-bytes", digest)
+        waiting = sreq_waiting(s, s.phone.fingerprint, digest)
         File.exists?(waiting).should be_true
         credential = Burl::Serve::Client::Signed.new(s.agent.store.signer(s.phone), s.host.host_key.fingerprint)
         Burl::Serve::Client.send_up(s.host.base_url, credential, sender, s.db.merkle.roots.map(&.hash).uniq).not_nil!
@@ -1730,7 +1730,7 @@ describe "POST /sync/up from a paired machine" do
         path = "/sync/up/file?digest=#{stale_digest}"
         headers = s.signed(s.phone, "POST", path, s.nonce, body: stale)
         HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: stale).status_code.should eq(204)
-        stale_path = File.join(s.host.@spool, "sync-up-bytes", stale_digest)
+        stale_path = sreq_waiting(s, s.phone.fingerprint, stale_digest)
         File.touch(stale_path, Time.utc - 2.hours)
         headers = s.signed(s.phone, "POST", path, s.nonce, body: "x")
         HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: "x").status_code.should eq(400)
@@ -1792,8 +1792,80 @@ describe "POST /sync/up from a paired machine" do
         path = "/sync/up/file?digest=#{digest}"
         headers = s.signed(s.phone, "POST", path, s.nonce, body: bytes)
         HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: bytes).status_code.should eq(status)
-        File.exists?(File.join(s.host.@spool, "sync-up-bytes", digest)).should eq(status == 204)
+        File.exists?(sreq_waiting(s, s.phone.fingerprint, digest)).should eq(status == 204)
       end
     end
   end
+
+  # The second re-run on ea60c7056, HIGH: an attachment's digest named a
+  # spool file before anything checked it. Predicted: an upload naming a
+  # "../" digest is refused as itself, never answered with a "lacking"
+  # list that would say whether such a file exists.
+  it "refuses a digest that is not a hash before looking anything up by it" do
+    with_signed_home do |s|
+      sreq_sender(s) do |sender|
+        id = sender.db.query_one("SELECT id FROM notes WHERE title = 'Home note'", as: Int64)
+        Burl::Attachments.new(sender.db).add(id, "pic.png", "picture".to_slice, "image/png")
+        sender.save
+        up = Burl::SyncExchange.up(sender, s.db.merkle.roots.map(&.hash).uniq)
+        evil = up.copy_with(notes: up.notes.map { |n| n.copy_with(attachments: n.attachments.map { |a| a.copy_with(digest: "../../../no-such-file-here") }) })
+        body = evil.to_json
+        headers = s.signed(s.phone, "POST", "/sync/up", s.nonce, body: body)
+        response = HTTP::Client.post("#{s.host.base_url}/sync/up", headers: headers, body: body)
+        response.status_code.should eq(409)
+        response.body.should_not contain("lacking")
+        response.body.should contain("not a hash")
+      end
+    end
+  end
+
+  # LOW 7: one sender's upload spent another's bytes. Predicted: bytes the
+  # phone sent ahead stay waiting after a code holder's upload naming the
+  # same digest drains.
+  it "keeps one sender's waiting bytes out of another's upload" do
+    with_signed_home do |s|
+      sreq_sender(s) do |sender|
+        id = sender.db.query_one("SELECT id FROM notes WHERE title = 'Home note'", as: Int64)
+        bytes = "shared picture".to_slice
+        Burl::Attachments.new(sender.db).add(id, "pic.png", bytes, "image/png")
+        sender.save
+        digest = Burl::Attachments.content_digest(bytes)
+        path = "/sync/up/file?digest=#{digest}"
+        headers = s.signed(s.phone, "POST", path, s.nonce, body: bytes)
+        HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: bytes).status_code.should eq(204)
+        Burl::Serve::Client.send_up(s.host.base_url, s.gate.code, sender, s.db.merkle.roots.map(&.hash).uniq).not_nil!
+        File.exists?(sreq_waiting(s, s.phone.fingerprint, digest)).should be_true
+        File.exists?(sreq_waiting(s, Burl::Fork::CODE_HOLDER, digest)).should be_false
+      end
+    end
+  end
+
+  # MEDIUM 4: the spool's cap counted bytes, not files. Predicted: past the
+  # cap on files that may wait at once, the next is a 413 and not kept.
+  it "caps the files that may wait for uploads at once" do
+    with_signed_home do |s|
+      s.host.up_files_cap = 1
+      ["one".to_slice, "two".to_slice].each_with_index do |bytes, i|
+        digest = Burl::Attachments.content_digest(bytes)
+        path = "/sync/up/file?digest=#{digest}"
+        headers = s.signed(s.phone, "POST", path, s.nonce, body: bytes)
+        HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: bytes).status_code.should eq(i.zero? ? 204 : 413)
+        File.exists?(sreq_waiting(s, s.phone.fingerprint, digest)).should eq(i.zero?)
+      end
+      # And when its bytes are turned away, send_up answers nil, so the
+      # client sends its whole file instead.
+      sreq_sender(s) do |sender|
+        id = sender.db.query_one("SELECT id FROM notes WHERE title = 'Home note'", as: Int64)
+        Burl::Attachments.new(sender.db).add(id, "pic.png", "a third".to_slice, "image/png")
+        sender.save
+        credential = Burl::Serve::Client::Signed.new(s.agent.store.signer(s.phone), s.host.host_key.fingerprint)
+        Burl::Serve::Client.send_up(s.host.base_url, credential, sender, s.db.merkle.roots.map(&.hash).uniq).should be_nil
+      end
+    end
+  end
+end
+
+# Where `holder`'s bytes for `digest` wait on `s`'s home.
+private def sreq_waiting(s : SignedHome, holder : String, digest : String) : String
+  File.join(s.host.@spool, "sync-up-bytes", Digest::SHA256.hexdigest(holder)[0, 16], digest)
 end

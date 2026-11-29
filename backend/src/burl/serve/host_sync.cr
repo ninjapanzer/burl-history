@@ -41,9 +41,11 @@ module Burl
       # complexity limit.
       private def serve_sync_post(context : HTTP::Server::Context, path : String) : Nil
         case path
-        when SYNC_ROUTE      then serve_sync(context)
-        when SYNC_TREE_ROUTE then serve_sync_tree(context)
-        else                      serve_sync_ack(context)
+        when SYNC_ROUTE         then serve_sync(context)
+        when SYNC_TREE_ROUTE    then serve_sync_tree(context)
+        when SYNC_UP_ROUTE      then serve_sync_up(context)
+        when SYNC_UP_FILE_ROUTE then serve_sync_up_file(context)
+        else                         serve_sync_ack(context)
         end
       end
 

@@ -1546,3 +1546,151 @@ describe "Serve::Host's signed requests with a gzip answer (WIRECOMPRESS)" do
     end
   end
 end
+
+# The up direction by diff (plan 247 slice B, design note 1930, "Up by
+# diff"): a sender's live tree as the objects home lacks. The sender here
+# is a snapshot of home with one edit, as a desk's would be.
+private def sreq_sender(s : SignedHome, &)
+  with_scratch_path do |path|
+    s.db.publish_snapshot_to(path)
+    sender = Burl::Database.open(path)
+    begin
+      id = sender.db.query_one("SELECT id FROM notes WHERE title = 'Home note'", as: Int64)
+      Burl::Notes.new(sender.db).append_body(id, "sent by diff")
+      sender.save
+      yield sender
+    ensure
+      sender.close
+    end
+  end
+end
+
+private def sreq_up_body(s : SignedHome, sender : Burl::Database) : String
+  Burl::SyncExchange.up(sender, s.db.merkle.roots.map(&.hash).uniq).to_json
+end
+
+private def sreq_home_body(s : SignedHome) : String
+  s.db.db.query_one("SELECT body FROM notes WHERE title = 'Home note'", as: String)
+end
+
+describe "POST /sync/up from a paired machine" do
+  # Predicted: a linked key's signed upload is drained and its line lands;
+  # a stranger's is refused and lands nothing.
+  it "drains a linked key's upload and refuses a stranger's" do
+    with_signed_home do |s|
+      sreq_sender(s) do |sender|
+        body = sreq_up_body(s, sender)
+        stranger = s.signed(s.stranger, "POST", "/sync/up", s.nonce, body: body)
+        HTTP::Client.post("#{s.host.base_url}/sync/up", headers: stranger, body: body).status_code.should eq(401)
+        sreq_home_body(s).should_not contain("sent by diff")
+        headers = s.signed(s.phone, "POST", "/sync/up", s.nonce, body: body)
+        response = HTTP::Client.post("#{s.host.base_url}/sync/up", headers: headers, body: body)
+        response.status_code.should eq(200)
+        JSON.parse(response.body)["theirs_root"].as_s.should eq(sender.merkle.root_hash)
+        sreq_home_body(s).should contain("sent by diff")
+        s.db.db.scalar("SELECT count(*) FROM merkle_roots WHERE name LIKE 'sync-up:%'").as(Int64).should eq(0)
+      end
+    end
+  end
+
+  # As `/sync/tree` (the break pass on 34d819f14, F1): the head is checked
+  # before a byte of the body is read. Predicted: a forged head is refused
+  # at once; the control, a good head, is still waiting for its body.
+  it "refuses a bad head signature without reading the body" do
+    with_signed_home do |s|
+      declared = "x" * 1_000_000
+      forged = s.signed(s.phone, "POST", "/sync/up", s.nonce, body: declared, head_by: s.stranger)
+      sreq_raw_status(s, "/sync/up", forged, declared.bytesize).should eq("401")
+      good = s.signed(s.phone, "POST", "/sync/up", s.nonce, body: declared)
+      sreq_raw_status(s, "/sync/up", good, declared.bytesize).should eq("timeout")
+    end
+  end
+
+  # Predicted: over the cap is 413 on the declared length, signed or by
+  # the code, and a signed upload with no length is 411; the route off is
+  # 404 before any of the body is read.
+  it "refuses by length before reading, and answers 404 with the route off" do
+    with_signed_home do |s|
+      over = s.host.@max_receive_bytes + 1
+      headers = s.signed(s.phone, "POST", "/sync/up", s.nonce)
+      sreq_raw_status(s, "/sync/up", headers, over).should eq("413")
+      coded = HTTP::Headers{Burl::Serve::Host::CODE_HEADER => s.gate.code}
+      sreq_raw_status(s, "/sync/up", coded, over).should eq("413")
+      chunked = s.signed(s.phone, "POST", "/sync/up", s.nonce, body: "{}")
+      HTTP::Client.post("#{s.host.base_url}/sync/up", headers: chunked, body: IO::Memory.new("{}")).status_code.should eq(411)
+      s.host.sync_enabled = false
+      good = s.signed(s.phone, "POST", "/sync/up", s.nonce, body: "x" * 1000)
+      sreq_raw_status(s, "/sync/up", good, 1000).should eq("404")
+    end
+  end
+
+  # Predicted: a body other than the one signed, of the same length, is
+  # refused by the body signature and lands nothing.
+  it "refuses a body other than the one the key signed" do
+    with_signed_home do |s|
+      sreq_sender(s) do |sender|
+        body = sreq_up_body(s, sender)
+        at = body.index!(%("root":")) + %("root":").size
+        other = "#{body[0, at]}#{body[at] == '0' ? '1' : '0'}#{body[(at + 1)..]}"
+        other.bytesize.should eq(body.bytesize)
+        headers = s.signed(s.phone, "POST", "/sync/up", s.nonce, body: body)
+        HTTP::Client.post("#{s.host.base_url}/sync/up", headers: headers, body: other).status_code.should eq(401)
+        sreq_home_body(s).should_not contain("sent by diff")
+      end
+    end
+  end
+
+  # Predicted: an attachment's bytes home lacks are asked for by digest
+  # (409), sent to /sync/up/file, and the upload then drains, by the
+  # client in one call; bytes that are not the digest named are 400.
+  it "asks for the attachment bytes it lacks, and checks them" do
+    with_signed_home do |s|
+      sreq_sender(s) do |sender|
+        id = sender.db.query_one("SELECT id FROM notes WHERE title = 'Home note'", as: Int64)
+        bytes = "picture bytes".to_slice
+        Burl::Attachments.new(sender.db).add(id, "pic.png", bytes, "image/png")
+        sender.save
+        digest = Burl::Attachments.content_digest(bytes)
+        body = sreq_up_body(s, sender)
+        headers = s.signed(s.phone, "POST", "/sync/up", s.nonce, body: body)
+        asked = HTTP::Client.post("#{s.host.base_url}/sync/up", headers: headers, body: body)
+        asked.status_code.should eq(409)
+        JSON.parse(asked.body)["lacking"].as_a.map(&.as_s).should eq([digest])
+
+        wrong = "other bytes".to_slice
+        path = "/sync/up/file?digest=#{digest}"
+        headers = s.signed(s.phone, "POST", path, s.nonce, body: wrong)
+        HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: wrong).status_code.should eq(400)
+
+        credential = Burl::Serve::Client::Signed.new(s.agent.store.signer(s.phone), s.host.host_key.fingerprint)
+        sent = Burl::Serve::Client.send_up(s.host.base_url, credential, sender, s.db.merkle.roots.map(&.hash).uniq).not_nil!
+        sent.nothing_to_do.should be_false
+        sreq_home_body(s).should contain("sent by diff")
+        home_id = s.db.db.query_one("SELECT id FROM notes WHERE title = 'Home note'", as: Int64)
+        Burl::Attachments.new(s.db.db).list(home_id).map(&.filename).should contain("pic.png")
+      end
+    end
+  end
+
+  # Predicted: an older home (404) and a refused drain from objects (409)
+  # each answer nil, for the caller to upload its whole file instead.
+  it "answers nil for an older home and for a refused drain" do
+    with_signed_home do |s|
+      sreq_sender(s) do |sender|
+        held = s.db.merkle.roots.map(&.hash).uniq
+        s.host.sync_enabled = false
+        Burl::Serve::Client.send_up(s.host.base_url, s.gate.code, sender, held).should be_nil
+        s.host.sync_enabled = true
+        # A sender that shares nothing with home: no base, so the drain
+        # from objects is refused, as a whole snapshot of it would be.
+        with_test_db do |stranger|
+          Burl::Notes.new(stranger.db).create(title: "Elsewhere", body: "x", parent_id: nil)
+          stranger.save
+          Burl::Serve::Client.send_up(s.host.base_url, s.gate.code, stranger, held).should be_nil
+        end
+        # The control: the related sender drains by diff.
+        Burl::Serve::Client.send_up(s.host.base_url, s.gate.code, sender, held).not_nil!.nothing_to_do.should be_false
+      end
+    end
+  end
+end

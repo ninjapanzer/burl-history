@@ -168,6 +168,12 @@ module Burl
       from_json_any(value)
     end
 
+    # The bytes of any attachment in `db` whose content digest is
+    # `digest`, for the sender to send when home asks.
+    def self.bytes_of(db : Database, digest : String) : Bytes?
+      local_bytes(db, digest)
+    end
+
     private def self.claim_rows(db : Database) : Array(ClaimRow)
       db.db.query_all("SELECT copy_id, fork_root FROM published_copies WHERE is_copy = 1 ORDER BY copy_id",
         as: {String, Bytes}).map { |(id, root)| ClaimRow.new(id, Merkle.hex(root)) }

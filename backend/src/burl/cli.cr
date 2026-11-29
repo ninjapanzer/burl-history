@@ -2012,12 +2012,20 @@ module Burl
           base = Import.shared_base(db, answer.roots.map(&.hash), "Nothing was sent")
           stdout.puts "related: a merge would use base #{short(base)}"
 
-          snapshot = File.tempname("burl-send", ".burl")
-          begin
-            db.publish_snapshot_to(snapshot)
-            sent = Serve::Client.send(url, code, snapshot)
-          ensure
-            File.delete(snapshot) if File.exists?(snapshot)
+          # By diff first (design note 1930, "Up by diff"): the objects of
+          # PATH's live tree that home's roots PATH holds do not reach. An
+          # older home (404) or a refused drain from objects (409) gets the
+          # whole snapshot, as before.
+          held = answer.roots.map(&.hash).uniq!.select { |hash| db.merkle.object_kind(hash) }
+          sent = Serve::Client.send_up(url, code, db, held) # rule:deskup
+          sent ||= begin
+            snapshot = File.tempname("burl-send", ".burl")
+            begin
+              db.publish_snapshot_to(snapshot)
+              Serve::Client.send(url, code, snapshot)
+            ensure
+              File.delete(snapshot) if File.exists?(snapshot)
+            end
           end
         rescue Socket::ConnectError | Socket::Addrinfo::Error | IO::TimeoutError | Serve::Client::Unreachable
           raise Serve::Client::Unreachable.new(Serve::Client.unreachable_sentence(url, path))

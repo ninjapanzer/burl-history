@@ -675,16 +675,29 @@ module Burl
           nil
         end
       end
-      lean = "#{path}.lean"
-      sent = begin
-        PhoneEngine.lean_copy(@db, lean)
-        Serve::Client.send(base_url, code, lean, progress: watch)
-      ensure
-        {"", "-wal", "-shm"}.each { |suffix| File.delete?("#{lean}#{suffix}") }
+      # By diff first (design note 1930, "Up by diff"): the objects of this
+      # file's live tree home's fork for it does not reach. An older home
+      # (404) or a refused drain from objects (409) gets the lean copy, as
+      # before.
+      sent = Serve::Client.send_up(base_url, code, @db, fork_held, whole_identity: true, progress: watch) # rule:phoneup
+      sent ||= begin
+        lean = "#{path}.lean"
+        begin
+          PhoneEngine.lean_copy(@db, lean)
+          Serve::Client.send(base_url, code, lean, progress: watch)
+        ensure
+          {"", "-wal", "-shm"}.each { |suffix| File.delete?("#{lean}#{suffix}") }
+        end
       end
       PhoneEngine.confirm!(path, covered)
       PhoneEngine.confirm_remarks!(path, covered_remarks)
       sent
+    end
+
+    # The fork home pinned for this file, which home holds whole: what an
+    # upload by diff leaves out.
+    private def fork_held : Array(String)
+      @db.db.query_all("SELECT fork_root FROM published_copies WHERE is_copy = 1", as: Bytes).map { |root| Merkle.hex(root) }
     end
 
     # Closes the copy. Calling it twice is harmless: the app closes on

@@ -451,11 +451,20 @@ module Burl
       return object.list unless base
       base_list = merkle.edges_of(base)
       raise Error.new("#{object.hash}: its delta base #{base} is not here") if base_list.empty? && !merkle.object_kind(base)
+      # A list `.encode` wrote has runs that never overlap, so it expands to
+      # at most its own entries plus its base's. A longer one is refused
+      # before it is built: runs repeating a whole base allocate their count
+      # times its length (the third break pass on 3ac53a8a7). Both
+      # directions read lists through here.
+      bound = object.list.size + base_list.size
       children = [] of String
       object.list.each do |entry|
         if entry.starts_with?(COPY_PREFIX)
           start, count = entry[1..].split(':').map(&.to_i)
           raise Error.new("#{object.hash}: run #{entry} is outside its base") if start < 0 || count < 1 || start + count > base_list.size
+          if children.size + count > bound # rule:runbound
+            raise Error.new("#{object.hash}: its list would be longer than its #{object.list.size} entries and its base's #{base_list.size}")
+          end
           children.concat(base_list[start, count])
         else
           children << entry

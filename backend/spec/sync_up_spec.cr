@@ -536,4 +536,75 @@ describe "the up direction by diff" do
       end
     end
   end
+
+  # The third break pass, on 3ac53a8a7.
+
+  # MEDIUM-HIGH: a list delta's runs were bounded one by one, not in
+  # total, so runs repeating a held base's whole list allocated runs times
+  # its length before any hash was checked. Predicted: a list that expands
+  # past its own length plus its base's is refused before it is built, on
+  # /sync/up and on a phone applying home's payload alike.
+  it "refuses a list delta that expands past its runs' bound, both directions" do
+    su_phone do |home, engine, _stable_id|
+      base = home.merkle.root_hash
+      width = home.merkle.edges_of(base).size
+      width.should be > 0
+      runs = Array.new(20_000) { "=0:#{width}" }
+      bomb = Burl::SyncExchange::WireObject.new("ab" * 32, "root", "x", runs, base)
+      up = Burl::SyncExchange::Up.new(bomb.hash, [bomb],
+        [] of Burl::SyncExchange::ClaimRow, [] of Burl::SyncExchange::RootRow, [] of Burl::SyncExchange::UpNote,
+        [] of Burl::SyncExchange::Ordinals, [] of Burl::SyncExchange::RetiredRow, [] of Burl::SyncExchange::IdentityTable,
+        [] of Burl::SyncExchange::SettingRow, [] of {String, String}, [] of {String, String})
+      expect_raises(Burl::SyncExchange::Error, /longer than/) { Burl::SyncExchange.ingest_up!(home, up) }
+      # Down: the same list against the phone's own live tree.
+      width_here = engine.db.merkle.edges_of(engine.db.merkle.root_hash).size
+      payload = Burl::SyncExchange::Payload.new([] of Burl::SyncExchange::Version,
+        [bomb.copy_with(base: engine.db.merkle.root_hash, list: Array.new(20_000) { "=0:#{width_here}" })])
+      expect_raises(Burl::SyncExchange::Error, /longer than/) { Burl::SyncExchange.apply!(engine.db, payload) }
+    end
+  end
+
+  # MEDIUM: ordinals are the sender's, and the merge hands them to
+  # SortKey. Predicted: an empty one, one with a character outside
+  # SortKey's digits, one ending in "0", and two lines sharing one are each
+  # the upload's error.
+  it "refuses ordinals SortKey would not have made" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      Burl::Notes.new(engine.db.db).append_body(id, "phone line")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      ords = up.ordinals.find! { |o| o.lines.size >= 2 }
+      bad = [
+        ords.lines.map_with_index { |(sid, key), i| {sid, i.zero? ? "" : key} },
+        ords.lines.map_with_index { |(sid, key), i| {sid, i.zero? ? "V!" : key} },
+        ords.lines.map_with_index { |(sid, key), i| {sid, i.zero? ? "V0" : key} },
+        ords.lines.map { |(sid, _)| {sid, ords.lines.first[1]} },
+      ]
+      bad.each do |lines|
+        forged = up.copy_with(ordinals: up.ordinals.map { |o| o.stable_id == ords.stable_id ? o.copy_with(lines: lines) : o })
+        expect_raises(Burl::SyncExchange::Error, /ordinal/) { Burl::SyncExchange.validate_up!(home, forged) }
+      end
+    end
+  end
+
+  # The same gap on the file drain, on master before this lane: a copy
+  # file's block ordinal is its own to write. Predicted: one ending in "0"
+  # refuses the drain, nothing written, rather than raising SortKey::Error
+  # out of the merge (a 500 at /receive) or being stored.
+  it "refuses a copy file whose ordinal SortKey would not have made" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      Burl::Notes.new(engine.db.db).append_body(id, "phone line")
+      engine.db.save
+      key = engine.db.db.query_one("SELECT ordinal FROM blocks WHERE note_id = ? ORDER BY ordinal DESC LIMIT 1", id, as: String)
+      engine.db.db.exec("UPDATE blocks SET ordinal = ? WHERE note_id = ? AND ordinal = ?", key + "0", id, key)
+      before = home.db.scalar("SELECT count(*) FROM imports").as(Int64)
+      with_scratch_path do |copy|
+        engine.db.publish_snapshot_to(copy)
+        expect_raises(Burl::Import::Refused, /ordinal/) { Burl::Import.apply!(home, copy, origin: "sender") }
+      end
+      home.db.scalar("SELECT count(*) FROM imports").as(Int64).should eq(before)
+    end
+  end
 end

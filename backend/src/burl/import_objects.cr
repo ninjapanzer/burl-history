@@ -30,6 +30,24 @@ module Burl
       end
     end
 
+    # What is wrong with a note's line ordinals, or nil: each must be one
+    # `SortKey` could have written (non-empty, over `SortKey::DIGITS`, not
+    # ending in "0", the module's one invariant), and no two the same. The
+    # merge keys new lines between theirs' (`SortKey.key_between`), which
+    # raises on any of these (the third break pass on 3ac53a8a7).
+    def self.ordinal_problem(keys : Enumerable(String)) : String?
+      seen = Set(String).new
+      keys.each do |key|
+        return "an empty ordinal" if key.empty?
+        unless key.each_char.all? { |c| SortKey::DIGITS.includes?(c) }
+          return "the ordinal #{key.inspect}, with a character SortKey does not write"
+        end
+        return "the ordinal #{key.inspect}, which ends in 0" if key.ends_with?('0')
+        return "the ordinal #{key.inspect} twice" unless seen.add?(key) # rule:ordinalunique
+      end
+      nil
+    end
+
     # `.prepare` for a drain from objects: the lineage, the base and the
     # `Source`, read off the tree and `up`'s rows. The lineage is the file
     # drain's: theirs' claims joined against home's own published copies,

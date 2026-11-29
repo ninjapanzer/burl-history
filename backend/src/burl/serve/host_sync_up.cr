@@ -176,7 +176,7 @@ module Burl
         end
         merged = begin
           Import.apply_objects!(@database, up, "burl-sync-up-#{Process.pid}-#{Random::Secure.hex(6)}", spool: spool)
-        rescue ex : Import::Refused | Merkle::Error | UnknownSchemaRefused | NewerFileRefused | HeldElsewhereRefused | SyncExchange::Error | SQLite3::Exception
+        rescue ex : Import::Refused | Merkle::Error | UnknownSchemaRefused | NewerFileRefused | HeldElsewhereRefused | SyncExchange::Error | SQLite3::Exception | SortKey::Error
           # A row home's own constraints refuse (an identity row, say) is a
           # drain refused, as a file's would be, not a 500.
           return refuse_drain(context, ex)

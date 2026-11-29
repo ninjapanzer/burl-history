@@ -144,6 +144,15 @@ module Burl
     # - An identity table's key columns (`Migrate::IDENTITY_KEYS`) are all
     #   there, and every cell is one `.cell` reads.
     def self.validate_up!(db : Database, up : Up) : Nil
+      validate_objects!(up)
+      validate_attachments!(up)
+      validate_ordinals!(up)
+      validate_identity!(db, up)
+    end
+
+    # Every hash is one, no object is sent twice, and every list entry is a
+    # hash or, beside a base, a run of it.
+    private def self.validate_objects!(up : Up) : Nil
       hashes = [up.root] + up.roots.map(&.hash) + up.claims.map(&.fork_root) + up.drains.map(&.[1]) +
                up.objects.flat_map { |o| [o.hash] + (o.base.try { |b| [b] } || [] of String) }
       if bad = hashes.find { |h| !h.matches?(/\A[0-9a-f]{64}\z/) }
@@ -157,6 +166,10 @@ module Burl
           raise Error.new("#{o.hash}'s list names #{entry.inspect}, which is neither a hash nor a run of its base")
         end
       end
+    end
+
+    # Every attachment's name, kind, digest and size.
+    private def self.validate_attachments!(up : Up) : Nil
       up.notes.each do |note|
         note.attachments.each do |a|
           begin
@@ -176,11 +189,26 @@ module Burl
           end
         end
       end
+    end
+
+    # Every note's line ordinals (`Import.ordinal_problem`).
+    private def self.validate_ordinals!(up : Up) : Nil
+      up.ordinals.each do |o|
+        {o.lines, o.guidance}.each do |lines|
+          problem = Import.ordinal_problem(lines.map(&.[1])) || next # rule:upordinalcheck
+          raise Error.new("note #{o.stable_id}'s lines have #{problem}, which SortKey never writes")
+        end
+      end
+    end
+
+    # Every identity table, its columns, its key columns and its cells.
+    private def self.validate_identity!(db : Database, up : Up) : Nil
+      columns_of = Hash(String, Set(String)).new # rule:uppragmaonce
       up.identity.each do |t|
         unless Migrate::IDENTITY_DDL.has_key?(t.table) # rule:upidtable
           raise Error.new("the upload names #{t.table.inspect} as an identity table, which it is not")
         end
-        home_columns = db.db.query_all("SELECT name FROM pragma_table_info(?)", t.table, as: String).to_set
+        home_columns = columns_of[t.table] ||= db.db.query_all("SELECT name FROM pragma_table_info(?)", t.table, as: String).to_set
         if (stray = t.columns.find { |c| !home_columns.includes?(c) }) || t.columns.uniq.size != t.columns.size # rule:upidcolumns
           raise Error.new("the upload's #{t.table} rows name the column #{(stray || "a column twice").inspect}, which that table here does not have")
         end
@@ -213,8 +241,13 @@ module Burl
     UP_PIN_MAX_AGE = 1.day
 
     # Stores `up`'s objects in `db` and pins its root, in one write
-    # transaction, so they land whole or not at all and nothing they add
-    # is left unreferenced if the drain then refuses. Returns the pin's
+    # transaction, so they land whole or not at all, and the pin keeps them
+    # while the drain runs. A drain that refuses leaves them unreferenced
+    # once `.release_up!` drops the pin: garbage, collected by the next
+    # `Merkle#gc!` as any unreferenced object is, and counted by
+    # `garbage_bytes` until then (the third break pass on 3ac53a8a7). A
+    # file drain's refusal after adoption leaves its objects the same way.
+    # Returns the pin's
     # name, for `.release_up!`.
     #
     # The file drain's adoption checks, made over the objects instead

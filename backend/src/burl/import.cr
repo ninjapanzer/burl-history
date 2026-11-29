@@ -2384,6 +2384,7 @@ module Burl
         begin
           claims = source_claims(conn)
           theirs_root = claims.theirs_root
+          refuse_bad_ordinals!(conn) # rule:fileordinals
 
           # `WriteTransaction.open`'s refusals, asked by hand before the
           # first write on this connection (plan 285, UNKNOWNSCHEMA). That
@@ -2508,6 +2509,26 @@ module Burl
     # discovered when there is no lineage, and theirs' fork pin.
     record Claims, copy_id : String?, claimed : String?, theirs_root : String,
       discovered : String?, pin : String?
+
+    # Theirs' line ordinals, read off the attached file before a byte is
+    # adopted: each is one `SortKey` could have written, and no two lines
+    # of a note share one (the third break pass on 3ac53a8a7). Before this a
+    # copy's ordinal ending in "0" drained without a word, and one the
+    # merge then had to key between raised `SortKey::Error` out of it, a
+    # 500 at `/receive`. A gap on master before lane-updiff, closed here.
+    private def self.refuse_bad_ordinals!(conn : DB::Connection) : Nil
+      {"blocks", "guidance_blocks"}.each do |table|
+        next unless conn.query_one?("SELECT 1 FROM theirs.sqlite_master WHERE type = 'table' AND name = ?", table, as: Int32)
+        keys = Hash(String, Array(String)).new { |h, k| h[k] = [] of String }
+        conn.query("SELECT n.stable_id, b.ordinal FROM theirs.#{table} b JOIN theirs.notes n ON n.id = b.note_id") do |rs|
+          rs.each { keys[rs.read(String)] << rs.read(String) }
+        end
+        keys.each do |sid, ordinals|
+          problem = ordinal_problem(ordinals) || next
+          raise Refused.new("the source's note #{sid} has #{problem}, which SortKey never writes, so nothing was drained")
+        end
+      end
+    end
 
     private def self.source_claims(conn : DB::Connection) : Claims
       # **Lineage before adoption, and the order is the whole point.**

@@ -48,8 +48,10 @@ module Burl
       end
 
       private def serve_sync_tree(context : HTTP::Server::Context) : Nil
+        # Before the body, so a home with the route off reads none of it
+        # (the break pass on 8ba928a4e, low 2).
+        return refuse(context, 404, "no route #{SYNC_TREE_ROUTE} on this host") unless @sync_enabled # rule:treeoff
         body = tree_body(context) || return
-        return refuse(context, 404, "no route #{SYNC_TREE_ROUTE} on this host") unless @sync_enabled
         asked = begin
           parsed = JSON.parse(body)
           {parsed["want"].as_a.map(&.as_s), parsed["held"].as_a.map(&.as_s)}
@@ -151,20 +153,21 @@ module Burl
 
       # The body of an admitted `/sync/tree` request: exactly `declared`
       # bytes when it states a length, else read until it ends and refused
-      # past SYNC_TREE_MAX_BODY. Nil once the refusal is written.
+      # past SYNC_TREE_MAX_BODY. Nil once the refusal is written. The
+      # buffer grows as bytes arrive, so a caller that declares a length
+      # and sends nothing holds no memory for it (the break pass on
+      # 8ba928a4e, low 1).
       private def tree_read(context : HTTP::Server::Context, declared : Int64?) : String?
         io = context.request.body || return ""
+        buffer = IO::Memory.new
         if declared
-          buffer = Bytes.new(declared)
-          begin
-            io.read_fully(buffer)
-          rescue IO::EOFError
+          IO.copy(io, buffer, declared) # rule:treegrow
+          unless buffer.size == declared
             refuse(context, 400, "the #{SYNC_TREE_ROUTE} body ended before its Content-Length")
             return nil
           end
-          return String.new(buffer)
+          return buffer.to_s
         end
-        buffer = IO::Memory.new
         IO.copy(io, buffer, SYNC_TREE_MAX_BODY + 1)
         return tree_too_big(context) if buffer.size > SYNC_TREE_MAX_BODY
         buffer.to_s

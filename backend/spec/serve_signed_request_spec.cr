@@ -507,6 +507,72 @@ describe "POST /sync/tree from a paired machine" do
       response.status_code.should eq(411)
     end
   end
+
+  # The break pass on 8ba928a4e, low 3: a caller with the code or a
+  # session sends no length, and its body is cut off at the cap as it is
+  # read. Predicted: 413 for each, and the control, the same caller's
+  # body under the cap, is answered.
+  it "refuses a code or session caller's chunked body over the cap" do
+    with_signed_home do |s|
+      over = IO::Memory.new("x" * (Burl::Serve::Host::SYNC_TREE_MAX_BODY + 1))
+      coded = HTTP::Headers{Burl::Serve::Host::CODE_HEADER => s.gate.code}
+      HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: coded, body: over).status_code.should eq(413)
+      session = HTTP::Headers{"Cookie" => sreq_session(s)}
+      over.rewind
+      HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: session, body: over).status_code.should eq(413)
+      under = IO::Memory.new(sreq_tree_body(s))
+      HTTP::Client.post("#{s.host.base_url}/sync/tree", headers: coded, body: under).status_code.should eq(200)
+    end
+  end
+
+  # Low 1: the body's buffer grows as bytes arrive. Predicted: eight
+  # admitted requests that each declare a body just under the cap and send
+  # none of it make the process allocate far less than one such body, not
+  # eight. The headers are signed before the count starts, since signing
+  # a length means building a body that long here.
+  it "holds no memory for a declared body that has not arrived" do
+    with_signed_home do |s|
+      declared = Burl::Serve::Host::SYNC_TREE_MAX_BODY
+      heads = Array.new(8) { s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: "x" * declared) }
+      GC.collect
+      before = GC.stats.total_bytes
+      sockets = heads.map { |headers| sreq_raw_open(s, "/sync/tree", headers, declared) }
+      begin
+        sleep 0.5.seconds
+        grew = GC.stats.total_bytes - before
+        grew.should be < declared // 2
+      ensure
+        sockets.each(&.close)
+      end
+    end
+  end
+
+  # Low 2: a home with the route off answers 404 before it reads a body.
+  # Predicted: 404 at once for a good head whose body never arrives; with
+  # the route on, the same request is still waiting for its body.
+  it "answers 404 before reading a body when the route is off" do
+    with_signed_home do |s|
+      declared = "x" * 1_000_000
+      s.host.sync_enabled = false
+      good = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: declared)
+      sreq_raw_status(s, "/sync/tree", good, declared.bytesize).should eq("404")
+      s.host.sync_enabled = true
+      good = s.signed(s.phone, "POST", "/sync/tree", s.nonce, body: declared)
+      sreq_raw_status(s, "/sync/tree", good, declared.bytesize).should eq("timeout")
+    end
+  end
+end
+
+# A POST of `path` with `headers` and a declared Content-Length of
+# `declared`, its head sent and none of its body, left open.
+private def sreq_raw_open(s : SignedHome, path : String, headers : HTTP::Headers, declared : Int) : TCPSocket
+  uri = URI.parse(s.host.base_url)
+  socket = TCPSocket.new(uri.host.not_nil!, uri.port.not_nil!)
+  socket << "POST #{path} HTTP/1.1\r\nHost: #{uri.host}:#{uri.port}\r\nContent-Length: #{declared}\r\n"
+  headers.each { |name, values| values.each { |value| socket << name << ": " << value << "\r\n" } }
+  socket << "\r\n"
+  socket.flush
+  socket
 end
 
 # The status a POST of `path` with `headers` and a declared Content-Length

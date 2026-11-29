@@ -4654,10 +4654,24 @@ module Burl
       end
     end
 
+    #
+    # The note's surviving deltas are rewritten as full lists first
+    # (ADR-0063). A delta names its base through an edge, and the
+    # reachability above follows edges, so a surviving delta would keep
+    # its whole chain of older versions, which nothing else names: the
+    # very versions the squash exists to drop.
     def squash_note!(stable_id : String) : Int64
       clause, args = Merkle.prefix_clause(Merkle.note_prefixes(stable_id))
       transactional do
         forget_garbage_memo!
+        surviving = @db.query_all(<<-SQL, args: args, as: Bytes)
+          #{REACHABLE_CTE}
+          SELECT hash FROM objects
+           WHERE kind = 'note'
+             AND #{clause}
+             AND hash IN (SELECT hash FROM reachable)
+          SQL
+        EdgeLists.flatten!(@db, only: surviving)
         deleting_objects do
           @db.exec(<<-SQL, args: args).rows_affected
             #{REACHABLE_CTE}

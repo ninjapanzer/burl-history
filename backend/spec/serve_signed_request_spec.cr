@@ -1595,6 +1595,9 @@ describe "POST /sync/up from a paired machine" do
         JSON.parse(response.body)["theirs_root"].as_s.should eq(sender.merkle.root_hash)
         sreq_home_body(s).should contain("sent by diff")
         s.db.db.scalar("SELECT count(*) FROM merkle_roots WHERE name LIKE 'sync-up:%'").as(Int64).should eq(0)
+        # And an upload that sent no bytes leaves no spool directory behind
+        # (burl-ui-spec's leak guard found them on 57e8494e0).
+        Dir.exists?(File.join(s.host.@spool, "sync-up-bytes")).should be_false
       end
     end
   end
@@ -1723,6 +1726,9 @@ describe "POST /sync/up from a paired machine" do
         credential = Burl::Serve::Client::Signed.new(s.agent.store.signer(s.phone), s.host.host_key.fingerprint)
         Burl::Serve::Client.send_up(s.host.base_url, credential, sender, s.db.merkle.roots.map(&.hash).uniq).not_nil!
         File.exists?(waiting).should be_false
+        # Spent, its sender's directory goes too, and the spool's.
+        Dir.exists?(File.dirname(waiting)).should be_false
+        Dir.exists?(File.join(s.host.@spool, "sync-up-bytes")).should be_false
 
         # Never drained: an hour old, it goes at the next request.
         stale = "stale bytes".to_slice

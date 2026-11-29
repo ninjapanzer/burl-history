@@ -61,12 +61,14 @@ module Burl
       # (M1): `@spool`'s `sync-up-bytes`, one directory per sender, so one
       # sender's upload never spends or counts against bytes another sent
       # (the second re-run, LOW 7).
+      # Made only when bytes are stored there, and removed once empty, so a
+      # host that no one sends bytes to leaves nothing in its spool.
       private def up_bytes_root : String
-        File.join(@spool, "sync-up-bytes").tap { |dir| Dir.mkdir_p(dir) }
+        File.join(@spool, "sync-up-bytes")
       end
 
       private def up_bytes_dir(holder : String) : String
-        File.join(up_bytes_root, Digest::SHA256.hexdigest(holder)[0, 16]).tap { |dir| Dir.mkdir_p(dir) } # rule:upholder
+        File.join(up_bytes_root, Digest::SHA256.hexdigest(holder)[0, 16]) # rule:upholder
       end
 
       # Drops spooled bytes older than `UP_BYTES_MAX_AGE`, which no upload
@@ -76,6 +78,7 @@ module Burl
         cutoff = Time.utc - UP_BYTES_MAX_AGE
         files = 0
         bytes = 0_i64
+        return {files, bytes} unless Dir.exists?(up_bytes_root)
         Dir.each_child(up_bytes_root) do |holder|
           dir = File.join(up_bytes_root, holder)
           next unless File.directory?(dir)
@@ -89,8 +92,15 @@ module Burl
               bytes += info.size
             end
           end
+          remove_if_empty(dir)
         end
+        remove_if_empty(up_bytes_root)
         {files, bytes}
+      end
+
+      private def remove_if_empty(dir : String) : Nil
+        Dir.delete(dir) if Dir.exists?(dir) && Dir.empty?(dir)
+      rescue File::Error
       end
 
       private def serve_sync_up(context : HTTP::Server::Context) : Nil
@@ -125,6 +135,8 @@ module Burl
             # The bytes this upload named are spent, whether it committed
             # or was refused (M1).
             up.notes.each { |n| n.attachments.each { |a| a.digest.try { |d| File.delete?(File.join(up_bytes_dir, d)) if d.matches?(/\A[0-9a-f]{64}\z/) } } } # rule:upspent
+            remove_if_empty(up_bytes_dir)
+            remove_if_empty(up_bytes_root)
           end
           next unless result
           log("200 #{SYNC_UP_ROUTE} #{up.objects.size} objects (#{result.nothing_to_do ? "nothing to do" : "#{result.conflict_count} conflict(s)"})")
@@ -164,6 +176,7 @@ module Burl
           if waiting_files + 1 > @up_files_cap # rule:upfilescap
             next refuse(context, 413, "files waiting for uploads here would pass #{@up_files_cap}")
           end
+          Dir.mkdir_p(up_bytes_dir(holder))
           File.rename(path, File.join(up_bytes_dir(holder), digest))
           context.response.status_code = 204
           log("204 #{SYNC_UP_FILE_ROUTE} #{digest[0, 12]} #{size} bytes")

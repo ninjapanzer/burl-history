@@ -59,6 +59,9 @@ module Burl
               status, reason = settled(response.status_code, response.status.description, response.headers)
               text = response.body_io.gets_to_end
               next nil if status == 404 # rule:upfallback
+              # Over home's cap for a diff: the whole file has its own
+              # cap, and `.send` reads that answer.
+              next nil if status == 413 # rule:upbig
               if status == 409
                 lacking = begin
                   JSON.parse(text)["lacking"]?.try(&.as_a.map(&.as_s))

@@ -163,8 +163,13 @@ private class SignedHome
     @host.not_nil!
   end
 
+  # This home's own spool, so what one example leaves waiting there
+  # (bytes sent ahead of an upload) is not counted by the next.
+  getter spool : String { File.join(Dir.tempdir, "sreq-spool-#{Random::Secure.hex(6)}").tap { |dir| Dir.mkdir_p(dir) } }
+
   def start! : Nil
     host = Burl::Serve::Host.new(@db, @gate, log: nil, receive_enabled: @receive,
+      spool: spool,
       home_root: -> { @home_on ? @home.as(Burl::Identity::Root?) : nil },
       stopped: ->(fingerprint : String) { @stopped.includes?(fingerprint) }, pairing: @pairing,
       nonces: nonces, mount: @mount, forks_enabled: @forks)
@@ -236,6 +241,7 @@ private def with_signed_home(pairing : Bool = true, dual_stack : Bool = false, m
         yield signed
       ensure
         signed.host.close
+        FileUtils.rm_rf(signed.spool)
       end
     end
   end
@@ -1690,6 +1696,103 @@ describe "POST /sync/up from a paired machine" do
         end
         # The control: the related sender drains by diff.
         Burl::Serve::Client.send_up(s.host.base_url, s.gate.code, sender, held).not_nil!.nothing_to_do.should be_false
+      end
+    end
+  end
+
+  # The /sync/up break pass on 7c88b1e95, M1: bytes sent ahead of an
+  # upload used to land in the notebook as `files` rows no note held, and
+  # stayed for good. Predicted: they wait in the spool instead, the
+  # notebook unchanged; the upload that names them drains and spends them;
+  # bytes no upload comes for are dropped once they are an hour old.
+  it "keeps bytes sent ahead out of the notebook, and drops them once spent or stale" do
+    with_signed_home do |s|
+      sreq_sender(s) do |sender|
+        id = sender.db.query_one("SELECT id FROM notes WHERE title = 'Home note'", as: Int64)
+        bytes = "picture bytes".to_slice
+        Burl::Attachments.new(sender.db).add(id, "pic.png", bytes, "image/png")
+        sender.save
+        digest = Burl::Attachments.content_digest(bytes)
+        files_before = s.db.db.scalar("SELECT count(*) FROM files").as(Int64)
+        path = "/sync/up/file?digest=#{digest}"
+        headers = s.signed(s.phone, "POST", path, s.nonce, body: bytes)
+        HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: bytes).status_code.should eq(204)
+        s.db.db.scalar("SELECT count(*) FROM files").as(Int64).should eq(files_before)
+        waiting = File.join(s.host.@spool, "sync-up-bytes", digest)
+        File.exists?(waiting).should be_true
+        credential = Burl::Serve::Client::Signed.new(s.agent.store.signer(s.phone), s.host.host_key.fingerprint)
+        Burl::Serve::Client.send_up(s.host.base_url, credential, sender, s.db.merkle.roots.map(&.hash).uniq).not_nil!
+        File.exists?(waiting).should be_false
+
+        # Never drained: an hour old, it goes at the next request.
+        stale = "stale bytes".to_slice
+        stale_digest = Burl::Attachments.content_digest(stale)
+        path = "/sync/up/file?digest=#{stale_digest}"
+        headers = s.signed(s.phone, "POST", path, s.nonce, body: stale)
+        HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: stale).status_code.should eq(204)
+        stale_path = File.join(s.host.@spool, "sync-up-bytes", stale_digest)
+        File.touch(stale_path, Time.utc - 2.hours)
+        headers = s.signed(s.phone, "POST", path, s.nonce, body: "x")
+        HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: "x").status_code.should eq(400)
+        File.exists?(stale_path).should be_false
+      end
+    end
+  end
+
+  # M2: the JSON is parsed whole, so its cap is far below /receive's.
+  # Predicted: an upload over it is a 413 on its declared length, and the
+  # client then sends the whole file, which drains.
+  it "turns away an upload over its own cap, and the client sends the whole file" do
+    with_signed_home do |s|
+      sreq_sender(s) do |sender|
+        s.host.sync_up_json_cap = 1000_i64
+        body = sreq_up_body(s, sender)
+        body.bytesize.should be > 1000
+        headers = s.signed(s.phone, "POST", "/sync/up", s.nonce, body: body)
+        sreq_raw_status(s, "/sync/up", headers, body.bytesize).should eq("413")
+        Burl::Serve::Client.send_up(s.host.base_url, s.gate.code, sender, s.db.merkle.roots.map(&.hash).uniq).should be_nil
+      end
+    end
+  end
+
+  # M3: an absent handle home holds for the same digest used to be taken
+  # as it was, and the attachment arrived with no bytes. Predicted: home
+  # asks for the bytes, and the drain fills the handle with them.
+  it "fills an absent handle home holds with the bytes the upload sends" do
+    with_signed_home do |s|
+      sreq_sender(s) do |sender|
+        id = sender.db.query_one("SELECT id FROM notes WHERE title = 'Home note'", as: Int64)
+        bytes = Random.new(5).random_bytes(300_000)
+        Burl::Attachments.new(sender.db).add_chunked(id, "big.bin", bytes, "application/octet-stream")
+        sender.save
+        digest = Burl::Attachments.content_digest(bytes)
+        handle = Burl::WriteTransaction.open(s.db.db) do |conn|
+          conn.scalar("INSERT INTO files (content_hash, name_hint, mime, size_raw, size_stored, codec) VALUES (?, 'big.bin', NULL, ?, 0, 'stored') RETURNING id",
+            digest, bytes.size.to_i64).as(Int64)
+        end
+        up = Burl::SyncExchange.up(sender, s.db.merkle.roots.map(&.hash).uniq)
+        Burl::SyncExchange.lacking(s.db, up).should eq([digest])
+        credential = Burl::Serve::Client::Signed.new(s.agent.store.signer(s.phone), s.host.host_key.fingerprint)
+        Burl::Serve::Client.send_up(s.host.base_url, credential, sender, s.db.merkle.roots.map(&.hash).uniq).not_nil!
+        Burl::Attachments.file_bytes?(s.db.db, handle).should eq(bytes)
+      end
+    end
+  end
+
+  # M1 too: bytes no upload names could pile up in the spool for an hour
+  # each. Predicted: past the cap on what may wait at once, the next bytes
+  # are a 413 and are not kept; bytes under it are taken.
+  it "caps the bytes that may wait for uploads at once" do
+    with_signed_home do |s|
+      s.host.up_bytes_cap = 30_i64
+      first = "twenty bytes, give or".to_slice
+      second = "and twenty more bytes".to_slice
+      [{first, 204}, {second, 413}].each do |(bytes, status)|
+        digest = Burl::Attachments.content_digest(bytes)
+        path = "/sync/up/file?digest=#{digest}"
+        headers = s.signed(s.phone, "POST", path, s.nonce, body: bytes)
+        HTTP::Client.post("#{s.host.base_url}#{path}", headers: headers, body: bytes).status_code.should eq(status)
+        File.exists?(File.join(s.host.@spool, "sync-up-bytes", digest)).should eq(status == 204)
       end
     end
   end

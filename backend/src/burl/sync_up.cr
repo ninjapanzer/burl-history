@@ -97,21 +97,76 @@ module Burl
     end
 
     # The content digests of `up`'s attachments whose bytes `db` holds in
-    # no `sqlar` row and no chunked `files` row. A shortcut and an absent
-    # handle carry no bytes.
-    def self.lacking(db : Database, up : Up) : Array(String)
+    # no `sqlar` row and no chunked `files` row, and that are not waiting
+    # in `spool` (`.spooled_bytes`). A shortcut and an absent handle carry
+    # no bytes.
+    def self.lacking(db : Database, up : Up, spool : String? = nil) : Array(String)
       wanted = up.notes.flat_map(&.attachments).select { |a| a.kind != "shortcut" && a.present }.compact_map(&.digest).uniq!
-      wanted.reject { |digest| held_bytes?(db, digest) }
+      wanted.reject { |digest| held_bytes?(db, digest) || (spool && File.exists?(File.join(spool, digest))) }
     end
 
-    # Whether `db` holds bytes whose digest is `digest`.
+    # The SHA-256 of no bytes: the one digest a `files` row of size 0 can
+    # honestly hold without chunks.
+    EMPTY_DIGEST = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+    # Whether `db` holds bytes whose digest is `digest`. A `files` row
+    # with no chunks holds them only when it is the empty file's: an
+    # absent handle of size 0 for any other digest is a forgery (the break
+    # pass on 7c88b1e95, L1), and counting it would leave an honest
+    # upload's bytes unsent.
     def self.held_bytes?(db : Database, digest : String) : Bool
       return true if db.db.query_one?("SELECT 1 FROM sqlar WHERE content_hash = ? LIMIT 1", digest, as: Int64)
-      db.db.query_one?(<<-SQL, digest, as: Int64) ? true : false
+      db.db.query_one?(<<-SQL, digest, EMPTY_DIGEST, as: Int64) ? true : false
         SELECT 1 FROM files f
-        WHERE f.content_hash = ? AND (f.size_raw = 0 OR EXISTS (SELECT 1 FROM file_chunks c WHERE c.file_id = f.id))
+        WHERE f.content_hash = ?1
+          AND ((f.size_raw = 0 AND f.content_hash = ?2) OR EXISTS (SELECT 1 FROM file_chunks c WHERE c.file_id = f.id))
         LIMIT 1
         SQL
+    end
+
+    # Every check the file drain makes over a copy file's rows, made over
+    # `up` before anything is written (design note 1930, "What the object
+    # path checks"; the break pass on 7c88b1e95). Raises `Error`, the
+    # route's 409.
+    #
+    # - Identity rows go into home's own tables by name, so the name must
+    #   be one of the format's identity tables and every column one home's
+    #   table has (C1): `.union_identity!` writes both into its SQL.
+    # - Every attachment filename passes `Attachments.check_filename!`, as
+    #   `.refuse_unsafe_attachment_names!` makes a file's pass (H1).
+    # - An absent handle names bytes of some size above 0 (L1).
+    # - Every hash the upload names is 64 hex digits.
+    def self.validate_up!(db : Database, up : Up) : Nil
+      hashes = [up.root] + up.roots.map(&.hash) + up.claims.map(&.fork_root) + up.drains.map(&.[1]) +
+               up.objects.flat_map { |o| [o.hash] + (o.base.try { |b| [b] } || [] of String) }
+      if bad = hashes.find { |h| !h.matches?(/\A[0-9a-f]{64}\z/) }
+        raise Error.new("the upload names #{bad.inspect}, which is not a hash")
+      end
+      up.notes.each do |note|
+        note.attachments.each do |a|
+          begin
+            Attachments.check_filename!(a.filename) # rule:upname
+          rescue ex : Attachments::Refused
+            raise Error.new("note #{note.stable_id} has an attachment named #{a.filename.inspect}: #{ex.message}")
+          end
+          raise Error.new("#{a.filename.inspect} is of kind #{a.kind.inspect}") unless {"sqlar", "chunked", "shortcut"}.includes?(a.kind)
+          if !a.present && (a.kind != "chunked" || a.size <= 0) # rule:upabsent
+            raise Error.new("#{a.filename.inspect} is an absent handle of size #{a.size}; only a chunked file of some size can be absent")
+          end
+        end
+      end
+      up.identity.each do |t|
+        unless Migrate::IDENTITY_DDL.has_key?(t.table) # rule:upidtable
+          raise Error.new("the upload names #{t.table.inspect} as an identity table, which it is not")
+        end
+        home_columns = db.db.query_all("SELECT name FROM pragma_table_info(?)", t.table, as: String).to_set
+        if (stray = t.columns.find { |c| !home_columns.includes?(c) }) || t.columns.uniq.size != t.columns.size # rule:upidcolumns
+          raise Error.new("the upload's #{t.table} rows name the column #{(stray || "a column twice").inspect}, which that table here does not have")
+        end
+        if t.rows.any? { |r| r.size != t.columns.size }
+          raise Error.new("the upload's #{t.table} rows do not have #{t.columns.size} cells each")
+        end
+      end
     end
 
     # The name of home's pin on an upload in flight, `sync-up:<id>`. A
@@ -126,32 +181,63 @@ module Burl
     # Stores `up`'s objects in `db` and pins its root, in one write
     # transaction, so they land whole or not at all and nothing they add
     # is left unreferenced if the drain then refuses. Returns the pin's
-    # name, for `.release_up!`. Every object passes `Merkle#ingest!`'s hash
-    # check over its body and full list. That check does not need a child
-    # to be stored, so this one does: every child each received object
-    # names, and the root itself, must be held once the objects are in
-    # (the drain from objects runs no adoption checks).
+    # name, for `.release_up!`.
+    #
+    # The file drain's adoption checks, made over the objects instead
+    # (design note 1930, "What the object path checks"): `.validate_up!`
+    # first; then each object not already held passes
+    # `Merkle.check_object!` before `Merkle#ingest!` stores it, as
+    # `.check_adopted!` makes each adopted object pass. That parses the
+    # body by its declared kind, which no hash covers, and checks each
+    # child's kind by position (the break pass on 7c88b1e95, H2). Every
+    # sent object must be one the root reaches, as only the root's closure
+    # is adopted from a file (`.scope_adoption!`). A child neither sent nor
+    # held fails `check_object!` too, since it checks every edge's kind
+    # (`.refuse_missing_children!`'s work), which `ingest!` does not ask.
     def self.ingest_up!(db : Database, up : Up) : String
+      validate_up!(db, up)
       pin = "#{UP_PIN_PREFIX}#{Random::Secure.hex(8)}"
       WriteTransaction.open(db.db) do |conn|
         stale = (Time.utc - UP_PIN_MAX_AGE).to_rfc3339(fraction_digits: 3)
         conn.exec "DELETE FROM merkle_roots WHERE kind = 'pin' AND name LIKE ? AND created_at < ?",
           "#{UP_PIN_PREFIX}%", stale
         merkle = Merkle.new(conn)
-        lists = [] of Array(String)
+        declared = up.objects.to_h { |o| {o.hash, o.kind} }
+        lists = {} of String => Array(String)
         up.objects.each do |object|
-          children = expand(merkle, object)
+          children = expanded(merkle, object)
+          lists[object.hash] = children
+          next if merkle.object_kind(object.hash)
+          kinds = children.map { |child| declared[child]? || merkle.object_kind(child) }
+          begin
+            Merkle.check_object!(object.hash, object.kind, object.body.bytesize.to_i64, object.body, children, kinds) # rule:upkind
+          rescue ex : Merkle::Error
+            raise Error.new("#{object.hash}: #{ex.message}")
+          end
           merkle.ingest!(object.hash, object.kind, object.body, children, base: object.base)
-          lists << children
         end
-        lists.each_with_index do |children, i|
-          missing = children.find { |child| merkle.object_kind(child).nil? } # rule:upclosure
-          raise Error.new("#{up.objects[i].hash} names #{missing}, which neither arrived nor is here") if missing
+        reached = Set(String).new
+        queue = [up.root]
+        while hash = queue.pop?
+          next unless reached.add?(hash)
+          lists[hash]?.try { |children| queue.concat(children) }
+        end
+        if stray = up.objects.find { |o| !reached.includes?(o.hash) } # rule:upscope
+          raise Error.new("#{stray.hash} is not one the sent root #{up.root} reaches")
         end
         raise Error.new("the root #{up.root} neither arrived nor is here") unless merkle.object_kind(up.root) == "root"
         merkle.pin!(pin, up.root)
       end
       pin
+    end
+
+    # `.expand` for a sent object, whose runs are the sender's to write:
+    # one that is not two numbers, or falls outside its base, is the
+    # upload's error, not an `ArgumentError` or an `IndexError` (L2).
+    private def self.expanded(merkle : Merkle, object : WireObject) : Array(String)
+      expand(merkle, object)
+    rescue ex : ArgumentError | IndexError # rule:uprun
+      raise Error.new("#{object.hash}: its list delta has a run that is not one: #{ex.message}")
     end
 
     # Drops the pin `.ingest_up!` set, once the drain has committed (and

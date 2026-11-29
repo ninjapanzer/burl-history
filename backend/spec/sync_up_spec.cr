@@ -289,7 +289,7 @@ describe "the up direction by diff" do
       block = up.objects.find! { |o| o.kind == "block" }
       broken = up.copy_with(objects: up.objects.reject { |o| o.hash == block.hash })
       before = home.db.scalar("SELECT count(*) FROM objects").as(Int64)
-      expect_raises(Burl::SyncExchange::Error, /names #{block.hash}/) do
+      expect_raises(Burl::SyncExchange::Error, /edge \d+ names no object where a block object belongs/) do
         Burl::SyncExchange.ingest_up!(home, broken)
       end
       home.db.scalar("SELECT count(*) FROM objects").as(Int64).should eq(before)
@@ -297,6 +297,129 @@ describe "the up direction by diff" do
       # The control: the whole upload is stored.
       pin = Burl::SyncExchange.ingest_up!(home, up)
       home.merkle.root_hash_named(pin).should eq(up.root)
+    end
+  end
+
+  # The /sync/up break pass on 7c88b1e95 (C1, H1, H2, L1, L2): the drain
+  # from objects makes, over the parsed upload, every check the file
+  # drain makes over a file (design note 1930, "What the object path
+  # checks"). Each example is the attack itself; each is refused before
+  # anything is written, by `SyncExchange::Error`, the route's 409.
+
+  # C1: an identity "table" is a name from the JSON. Predicted: one not in
+  # the format's identity tables is refused, and no row lands in it; the
+  # control, the same upload with its own identity rows, drains.
+  it "refuses an identity table that is not one, and a column home's table lacks" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      Burl::Notes.new(engine.db.db).append_body(id, "phone line")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      forged_root = Burl::SyncExchange::IdentityTable.new("merkle_roots", ["name", "hash", "kind", "created_at"],
+        [[JSON::Any.new("fork:evil"), JSON::Any.new({"b64" => JSON::Any.new(Base64.strict_encode(Bytes.new(32, 7_u8)))}),
+          JSON::Any.new("pin"), JSON::Any.new("2026-11-29T00:00:00.000Z")]])
+      expect_raises(Burl::SyncExchange::Error, /merkle_roots/) do
+        Burl::SyncExchange.ingest_up!(home, up.copy_with(identity: up.identity + [forged_root]))
+      end
+      expect_raises(Burl::SyncExchange::Error, /merkle_roots/) do
+        Burl::Import.apply_objects!(home, up.copy_with(identity: up.identity + [forged_root]), "sender")
+      end
+      home.merkle.root_hash_named("fork:evil").should be_nil
+      writes = up.identity.find! { |t| t.table == "attribution_writes" }
+      injected = writes.copy_with(columns: writes.columns.map_with_index { |c, i| i.zero? ? "#{c}) VALUES (NULL); DROP TABLE notes; --" : c })
+      expect_raises(Burl::SyncExchange::Error, /attribution_writes/) do
+        Burl::SyncExchange.ingest_up!(home, up.copy_with(identity: up.identity.map { |t| t.table == "attribution_writes" ? injected : t }))
+      end
+      home.db.scalar("SELECT count(*) FROM notes").as(Int64).should be > 0
+      su_up!(engine.db, home, su_phone_held(engine.db), whole_identity: true)
+      su_body(home, "Review").should contain("phone line")
+    end
+  end
+
+  # H1: a filename is the JSON's. Predicted: "../evil.png" is refused
+  # before anything is stored, and no attachment of that name lands.
+  it "refuses an attachment name that is not a filename" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      bytes = "a picture".to_slice
+      Burl::Attachments.new(engine.db.db).add(id, "pic.png", bytes, "image/png")
+      engine.db.save
+      Burl::WriteTransaction.open(home.db) { |conn| Burl::Attachments.store_file(conn, "pic.png", bytes, "image/png") }
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      evil = up.copy_with(notes: up.notes.map { |n| n.copy_with(attachments: n.attachments.map { |a| a.copy_with(filename: "../evil.png") }) })
+      before = home.db.scalar("SELECT count(*) FROM objects").as(Int64)
+      expect_raises(Burl::SyncExchange::Error, /evil/) { Burl::SyncExchange.ingest_up!(home, evil) }
+      expect_raises(Burl::SyncExchange::Error, /evil/) { Burl::Import.apply_objects!(home, evil, "sender") }
+      home.db.scalar("SELECT count(*) FROM objects").as(Int64).should eq(before)
+      home.db.scalar("SELECT count(*) FROM sqlar WHERE filename LIKE '%..%'").as(Int64).should eq(0)
+    end
+  end
+
+  # H2: an object's kind is not in its hash. Predicted: a block sent as a
+  # settings object is refused, and nothing it carried is stored.
+  it "refuses an object sent under another kind" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      Burl::Notes.new(engine.db.db).append_body(id, "phone line")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      block = up.objects.find! { |o| o.kind == "block" }
+      forged = up.copy_with(objects: up.objects.map { |o| o.hash == block.hash ? o.copy_with(kind: "settings") : o })
+      expect_raises(Burl::SyncExchange::Error, /#{block.hash}/) { Burl::SyncExchange.ingest_up!(home, forged) }
+      home.merkle.object_kind(block.hash).should be_nil
+    end
+  end
+
+  # Scope: only the root's closure is taken, as a file drain adopts only
+  # that. Predicted: an object nothing in the upload reaches is refused.
+  it "refuses an object the sent root does not reach" do
+    su_phone do |home, engine, _stable_id|
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      stray = Burl::Merkle::Blob.of("block", Burl::Merkle.serialize_block("01a2bad0000000000000000000000001", "stray", nil), [] of String)
+      extra = up.copy_with(objects: up.objects + [Burl::SyncExchange::WireObject.new(stray.hash, stray.kind, stray.text, [] of String)])
+      expect_raises(Burl::SyncExchange::Error, /#{stray.hash}/) { Burl::SyncExchange.ingest_up!(home, extra) }
+      home.merkle.object_kind(stray.hash).should be_nil
+    end
+  end
+
+  # L2: a list delta's run is the JSON's. Predicted: a run that is not two
+  # numbers, or falls outside its base, is refused as an Error, not raised
+  # as an ArgumentError or an IndexError (a 500 at the route).
+  it "refuses a malformed list delta as the upload's error" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      Burl::Notes.new(engine.db.db).append_body(id, "phone line")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      delta = up.objects.find { |o| o.base } || up.objects.find! { |o| o.kind == "note" }
+      base = delta.base || su_phone_held(engine.db).first
+      ["=a:b", "=0:999999", "=-1:2"].each do |run|
+        bad = up.copy_with(objects: up.objects.map { |o| o.hash == delta.hash ? o.copy_with(base: base, list: [run]) : o })
+        expect_raises(Burl::SyncExchange::Error) { Burl::SyncExchange.ingest_up!(home, bad) }
+      end
+    end
+  end
+
+  # L1: an absent handle names a digest and no bytes. Predicted: one of
+  # size 0 for bytes that are not empty is refused, and home still counts
+  # that digest as lacking afterwards, so an honest upload sends it.
+  it "refuses an absent handle of size 0, which would pass for the empty file" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      bytes = "a picture".to_slice
+      Burl::Attachments.new(engine.db.db).add(id, "pic.png", bytes, "image/png")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      digest = Burl::Attachments.content_digest(bytes)
+      forged = up.copy_with(notes: up.notes.map { |n| n.copy_with(attachments: n.attachments.map { |a| a.copy_with(kind: "chunked", present: false, size: 0_i64) }) })
+      expect_raises(Burl::SyncExchange::Error, /size/) { Burl::Import.apply_objects!(home, forged, "sender") }
+      Burl::SyncExchange.lacking(home, up).should eq([digest])
+      # And a forged row already here, size 0 with no chunks, is not taken
+      # for those bytes.
+      Burl::WriteTransaction.open(home.db) do |conn|
+        conn.exec "INSERT INTO files (content_hash, name_hint, mime, size_raw, size_stored, codec) VALUES (?, 'pic.png', NULL, 0, 0, 'stored')", digest
+      end
+      Burl::SyncExchange.lacking(home, up).should eq([digest])
     end
   end
 end

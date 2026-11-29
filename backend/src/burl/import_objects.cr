@@ -16,12 +16,16 @@ module Burl
   module Import
     # Drains `up`, whose objects are already in `db`, and reports what it
     # did, as `.apply!` does for a file. `origin` names where its
-    # shortcuts point, as a file's basename does.
+    # shortcuts point, as a file's basename does. `spool` is where bytes
+    # sent ahead of it wait (`SyncExchange.lacking`). `up` passes
+    # `SyncExchange.validate_up!` first, whether or not its objects went
+    # through `.ingest_up!`, which asks the same.
     def self.apply_objects!(db : Database, up : SyncExchange::Up, origin : String,
-                            device : String = DeviceId.current) : Result
+                            device : String = DeviceId.current, spool : String? = nil) : Result
+      SyncExchange.validate_up!(db, up) # rule:upvalidate
       WriteTransaction.waiting do
         Trace::Db.span("burl.import.apply_objects", db) do |span|
-          drain!(db, span, prepare_objects(db, up, device), device, origin)
+          drain!(db, span, prepare_objects(db, up, device, spool), device, origin)
         end
       end
     end
@@ -32,7 +36,8 @@ module Burl
     # kept only when home's recorded base is a root theirs names and theirs
     # is not a copy of a lineage home never published. Otherwise the base
     # is discovered from the root rows `up` sent.
-    private def self.prepare_objects(db : Database, up : SyncExchange::Up, device : String) : Prepared
+    private def self.prepare_objects(db : Database, up : SyncExchange::Up, device : String,
+                                     spool : String?) : Prepared
       store = db.merkle
       unless store.object_kind(up.root) == "root"
         raise Refused.new("the sent tree #{up.root[0, 12]}... is not in this store, so nothing was drained")
@@ -53,7 +58,7 @@ module Burl
       source = source_from_tree(store, up, copy_id, pin, discovered, device)
       base = copy_id ? stamped_base(db, "the sent tree", source, copy_id) : discovered.not_nil!
       detail = source.theirs_root == base ? "import successful, no changes" : nil
-      Prepared.new(source, base, detail, nil, Received.new(up))
+      Prepared.new(source, base, detail, nil, Received.new(up, spool))
     end
 
     # The lineage of theirs' claims that home published, newest by home's
@@ -151,13 +156,16 @@ module Burl
     end
 
     # The bytes of a drain from objects: this store's own, found by
-    # content digest. They are here before the drain starts, because home
-    # answers the digests it lacks (`SyncExchange.lacking`) and the sender
-    # sends each one first. A shortcut carries its path in its row.
+    # content digest, or else the file in `spool` named by that digest,
+    # checked against it as it is read. They are there before the drain
+    # starts, because home answers the digests it lacks
+    # (`SyncExchange.lacking`) and the sender sends each one first, into
+    # the spool, never into the notebook. A shortcut carries its path in
+    # its row.
     class Received < AttachmentBytes
       @modes = {} of {String, String?} => {Int64, Int64}
 
-      def initialize(up : SyncExchange::Up)
+      def initialize(up : SyncExchange::Up, @spool : String? = nil)
         up.notes.each do |note|
           note.attachments.each do |a|
             mode, mtime = a.mode, a.mtime
@@ -196,6 +204,27 @@ module Burl
         bytes!(conn, t)
       end
 
+      # An absent handle here gets the bytes that arrived, rather than
+      # being taken as it is (the break pass on 7c88b1e95, M3): the chunks
+      # `Attachments#fill!` would write, on the drain's own connection,
+      # which already holds the write lock `#fill!` would open.
+      def fill(conn : DB::Connection, file_id : Int64, t : AttachmentRow) : Nil
+        size = conn.query_one?("SELECT size_raw FROM files WHERE id = ?", file_id, as: Int64) || return
+        return if size.zero? || conn.query_one?("SELECT 1 FROM file_chunks WHERE file_id = ? LIMIT 1", file_id, as: Int64)
+        bytes = bytes!(conn, t)
+        return unless bytes.size == size # rule:upfill
+        chunks = Attachments.chunk(bytes)
+        compressed = chunks.map { |c| Attachments.deflate(c) }
+        stored_total = compressed.sum(&.size)
+        use_deflate = stored_total < bytes.size
+        (use_deflate ? compressed : chunks).each_with_index do |data, seq|
+          conn.exec "INSERT INTO file_chunks (file_id, seq, data, size_raw) VALUES (?, ?, ?, ?)",
+            file_id, seq, data, chunks[seq].size
+        end
+        conn.exec "UPDATE files SET size_stored = ?, codec = ? WHERE id = ?",
+          use_deflate ? stored_total : bytes.size, use_deflate ? "deflate" : "stored", file_id
+      end
+
       private def bytes!(conn : DB::Connection, t : AttachmentRow) : Bytes
         digest = t.digest || raise Refused.new("#{t.filename} arrived with no digest, so nothing was drained")
         if row = conn.query_one?("SELECT data, sz FROM sqlar WHERE content_hash = ? LIMIT 1", digest, as: {Bytes, Int64})
@@ -203,7 +232,11 @@ module Burl
           return data.size == sz ? data : Attachments.inflate(data)
         end
         if file_id = conn.query_one?("SELECT id FROM files WHERE content_hash = ? LIMIT 1", digest, as: Int64)
-          Attachments.file_bytes?(conn, file_id).try { |bytes| return bytes }
+          Attachments.file_bytes?(conn, file_id).try { |bytes| return bytes unless bytes.empty? && digest != SyncExchange::EMPTY_DIGEST }
+        end
+        if (spool = @spool) && File.exists?(path = File.join(spool, digest))
+          bytes = File.read(path).to_slice
+          return bytes if Attachments.content_digest(bytes) == digest
         end
         raise Refused.new("the bytes of #{t.filename} (#{digest[0, 12]}...) are not here, so nothing was drained")
       end

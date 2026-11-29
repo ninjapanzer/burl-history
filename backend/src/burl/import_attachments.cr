@@ -263,6 +263,12 @@ module Burl
 
       # Theirs' `sqlar` bytes for `t`, decoded.
       abstract def sqlar_bytes(conn : DB::Connection, t : AttachmentRow) : Bytes
+
+      # Gives the existing `files` row `file_id`, an absent handle, the
+      # bytes of `t` when this source has them. A file drain leaves the
+      # handle as it is.
+      def fill(conn : DB::Connection, file_id : Int64, t : AttachmentRow) : Nil
+      end
     end
 
     # The bytes in theirs' scratch, attached as `theirs`, by theirs' own
@@ -559,6 +565,7 @@ module Burl
       # fill it later (ADR-0038).
       private def import_file(t : AttachmentRow, counted : Bool = true) : Int64
         if id = @conn.query_one?("SELECT id FROM files WHERE content_hash = :h", t.digest, as: Int64)
+          @byte_source.fill(@conn, id, t) if t.present
           return id
         end
         id = @byte_source.copy_file(@conn, t)

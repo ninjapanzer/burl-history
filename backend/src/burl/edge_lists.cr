@@ -120,11 +120,16 @@ module Burl
       true
     end
 
-    # Rewrites every delta in `conn`'s file as its full list, and answers
-    # how many. Any order is safe: a rewrite keeps the list, so a delta
-    # whose base was rewritten first still resolves to the same entries.
-    def self.flatten!(conn : DB::Connection) : Int32
+    # Rewrites every delta in `conn`'s file as its full list, or only the
+    # deltas among `only`, and answers how many. Any order is safe: a
+    # rewrite keeps the list, so a delta whose base was rewritten first
+    # still resolves to the same entries.
+    def self.flatten!(conn : Session, only : Array(Bytes)? = nil) : Int32
       deltas = conn.query_all("SELECT parent_hash FROM object_edges WHERE seq = -1", as: Bytes)
+      if only
+        wanted = only.map(&.hexstring).to_set
+        deltas.select! { |hash| wanted.includes?(hash.hexstring) }
+      end
       deltas.each do |hash|
         list = resolve(conn, hash)
         conn.exec "DELETE FROM edge_copies WHERE parent_hash = ?", hash

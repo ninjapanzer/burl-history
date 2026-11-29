@@ -1410,8 +1410,21 @@ module Burl
     # writer's rules allow (`#store`); the sync sends a note's versions
     # oldest first, so it is usually held. Returns whether the object was
     # new to the store.
+    #
+    # The declared `kind` must be one the body's tag belongs to. The hash
+    # covers the body and the children, not the kind, so without this an
+    # object could be catalogued under any kind its sender named, and the
+    # first writer's kind would stand (burl-syncdiff2's H2, 2026-11-28).
+    # The tag is the body's first netstring, so it is covered by the hash.
+    # Every caller is held to it, the phone's down path included; checking
+    # the body's structure and its children's kinds stays the job of a
+    # caller taking untrusted input (`/sync/up`, `Import.check_adopted!`).
     def ingest!(hash : String, kind : String, body : String, children : Array(String),
                 base : String? = nil) : Bool
+      unless Merkle.tag_prefixes(kind).any? { |prefix| body.starts_with?(prefix) }
+        opens = body[0, (body.index(',') || 40) + 1].inspect
+        raise Error.new("#{hash}: a received object declared #{kind} opens with #{opens}, which is not a #{kind} tag")
+      end
       blob = Blob.of(kind, body, children)
       unless blob.hash == hash
         raise Error.new("#{hash}: a received #{kind} object hashes to #{blob.hash} with the body and #{children.size} children it came with")
@@ -4654,10 +4667,24 @@ module Burl
       end
     end
 
+    #
+    # The note's surviving deltas are rewritten as full lists first
+    # (ADR-0063). A delta names its base through an edge, and the
+    # reachability above follows edges, so a surviving delta would keep
+    # its whole chain of older versions, which nothing else names: the
+    # very versions the squash exists to drop.
     def squash_note!(stable_id : String) : Int64
       clause, args = Merkle.prefix_clause(Merkle.note_prefixes(stable_id))
       transactional do
         forget_garbage_memo!
+        surviving = @db.query_all(<<-SQL, args: args, as: Bytes)
+          #{REACHABLE_CTE}
+          SELECT hash FROM objects
+           WHERE kind = 'note'
+             AND #{clause}
+             AND hash IN (SELECT hash FROM reachable)
+          SQL
+        EdgeLists.flatten!(@db, only: surviving)
         deleting_objects do
           @db.exec(<<-SQL, args: args).rows_affected
             #{REACHABLE_CTE}

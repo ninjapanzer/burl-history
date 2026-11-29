@@ -4740,6 +4740,12 @@ disc-filtered-listed-narrow	file-menu,serve,disc:filtered-listed,disc-hover:none
 # The click during the fetch is the absence control for "rows are inert
 # while a fetch runs": the address must still name the first row.
 disc-pulling	file-menu,serve,disc:lan,disc-hover:none,disc-click:0,type:482913,pull-pin-fetching:13002342:66060288,disc-click:2	4	1280x800
+# A pull by diff, its second state (plan 247, Diff sync review item 6,
+# frame pull-diff-rebuilding.svg): the payload is in, 824.7 KB, and home's
+# copy is being rebuilt here. The row and the button say so, and the bar
+# is full. The click on the third row is the same absence control as
+# disc-pulling's: rows stay inert while the copy is rebuilt.
+disc-pull-rebuilding	file-menu,serve,disc:lan,disc-hover:none,disc-click:0,type:482913,pull-pin-rebuilding:844493,disc-click:2	4	1280x800
 # Plan 412 F3-P2, the send-* frames of REVIEW note 1317 Revision 1, and
 # the as-built states note 1321 ruled on 2026-11-16. Send's check and
 # upload need a host, so `send-pin-<state>` holds each state with none

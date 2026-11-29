@@ -158,8 +158,8 @@ module Burl
       # `/receive` drains, and it is named here in full rather than as a
       # shape, which is the decision #448 is.
       ROUTES = ["/", "/host", "/roots", "/burl", "/file/:hash",
-                Web::SESSION_ROUTE, RECEIVE_ROUTE, Web::IMPORT_LINK_ROUTE, FORK_ROUTE, TITLES_ROUTE, FRESH_ROUTE,
-                SIGNED_NONCE_ROUTE, PAIR_ROUTE, "/pair/:id"]
+                Web::SESSION_ROUTE, RECEIVE_ROUTE, Web::IMPORT_LINK_ROUTE, FORK_ROUTE, TITLES_ROUTE, FRESH_ROUTE, SYNC_ROUTE, SYNC_ACK_ROUTE,
+                SYNC_TREE_ROUTE, SIGNED_NONCE_ROUTE, PAIR_ROUTE, "/pair/:id"]
 
       # The 409's body when the notebook being served was replaced on disk
       # and a request was refused for it (`ReplacedRefused`), in the
@@ -197,7 +197,7 @@ module Burl
       # sentence #448's own scoping found could be true of the comment
       # and false of the dispatch at the same time, which a `.size` a
       # spec reads cannot be.
-      NON_GET_ROUTES = [Web::SESSION_ROUTE, RECEIVE_ROUTE, FORK_ROUTE, PAIR_ROUTE]
+      NON_GET_ROUTES = [Web::SESSION_ROUTE, RECEIVE_ROUTE, FORK_ROUTE, PAIR_ROUTE, SYNC_ROUTE, SYNC_ACK_ROUTE, SYNC_TREE_ROUTE]
 
       # What a by-hash request's path starts with. Split out because
       # `/file/<hash>` is matched by prefix where the whole-path routes
@@ -496,10 +496,11 @@ module Burl
         # not once per verb.
         if request.method == "POST"
           case path
-          when Web::SESSION_ROUTE then return serve_session_exchange(context)
-          when RECEIVE_ROUTE      then return serve_receive(context)
-          when FORK_ROUTE         then return serve_fork(context)
-          when PAIR_ROUTE         then return serve_pair_request(context)
+          when Web::SESSION_ROUTE                          then return serve_session_exchange(context)
+          when RECEIVE_ROUTE                               then return serve_receive(context)
+          when FORK_ROUTE                                  then return serve_fork(context)
+          when SYNC_ROUTE, SYNC_ACK_ROUTE, SYNC_TREE_ROUTE then return serve_sync_post(context, path)
+          when PAIR_ROUTE                                  then return serve_pair_request(context)
           end
         end
 
@@ -524,7 +525,7 @@ module Burl
         return serve_pair_poll(context, path[PAIR_PREFIX.size..]) if path.starts_with?(PAIR_PREFIX)
         return serve_pair_root(context) if path == PAIR_ROUTE
 
-        case admit(context)
+        case admit(context)[0]
         in Admission::Stopped
           return refuse_stopped(context)
         in Admission::Unlinked
@@ -651,7 +652,10 @@ module Burl
       # that the FETCH spends it: a pull that breaks halfway cannot
       # resume on the same link, and getting another one is a click on
       # the serve page.
-      private def admit(context : HTTP::Server::Context) : Admission
+      #
+      # The second value is the signer whose signature verified, and nil
+      # for every other credential; `#admitted_holder` reads it.
+      private def admit(context : HTTP::Server::Context) : {Admission, String?}
         if bearer = bearer_token(context)
           # The two arms are `BEARER_ROUTES`, spelled out per route.
           admitted = case route_of(context.request.path)
@@ -659,25 +663,27 @@ module Burl
                      when "/burl" then @import_tokens.spend?(bearer)
                      else              false
                      end
-          return admitted ? Admission::Admitted : Admission::Denied
+          return {admitted ? Admission::Admitted : Admission::Denied, nil}
         end
-        return Admission::Admitted if session_valid?(context)
+        return {Admission::Admitted, nil} if session_valid?(context)
         if context.request.headers.has_key?(SignedRequest::SIGNER_HEADER)
           # Outside a push this arm covers the empty body only, so a signed
           # request that carries one is refused rather than its body taken
           # unsigned (a POST /fork reads only its query, which is signed).
-          return Admission::Denied if signed_carries_body?(context)
-          case signed_admit(context, SignedRequest::EMPTY_BODY)
-          in Signed::Admitted then return Admission::Admitted
-          in Signed::Refused  then return Admission::Unlinked
-          in Signed::Stopped  then return Admission::Stopped
+          return {Admission::Denied, nil} if signed_carries_body?(context)
+          verdict, signer = signed_admit(context, SignedRequest::EMPTY_BODY)
+          case verdict
+          in Signed::Admitted then return {Admission::Admitted, signer}
+          in Signed::Refused  then return {Admission::Unlinked, nil}
+          in Signed::Stopped  then return {Admission::Stopped, nil}
           end
         end
-        case @gate.admit(context.request.headers[CODE_HEADER]?)
-        in Gate::Verdict::Admitted  then Admission::Admitted
-        in Gate::Verdict::Denied    then Admission::Denied
-        in Gate::Verdict::Throttled then Admission::Throttled
-        end
+        verdict = case @gate.admit(context.request.headers[CODE_HEADER]?)
+                  in Gate::Verdict::Admitted  then Admission::Admitted
+                  in Gate::Verdict::Denied    then Admission::Denied
+                  in Gate::Verdict::Throttled then Admission::Throttled
+                  end
+        {verdict, nil}
       end
 
       # `GET /` (#437): the one route with something to say to a client
@@ -1205,3 +1211,4 @@ require "./host_pair"
 require "./host_range"
 require "./host_keepalive"
 require "./host_drain"
+require "./host_sync"

@@ -1,0 +1,302 @@
+require "./spec_helper"
+require "../src/burl/phone_engine"
+
+# The up direction by diff (plan 247 slice B, design note 1930, "Up by
+# diff"): a phone's upload and the desk's send, drained from objects
+# (`Import.apply_objects!`). Each example is held to the drain of a file
+# the same side would have sent. Helpers are prefixed `su_`, since every
+# backend spec shares one binary.
+
+SU_QUESTION = <<-MD
+  Some text.
+
+  ## Which stack? {single}
+
+  - [ ] Option A
+  - [ ] Option B
+  MD
+
+private def su_rows(db : Burl::Database) : Array(Burl::SyncExchange::RootRow)
+  db.merkle.roots.map { |r| Burl::SyncExchange::RootRow.new(r.name, r.hash, r.kind, r.created_at) }
+end
+
+private def su_body(db : Burl::Database, title : String) : String
+  db.db.query_one("SELECT body FROM notes WHERE title = ?", title, as: String)
+end
+
+private def su_append(db : Burl::Database, title : String, line : String) : Nil
+  id = db.db.query_one("SELECT id FROM notes WHERE title = ?", title, as: Int64)
+  Burl::Notes.new(db.db).append_body(id, line)
+  db.save
+end
+
+# What `sender` sends home by objects, holding `held`: stored, drained and
+# released, as the route does it.
+private def su_up!(sender : Burl::Database, home : Burl::Database, held : Array(String),
+                   whole_identity : Bool = false) : Burl::SyncExchange::Up
+  up = Burl::SyncExchange.up(sender, held, whole_identity)
+  Burl::SyncExchange.lacking(home, up).should eq([] of String)
+  pin = Burl::SyncExchange.ingest_up!(home, up)
+  begin
+    Burl::Import.apply_objects!(home, up, "sender")
+  ensure
+    Burl::SyncExchange.release_up!(home, pin)
+  end
+  home.save
+  up
+end
+
+# The rows of `table` as text, for comparing two homes.
+private def su_table(db : Burl::Database, table : String) : Array(String)
+  columns = db.db.query_all("SELECT name FROM pragma_table_info(?) ORDER BY cid", table, as: String)
+  out = [] of String
+  db.db.query("SELECT #{columns.join(", ")} FROM #{table}") do |rs|
+    rs.each { out << columns.map { (v = rs.read).is_a?(Bytes) ? v.hexstring : v.to_s }.join("|") }
+  end
+  out.sort
+end
+
+# A home with a few notes, attributed, and a desk that is a plain
+# snapshot of it, as sync_tree_spec's `st_pair`.
+private def su_desk(&)
+  saved = Burl::Attribution.process
+  Burl::Attribution.process = Burl::Attribution::Writer.new("paul", "cli", "laptop")
+  begin
+    with_test_db do |home|
+      notes = Burl::Notes.new(home.db)
+      work = notes.create(nil, "Work", body: "w1")
+      notes.create(work.id, "Log", body: (1..30).map { |i| "line #{i}" }.join('\n'))
+      notes.create(nil, "Other", body: "o1")
+      home.save
+      with_scratch_path do |desk_path|
+        home.publish_snapshot_to(desk_path)
+        desk = Burl::Database.open(desk_path)
+        begin
+          yield home, desk
+        ensure
+          desk.close
+        end
+      end
+    end
+  ensure
+    Burl::Attribution.process = saved
+  end
+end
+
+# A pull and its merge on the desk, as `pull` then `merge` run them.
+private def su_pull_and_merge(home : Burl::Database, desk : Burl::Database, after_pull : Proc(Nil)? = nil) : Nil
+  with_scratch_path do |dest|
+    plan = Burl::SyncExchange.plan_pull(desk, su_rows(home))
+    tree = Burl::SyncExchange.tree_down(home, plan.want, plan.held)
+    Burl::SyncExchange.rebuild!(desk, tree, plan, dest) { |hash| raise "fetched #{hash}" }
+    after_pull.try &.call
+    desk.import_from!(dest)
+    Burl::SyncExchange.keep_pulled!(desk, dest)
+    desk.save
+  end
+end
+
+# The desk's held set: the hashes of home's roots it names.
+private def su_desk_held(home : Burl::Database, desk : Burl::Database) : Array(String)
+  Burl::SyncExchange.plan_pull(desk, su_rows(home)).held
+end
+
+# A home with a note and a phone that is a fork of it, open as the app
+# opens it.
+private def su_phone(&)
+  with_test_db do |home|
+    notes = Burl::Notes.new(home.db)
+    folder = notes.create(nil, "Folder", body: "f1")
+    review = notes.create(folder.id, "Review", body: SU_QUESTION)
+    notes.create(nil, "Elsewhere", body: "untouched")
+    home.save
+    with_scratch_path do |path|
+      Burl::Fork.write!(home, review.id, path)
+      with_scratch_path(".pages") do |pages|
+        previous_process = Burl::Attribution.process
+        previous_host = ENV[Burl::Attribution::HOST_ENV_VAR]?
+        engine = Burl::PhoneEngine.open(path, "SM-S921U")
+        begin
+          engine.publish(pages)
+          yield home, engine, review.stable_id
+        ensure
+          engine.close unless engine.closed?
+          Burl::Attribution.process = previous_process
+          if previous_host
+            ENV[Burl::Attribution::HOST_ENV_VAR] = previous_host
+          else
+            ENV.delete(Burl::Attribution::HOST_ENV_VAR)
+          end
+        end
+      end
+    end
+  end
+end
+
+# The phone's held set: the fork home pinned for it.
+private def su_phone_held(phone : Burl::Database) : Array(String)
+  [Burl::Merkle.hex(phone.db.query_one("SELECT fork_root FROM published_copies WHERE is_copy = 1", as: Bytes))]
+end
+
+# Drains the phone into two snapshots of `home`, once as today's upload
+# (its lean copy, as a file) and once from objects, and yields both.
+private def su_both_ways(home : Burl::Database, phone : Burl::Database, &)
+  with_scratch_path do |by_file_path|
+    with_scratch_path do |by_objects_path|
+      home.publish_snapshot_to(by_file_path)
+      home.publish_snapshot_to(by_objects_path)
+      by_file = Burl::Database.open(by_file_path)
+      by_objects = Burl::Database.open(by_objects_path)
+      begin
+        with_scratch_path do |lean|
+          Burl::PhoneEngine.lean_copy(phone, lean)
+          Burl::Import.apply!(by_file, lean, origin: "sender")
+          by_file.save
+        end
+        up = su_up!(phone, by_objects, su_phone_held(phone), whole_identity: true)
+        yield by_file, by_objects, up
+      ensure
+        by_file.close
+        by_objects.close
+      end
+    end
+  end
+end
+
+describe "the up direction by diff" do
+  # The base hazard from B3-pull (design note 1930, "Ruled by
+  # burl-coordinator"), for the send by objects: home's rows reach the
+  # desk only at the merge, so the base the send finds is the state the
+  # desk merged. Were it home's newer live tree, home's edit after the
+  # pull would read as the desk deleting it.
+  # Predicted: home ends with all three lines, as a whole-snapshot send
+  # leaves it, and the same live tree.
+  it "lands home's and the desk's edits when home edits after a pull (base)" do
+    su_desk do |home, desk|
+      su_append(home, "Log", "home before the pull")
+      su_append(desk, "Log", "desk edit")
+      su_pull_and_merge(home, desk, -> { su_append(home, "Log", "home after the pull"); nil })
+      with_scratch_path do |whole_path|
+        home.publish_snapshot_to(whole_path)
+        whole = Burl::Database.open(whole_path)
+        begin
+          with_scratch_path do |snapshot|
+            desk.publish_snapshot_to(snapshot)
+            whole.import_from!(snapshot)
+            whole.save
+          end
+          su_up!(desk, home, su_desk_held(home, desk))
+          log = su_body(home, "Log")
+          log.should contain("desk edit")
+          log.should contain("home before the pull")
+          log.should contain("home after the pull")
+          home.merkle.root_hash.should eq(whole.merkle.root_hash)
+        ensure
+          whole.close
+        end
+      end
+    end
+  end
+
+  # Predicted: after a pull and merge, a one-line desk edit sends the
+  # objects of that change only, none of which home held, and a send
+  # with nothing new sends none.
+  it "sends only the objects home lacks" do
+    su_desk do |home, desk|
+      su_pull_and_merge(home, desk)
+      unchanged = Burl::SyncExchange.up(desk, su_desk_held(home, desk))
+      unchanged.objects.should be_empty
+      su_append(desk, "Log", "desk edit")
+      up = Burl::SyncExchange.up(desk, su_desk_held(home, desk))
+      up.objects.size.should be > 0
+      up.objects.size.should be <= 6
+      up.objects.each { |o| home.merkle.object_kind(o.hash).should be_nil }
+    end
+  end
+
+  # Predicted: a phone's edit drains from objects to the live tree its
+  # lean copy drains to, and the fork pin moves on to the phone's root.
+  it "drains a phone's edit to the tree its file would" do
+    su_phone do |home, engine, stable_id|
+      notes = Burl::Notes.new(engine.db.db)
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      notes.append_body(id, "phone line")
+      engine.db.save
+      su_both_ways(home, engine.db) do |by_file, by_objects, up|
+        su_body(by_objects, "Review").should contain("phone line")
+        by_objects.merkle.root_hash.should eq(by_file.merkle.root_hash)
+        copy_id = up.claims.first.copy_id
+        by_objects.merkle.root_hash_named("fork:#{copy_id}").should eq(up.root)
+        by_objects.merkle.root_hash_named("fork:#{copy_id}").should eq(by_file.merkle.root_hash_named("fork:#{copy_id}"))
+      end
+    end
+  end
+
+  # The phone's answers (design note 1930; burl-coordinator's brief):
+  # the writes an answer typed on the phone makes reach home as its
+  # file's drain carries them. Predicted: home holds the phone's write
+  # (client ui, host SM-S921U) and the attribution naming it, and both
+  # identity tables match the file drain's row for row.
+  it "carries the phone's answer and its attribution writes home intact" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      engine.answer(id, 0, 1)
+      engine.db.save
+      su_both_ways(home, engine.db) do |by_file, by_objects, _up|
+        su_body(by_objects, "Review").should contain("- [x] Option B")
+        writer = by_objects.db.query_all(<<-SQL, as: String)
+          SELECT w.write_id FROM attribution_writes w
+          JOIN line_attributions l ON l.write_id = w.write_id
+          WHERE w.client = 'ui' AND w.host = 'SM-S921U'
+          SQL
+        writer.should_not be_empty
+        {"attribution_writes", "line_attributions"}.each do |table|
+          su_table(by_objects, table).should eq(su_table(by_file, table))
+        end
+      end
+    end
+  end
+
+  # Predicted: an attachment home lacks is answered by its digest before
+  # anything is ingested; once its bytes are here, it drains as the file
+  # drain does.
+  it "names the attachment bytes home lacks, and drains them once they arrive" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      bytes = "a picture, as bytes".to_slice
+      Burl::Attachments.new(engine.db.db).add(id, "pic.png", bytes, "image/png")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      digest = Burl::Attachments.content_digest(bytes)
+      Burl::SyncExchange.lacking(home, up).should eq([digest])
+      Burl::WriteTransaction.open(home.db) { |conn| Burl::Attachments.store_file(conn, "pic.png", bytes, "image/png") }
+      Burl::SyncExchange.lacking(home, up).should be_empty
+      su_both_ways(home, engine.db) do |by_file, by_objects, _up|
+        by_objects.merkle.root_hash.should eq(by_file.merkle.root_hash)
+        su_table(by_objects, "note_files").size.should eq(su_table(by_file, "note_files").size)
+      end
+    end
+  end
+
+  # Predicted: a child that neither arrived nor is held refuses the whole
+  # upload, and nothing it carried is left in the store or pinned.
+  it "refuses an upload whose objects name a child that is not here" do
+    su_phone do |home, engine, stable_id|
+      id = engine.db.db.query_one("SELECT id FROM notes WHERE stable_id = ?", stable_id, as: Int64)
+      Burl::Notes.new(engine.db.db).append_body(id, "phone line")
+      engine.db.save
+      up = Burl::SyncExchange.up(engine.db, su_phone_held(engine.db), true)
+      block = up.objects.find! { |o| o.kind == "block" }
+      broken = up.copy_with(objects: up.objects.reject { |o| o.hash == block.hash })
+      before = home.db.scalar("SELECT count(*) FROM objects").as(Int64)
+      expect_raises(Burl::SyncExchange::Error, /names #{block.hash}/) do
+        Burl::SyncExchange.ingest_up!(home, broken)
+      end
+      home.db.scalar("SELECT count(*) FROM objects").as(Int64).should eq(before)
+      home.db.scalar("SELECT count(*) FROM merkle_roots WHERE name LIKE 'sync-up:%'").as(Int64).should eq(0)
+      # The control: the whole upload is stored.
+      pin = Burl::SyncExchange.ingest_up!(home, up)
+      home.merkle.root_hash_named(pin).should eq(up.root)
+    end
+  end
+end

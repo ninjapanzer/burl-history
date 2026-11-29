@@ -3510,12 +3510,20 @@ module Burl
     # `theirs_rows` is theirs' named roots as (name, hash, created_at):
     # `.theirs_named_rows` for a file, the rows sent with it for a drain
     # from objects.
+    #
+    # Home's pins on an upload in flight (`SyncExchange::UP_PIN_PREFIX`)
+    # are left out. Each names the sender's live tree, so counted here it
+    # is a tree both sides name, and the base would be theirs' own root:
+    # a drain with nothing to do (sync_up_spec, the base example).
     private def self.discover_base(conn : DB::Connection, theirs_root : String,
                                    theirs_rows : Array({String, String, String})) : String
       named = theirs_rows.map(&.[1]).to_set
       store = Merkle.new(conn)
-      shared = store.named_trees.map(&.hash).select { |hash| named.includes?(hash) }
-      home_with_rowid = named_rows(conn, "main")
+      # By hash, not by `named_trees`' name: it keeps one root per tree,
+      # and a tree a real row names too stays shared.
+      home_with_rowid = named_rows(conn, "main").reject { |row| row[0].starts_with?(SyncExchange::UP_PIN_PREFIX) } # rule:uppinbase
+      kept = home_with_rowid.map(&.[1]).to_set
+      shared = store.named_trees.map(&.hash).select { |hash| named.includes?(hash) && kept.includes?(hash) }
       home_rows = home_with_rowid.map { |(name, hash, at, _)| {name, hash, at} }
       held_at_copy = theirs_rows.to_set & home_rows.to_set
       rowid_of = home_with_rowid.to_h { |(name, _, _, rowid)| {name, rowid} }

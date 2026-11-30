@@ -2,13 +2,15 @@ require "./spec_helper"
 
 # Incident 2026-11-30 (burl.burl note 1977), v1.80.0: undoing a note delete
 # the way `Burl::UI::EditController#delete_note!` does it -- capture the
-# subtree and its blocks, `Notes#delete`, then `Notes#restore_subtree`.
-# Both examples are red at v1.80.0 (3e0061256).
+# subtree, its blocks, guidance and attachments, `Notes#delete`, then `Notes#restore_subtree`.
+# The first two examples are red at v1.80.0 (3e0061256); UNDOATTACH was added with the fix.
 private def undo_a_delete(notes : Burl::Notes, root : Burl::Note) : Nil
   captured = [root] + notes.subtree(root.id, 1_000_000)
   blocks = notes.subtree_blocks(root.id).group_by(&.note_id)
+  guidance = notes.subtree_guidance(root.id)
+  attachments = notes.subtree_attachments(root.id)
   notes.delete(root.id)
-  notes.restore_subtree(captured, blocks)
+  notes.restore_subtree(captured, blocks, guidance, attachments)
 end
 
 describe "undo of a delete (incident 2026-11-30)" do
@@ -39,6 +41,22 @@ describe "undo of a delete (incident 2026-11-30)" do
       undo_a_delete(notes, work)
       notes.find(journal.id).not_nil!.body.should eq(body_before)
       db.merkle.hash_of(journal.id).should eq(hash_before)
+    end
+  end
+
+  it "UNDOATTACH: brings an embedded attachment back, bytes and hash included" do
+    with_test_db do |db|
+      notes = Burl::Notes.new(db.db)
+      work = notes.create(nil, "Work")
+      bytes = Bytes.new(2048) { |i| (i % 251).to_u8 }
+      Burl::Attachments.new(db.db).add(work.id, "a.png", bytes, "image/png")
+      before = db.merkle.hash_of(work.id)
+      undo_a_delete(notes, work)
+      store = Burl::Attachments.new(db.db)
+      listed = store.list(work.id)
+      listed.map(&.filename).should eq(["a.png"])
+      store.open_bytes(listed.first).should eq(bytes)
+      db.merkle.hash_of(work.id).should eq(before)
     end
   end
 end

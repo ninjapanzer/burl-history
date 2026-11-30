@@ -58,11 +58,16 @@ printf '#!/usr/bin/env bash\necho "daemon $*" >>"%s"\necho daemon-ran\n' "$work/
 printf '#!/usr/bin/env bash\necho suspend >>"%s"\nexit ${SUSPEND_RC:-0}\n' "$work/calls" >"$work/suspend"
 printf '#!/usr/bin/env bash\necho poweroff >>"%s"\nexit ${POWEROFF_RC:-0}\n' "$work/calls" >"$work/poweroff"
 printf '#!/usr/bin/env bash\ncat "%s" 2>/dev/null\n' "$work/inhibitors" >"$work/inhibit-list"
-chmod +x "$work/loginctl" "$work/inhibit" "$work/daemon" "$work/suspend" "$work/poweroff" "$work/inhibit-list"
+# systemd's jobs are $work/jobs, as `systemctl list-jobs --no-legend`
+# prints them; JOBS_FAIL makes the list fail. The fake systemctl records
+# cancel and stop, and SYSTEMCTL_RC makes them fail.
+printf '#!/usr/bin/env bash\n[ -z "${JOBS_FAIL:-}" ] || exit 1\ncat "%s" 2>/dev/null\n' "$work/jobs" >"$work/jobs-list"
+printf '#!/usr/bin/env bash\necho "systemctl $*" >>"%s"\nexit ${SYSTEMCTL_RC:-0}\n' "$work/calls" >"$work/systemctl"
+chmod +x "$work/loginctl" "$work/inhibit" "$work/daemon" "$work/suspend" "$work/poweroff" "$work/inhibit-list" "$work/jobs-list" "$work/systemctl"
 # The nix sandbox has no /usr/bin/env: each stub runs the bash running this.
 stub_bash=$(command -v bash)
 fix_shebang() { sed -i "1s|^#!/usr/bin/env bash\$|#!$stub_bash|" "$@"; }
-fix_shebang "$work/loginctl" "$work/inhibit" "$work/daemon" "$work/suspend" "$work/poweroff" "$work/inhibit-list"
+fix_shebang "$work/loginctl" "$work/inhibit" "$work/daemon" "$work/suspend" "$work/poweroff" "$work/inhibit-list" "$work/jobs-list" "$work/systemctl"
 
 # The sessions measured on the desktop, 2026-11-16.
 greeter="25 greeter no active"
@@ -73,13 +78,14 @@ paul_tty="7 user no active"
 paul_closing="3 user no closing"
 
 fresh() {
-  rm -rf "$work/calls" "$work/state" "$work/builds" "$work/inhibitors" "$work/out" "$work/lease"
+  rm -rf "$work/calls" "$work/state" "$work/builds" "$work/inhibitors" "$work/out" "$work/lease" "$work/jobs" "$work/stuck"
   mkdir -p "$work/builds"
   printf '%s\n' "$@" >"$work/sessions"
 }
 run() { # mode-arg-or-empty: runs deskbox.sh with every input stubbed
   env LOGINCTL="$work/loginctl" NIX_DAEMON="$work/daemon" INHIBIT="$work/inhibit" \
     INHIBIT_LIST="$work/inhibit-list" SUSPEND="$work/suspend" POWEROFF="$work/poweroff" \
+    SLEEP_JOBS="$work/jobs-list" SYSTEMCTL="$work/systemctl" STUCK_STATE="$work/stuck" STUCK_MINUTES=10 \
     BUILDS_DIR="$work/builds" IDLE_STATE="$work/state" IDLE_MINUTES=30 \
     LEASE_FILE="${LEASE_FILE:-$work/lease}" \
     bash "$deskbox_sh" "$@" >"$work/stdout" 2>"$work/stderr"
@@ -108,6 +114,9 @@ run() { # mode-arg-or-empty: runs deskbox.sh with every input stubbed
       # The idle tick count, as this run left it (plan 1352, S3).
       echo "-- state"
       cat "$work/state" 2>/dev/null
+      # The stuck-suspend tick count, as this run left it.
+      echo "-- stuck"
+      cat "$work/stuck" 2>/dev/null
     } >>"$DESKBOX_SPEC_TRANSCRIPT"
   fi
   return $rc
@@ -390,6 +399,48 @@ fresh "$greeter"; idle_n 0; echo 29 >"$work/state"; mkdir "$work/builds/nix-9-0"
 if [ "$(cat "$work/state")" = 0 ] && ! grep -q staying "$work/out"; then ok "idle sleep: none still resets on a build, with no message"; else bad "idle sleep: none, busy" "state=$(cat "$work/state") out=$(cat "$work/out")"; fi
 fresh "$greeter"; for _ in $(seq 1 40); do SLEEP_METHOD=none run idle; done
 if ! called suspend && ! called poweroff; then ok "idle sleep: none never sleeps over 40 idle ticks"; else bad "idle sleep: none, 40 ticks" "calls=$(tr '\n' ';' <"$work/calls")"; fi
+
+# A suspend that never finishes. The jobs are the desktop's on 2026-11-30,
+# 17 hours into a suspend hung on `chvt 63` in nvidia-sleep.sh, plus this
+# tick's own job, which must never be touched.
+hung_jobs() {
+  cat >"$work/jobs" <<'EOF'
+3390284 nvidia-suspend.service  start running
+3390283 nvidia-resume.service   start waiting
+3390185 systemd-suspend.service start waiting
+3390184 suspend.target          start waiting
+3390285 grub-common.service     start waiting
+3390300 burl-deskbox-idle.service start running
+EOF
+}
+fresh "$greeter"; hung_jobs; echo 12 >"$work/state"; idle_n 9
+if [ "$(cat "$work/stuck")" = 9 ] && [ "$(cat "$work/state")" = 12 ] && ! called systemctl && ! called suspend && [ ! -s "$work/out" ]; then
+  ok "idle stuck: 9 ticks with a suspend under way give nothing up, count nothing and say nothing"
+else
+  bad "idle stuck: 9 ticks" "stuck=$(cat "$work/stuck") state=$(cat "$work/state") calls=$(tr '\n' ';' <"$work/calls" 2>/dev/null) out=$(cat "$work/out")"
+fi
+run idle; rc=$?
+want="systemctl cancel 3390283;systemctl cancel 3390185;systemctl cancel 3390184;systemctl stop nvidia-suspend.service;"
+if [ $rc = 0 ] && [ "$(tr '\n' ';' <"$work/calls" | sed 's/loginctl[^;]*;//g')" = "$want" ] && [ "$(cat "$work/stuck")" = 0 ] && [ "$(cat "$work/state")" = 0 ] \
+  && grep -q 'under way for 10 ticks (limit 10); giving it up' "$work/out" && grep -q 'stopped nvidia-suspend.service, which job 3390284 was hung in' "$work/out"; then
+  ok "idle stuck: the 10th tick cancels the waiting sleep jobs, then stops the hung one, and leaves the rest"
+else
+  bad "idle stuck: 10th tick" "rc=$rc calls=$(tr '\n' ';' <"$work/calls") stuck=$(cat "$work/stuck") state=$(cat "$work/state") out=$(cat "$work/out")"
+fi
+fresh "$paul_x11"; hung_jobs; echo 9 >"$work/stuck"; run idle
+if called "systemctl stop nvidia-suspend" && ! called "loginctl"; then ok "idle stuck: a login does not keep a hung suspend"; else bad "idle stuck: logged in" "calls=$(tr '\n' ';' <"$work/calls")"; fi
+fresh "$greeter"; hung_jobs; echo 9 >"$work/stuck"; SYSTEMCTL_RC=1 run idle; rc=$?
+if [ $rc = 1 ] && grep -q 'stopping nvidia-suspend.service failed' "$work/out" && grep -q 'cancelling job 3390184 (suspend.target) failed' "$work/out"; then
+  ok "idle stuck: a failed cancel or stop is reported, and the tick fails"
+else
+  bad "idle stuck: failed systemctl" "rc=$rc out=$(cat "$work/out")"
+fi
+fresh "$greeter"; hung_jobs; echo 7 >"$work/stuck"; : >"$work/jobs"; run idle
+if [ "$(cat "$work/stuck")" = 0 ] && [ "$(cat "$work/state")" = 1 ] && ! called systemctl; then ok "idle stuck: a tick with no suspend under way starts the stuck count again and counts as idle"; else bad "idle stuck: cleared" "stuck=$(cat "$work/stuck") state=$(cat "$work/state")"; fi
+fresh "$greeter"; hung_jobs; echo 29 >"$work/state"; JOBS_FAIL=1 run idle
+if called suspend && ! called systemctl; then ok "idle stuck: a job list that fails counts as no suspend under way"; else bad "idle stuck: list fails" "calls=$(tr '\n' ';' <"$work/calls")"; fi
+fresh "$greeter"; echo '3390400 nvidia-suspend.service start running' >"$work/jobs"; idle_n 15
+if ! called systemctl && [ "$(cat "$work/stuck")" = 0 ]; then ok "idle stuck: a sleep unit's job without suspend.target is not a suspend under way"; else bad "idle stuck: no target" "calls=$(tr '\n' ';' <"$work/calls")"; fi
 
 # --- stat -----------------------------------------------------------------
 printf '#!/usr/bin/env bash\necho %s\n' "'{\"load1\":0.5,\"builds\":0,\"jobs\":[]}'" >"$work/stat-ok"

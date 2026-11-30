@@ -41,12 +41,23 @@ type Idle struct {
 	SleepMethod string
 	Suspend     string // SUSPEND, a command line
 	Poweroff    string // POWEROFF, a command line
-	Stdout      io.Writer
+	// SleepJobs lists systemd's jobs, one "id unit type state" per line.
+	SleepJobs  string // SLEEP_JOBS, a command line
+	Systemctl  string // SYSTEMCTL, a command line
+	StuckState string // STUCK_STATE, the stuck-suspend tick file
+	StuckLimit int    // STUCK_MINUTES
+	Stdout     io.Writer
 }
 
 // Run is one tick. Its messages and exit codes are deskbox.sh's.
 func (d *Idle) Run() int {
 	_ = os.MkdirAll(filepath.Dir(d.State), 0o755)
+	_ = os.MkdirAll(filepath.Dir(d.StuckState), 0o755)
+	// First, since a hung suspend outlasts any login.
+	if jobs, under := d.suspendUnderWay(); under { // rule:stuckfirst
+		return d.stuck(jobs)
+	}
+	writeCount(d.StuckState, 0)
 	ticks := 0
 	if b, err := os.ReadFile(d.State); err == nil {
 		if n, err := strconv.Atoi(strings.TrimRight(string(b), "\n")); err == nil && n >= 0 && isDigits(strings.TrimRight(string(b), "\n")) {
@@ -96,7 +107,100 @@ func (d *Idle) Run() int {
 	return 0
 }
 
-func (d *Idle) write(n int) { _ = os.WriteFile(d.State, []byte(fmt.Sprintf("%d\n", n)), 0o644) }
+func (d *Idle) write(n int) { writeCount(d.State, n) }
+
+func writeCount(path string, n int) { _ = os.WriteFile(path, []byte(fmt.Sprintf("%d\n", n)), 0o644) }
+
+// A suspend can hang before the desktop sleeps. On 2026-11-29 its
+// nvidia-suspend.service waited 17 hours on `chvt 63` in nvidia-sleep.sh,
+// with suspend.target queued behind it: fans on, no builds, and every
+// builder connection refused with "Failed to inhibit". A tick never runs
+// while the desktop is really asleep, so a tick that finds a
+// suspend.target job is watching a suspend that has not finished.
+
+// suspendUnderWay lists the jobs and says whether suspend.target has one.
+// A list that fails counts as none.
+func (d *Idle) suspendUnderWay() ([][]string, bool) {
+	argv := strings.Fields(d.SleepJobs)
+	if len(argv) == 0 {
+		return nil, false
+	}
+	out, _ := exec.Command(argv[0], argv[1:]...).Output()
+	var jobs [][]string
+	under := false
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		jobs = append(jobs, f)
+		if len(f) > 1 && f[1] == "suspend.target" {
+			under = true
+		}
+	}
+	return jobs, under
+}
+
+// stuck counts a tick with a suspend under way and, after StuckLimit of
+// them in a row, gives the suspend up: it cancels each waiting sleep job
+// and stops each running one, which kills whatever the sleep hook was
+// stuck on, and starts the idle count again.
+func (d *Idle) stuck(jobs [][]string) int {
+	n := 0
+	if b, err := os.ReadFile(d.StuckState); err == nil {
+		if s := strings.TrimRight(string(b), "\n"); isDigits(s) {
+			n, _ = strconv.Atoi(s)
+		}
+	}
+	n++
+	if n < d.StuckLimit { // rule:stucklimit
+		writeCount(d.StuckState, n)
+		return 0
+	}
+	writeCount(d.StuckState, 0)
+	d.write(0)
+	fmt.Fprintf(d.Stdout, "burl-deskbox-idle: a suspend has been under way for %d ticks (limit %d); giving it up\n", n, d.StuckLimit)
+	systemctl := func(args ...string) bool {
+		return runArgv(append(strings.Fields(d.Systemctl), args...))
+	}
+	rc := 0
+	// Waiting jobs first, so that stopping the hung one cannot let the
+	// sleep, or the resume hook, go ahead behind it.
+	for _, pass := range []string{"waiting", "running"} {
+		for _, f := range jobs {
+			if len(f) < 2 || !sleepUnit(f[1]) {
+				continue
+			}
+			id, unit, st := f[0], f[1], ""
+			if len(f) > 3 {
+				st = f[3]
+			}
+			switch {
+			case pass == "waiting" && st != "running": // rule:stuckcancel
+				if systemctl("cancel", id) {
+					fmt.Fprintf(d.Stdout, "burl-deskbox-idle: cancelled job %s (%s)\n", id, unit)
+				} else {
+					fmt.Fprintf(d.Stdout, "burl-deskbox-idle: cancelling job %s (%s) failed\n", id, unit)
+					rc = 1
+				}
+			case pass == "running" && st == "running": // rule:stuckstop
+				if systemctl("stop", unit) {
+					fmt.Fprintf(d.Stdout, "burl-deskbox-idle: stopped %s, which job %s was hung in\n", unit, id)
+				} else {
+					fmt.Fprintf(d.Stdout, "burl-deskbox-idle: stopping %s failed\n", unit)
+					rc = 1
+				}
+			}
+		}
+	}
+	return rc
+}
+
+// sleepUnit is deskbox.sh's *suspend*|*resume*|*sleep*: the units a sleep
+// transaction queues, and never the idle unit itself.
+func sleepUnit(u string) bool {
+	return strings.Contains(u, "suspend") || strings.Contains(u, "resume") || strings.Contains(u, "sleep")
+}
 
 func isDigits(s string) bool {
 	if s == "" {
@@ -165,8 +269,9 @@ func (d *Idle) connectionsOpen() int {
 	return n
 }
 
-func run(cmdline string) bool {
-	argv := strings.Fields(cmdline)
+func run(cmdline string) bool { return runArgv(strings.Fields(cmdline)) }
+
+func runArgv(argv []string) bool {
 	if len(argv) == 0 {
 		return false
 	}

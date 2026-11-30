@@ -65,6 +65,11 @@ idlereset	internal/boxd/idle.go	s/d\.write\(0\)/d.write(ticks)/	boxd
 poweroff	internal/boxd/idle.go	s/!run\(d\.Poweroff\)/!run(d.Suspend)/	boxd
 leaseregular	internal/boxd/idle.go	s/!st\.Mode\(\)\.IsRegular\(\)/false \&\& !st.Mode().IsRegular()/	boxd
 leasewindow	internal/boxd/idle.go	s/d\.Now-t >= d\.LeaseSecs/d.Now-t > d.LeaseSecs/	boxd
+# The desktop's hung suspend (2026-11-30): nvidia-sleep.sh stuck on chvt 63.
+stuckfirst	internal/boxd/idle.go	s/d\.suspendUnderWay\(\); under \{/d.suspendUnderWay(); under \&\& false {/	boxd
+stucklimit	internal/boxd/idle.go	s/n < d\.StuckLimit/n <= d.StuckLimit/	boxd
+stuckcancel	internal/boxd/idle.go	s/pass == "waiting" \&\& st != "running"/pass == "waiting" \&\& st == "running"/	boxd
+stuckstop	internal/boxd/idle.go	s/pass == "running" \&\& st == "running"/pass == "running" \&\& false/	boxd
 futurehold	internal/boxd/login.go	s/if since < 0 \{/if false {/	boxd
 # Slice S3: the AWS box's idle (burl-boxd idle-poweroff).
 boxbusy	internal/boxd/poweroff.go	s/dirs > 0 \|\| sessions > 0 \|\| serr != nil/dirs > 0 || serr != nil/	boxd

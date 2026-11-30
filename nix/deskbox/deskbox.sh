@@ -82,7 +82,19 @@
 # INHIBIT_LIST (the command listing inhibitors, for idle), HOLD_SECONDS (60),
 # SLEEP (the command the hold runs), DESK_NOW (the time, in seconds),
 # LEASE_FILE and LEASE_SECONDS (300), SLEEP_METHOD (suspend, poweroff or
-# none) and POWEROFF (the command poweroff runs).
+# none), POWEROFF (the command poweroff runs), SLEEP_JOBS (the command
+# listing systemd's jobs), SYSTEMCTL (the command that cancels and stops
+# them), STUCK_STATE (the stuck-suspend tick file) and STUCK_MINUTES (10).
+#
+# A suspend can hang before the desktop sleeps. On 2026-11-29 its
+# nvidia-suspend.service waited 17 hours on `chvt 63` in nvidia-sleep.sh,
+# with suspend.target queued behind it: fans on, no builds, and every
+# builder connection refused with "Failed to inhibit". A tick never runs
+# while the desktop is really asleep, so a tick that finds a
+# suspend.target job is watching a suspend that has not finished. After
+# STUCK_MINUTES such ticks in a row, idle gives the suspend up: it cancels
+# each waiting sleep job and stops each running one, which kills whatever
+# the sleep hook was stuck on, and starts the idle count again.
 #
 # SLEEP_METHOD is how idle puts the desktop to sleep once it has been idle
 # for IDLE_MINUTES ticks. It is a setting because whether the desktop
@@ -107,6 +119,10 @@ sleep_cmd=${SLEEP:-sleep}
 now=${DESK_NOW:-$(date +%s)}
 lease_file=${LEASE_FILE:-/home/samuraipanzer/.local/state/burl-deskbox/lease}
 lease_secs=${LEASE_SECONDS:-300}
+sleep_jobs_cmd=${SLEEP_JOBS:-/usr/bin/systemctl list-jobs --no-legend --no-pager}
+systemctl_cmd=${SYSTEMCTL:-/usr/bin/systemctl}
+stuck_state=${STUCK_STATE:-/var/lib/burl-deskbox/suspend-stuck-ticks}
+stuck_limit=${STUCK_MINUTES:-10}
 
 # Prints why someone counts as logged in, and succeeds, when anyone does.
 # Also succeeds, saying so, when loginctl cannot be read (fails closed).
@@ -267,7 +283,47 @@ case $mode in
     fi
     ;;
   idle)
-    mkdir -p "$(dirname "$state")"
+    mkdir -p "$(dirname "$state")" "$(dirname "$stuck_state")"
+    # First, since a hung suspend outlasts any login: is a suspend under
+    # way? A job list that cannot be read counts as none.
+    jobs=$($sleep_jobs_cmd 2>/dev/null || true)
+    if printf '%s\n' "$jobs" | awk '$2 == "suspend.target" { f = 1 } END { exit !f }'; then
+      stuck=$(cat "$stuck_state" 2>/dev/null || true)
+      case $stuck in '' | *[!0-9]*) stuck=0 ;; esac
+      stuck=$((stuck + 1))
+      if [ "$stuck" -lt "$stuck_limit" ]; then
+        echo "$stuck" >"$stuck_state"
+        exit 0
+      fi
+      echo 0 >"$stuck_state"
+      echo 0 >"$state"
+      echo "burl-deskbox-idle: a suspend has been under way for $stuck ticks (limit $stuck_limit); giving it up"
+      # Waiting jobs first, so that stopping the hung one cannot let the
+      # sleep, or the resume hook, go ahead behind it.
+      rc=0
+      for pass in waiting running; do
+        while read -r id unit _ st; do
+          case $unit in *suspend* | *resume* | *sleep*) ;; *) continue ;; esac
+          if [ $pass = waiting ] && [ "$st" != running ]; then
+            if $systemctl_cmd cancel "$id" </dev/null; then
+              echo "burl-deskbox-idle: cancelled job $id ($unit)"
+            else
+              echo "burl-deskbox-idle: cancelling job $id ($unit) failed"
+              rc=1
+            fi
+          elif [ $pass = running ] && [ "$st" = running ]; then
+            if $systemctl_cmd stop "$unit" </dev/null; then
+              echo "burl-deskbox-idle: stopped $unit, which job $id was hung in"
+            else
+              echo "burl-deskbox-idle: stopping $unit failed"
+              rc=1
+            fi
+          fi
+        done <<<"$jobs"
+      done
+      exit $rc
+    fi
+    echo 0 >"$stuck_state"
     ticks=$(cat "$state" 2>/dev/null || true)
     case $ticks in '' | *[!0-9]*) ticks=0 ;; esac
     if why=$(logged_in); then

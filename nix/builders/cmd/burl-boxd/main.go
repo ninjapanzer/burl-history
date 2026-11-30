@@ -23,7 +23,8 @@
 // native reading, since a box unit gets a minimal PATH:
 // LOGINCTL, NIX_DAEMON, INHIBIT, HOLD_SECONDS, SLEEP, DESK_NOW, LEASE_FILE,
 // IDLE_STATE, IDLE_MINUTES, BUILDS_DIR, INHIBIT_LIST, LEASE_SECONDS,
-// SLEEP_METHOD, SUSPEND, POWEROFF,
+// SLEEP_METHOD, SUSPEND, POWEROFF, SLEEP_JOBS, SYSTEMCTL, STUCK_STATE,
+// STUCK_MINUTES,
 // LOADAVG, MEMINFO, STORE, PS, KWIKE_SOCKET, and STAT_CMD, a command
 // whose output replaces the native object for `stat --login`, as
 // deskbox.sh's STAT_SH does.
@@ -103,6 +104,10 @@ func main() {
 			SleepMethod: env("SLEEP_METHOD", "suspend"),
 			Suspend:     env("SUSPEND", "/usr/bin/systemctl suspend"),
 			Poweroff:    env("POWEROFF", "/usr/bin/systemctl poweroff"),
+			SleepJobs:   env("SLEEP_JOBS", "/usr/bin/systemctl list-jobs --no-legend --no-pager"),
+			Systemctl:   env("SYSTEMCTL", "/usr/bin/systemctl"),
+			StuckState:  env("STUCK_STATE", "/var/lib/burl-deskbox/suspend-stuck-ticks"),
+			StuckLimit:  int(envInt("STUCK_MINUTES", 10)),
 			Stdout:      os.Stdout,
 		}
 		os.Exit(d.Run())

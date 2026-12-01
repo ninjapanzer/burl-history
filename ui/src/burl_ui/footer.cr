@@ -608,6 +608,14 @@ module Burl
         %(could not open "#{filename}"#{SEPARATOR}#{path} is not there)
       end
 
+      # `not opening "talk.pdf" - its path was chosen on pauls-mbp:
+      # /home/me/.local/bin/talk.pdf` (D2, ADR-0055 section 3): a shortcut
+      # a drain brought in, whose path another machine chose. `machine`
+      # arrives already through `display_name`.
+      def self.attachment_from_elsewhere(filename : String, machine : String, path : String) : String
+        %(not opening "#{filename}"#{SEPARATOR}its path was chosen on #{machine}: #{path})
+      end
+
       # `wrote notes-light.burl - 2 attachments left behind - 262.1 KB ->
       # 226.9 KB` (#336, ADR-0037), the acknowledgement for *File >
       # Export without attachments...*.

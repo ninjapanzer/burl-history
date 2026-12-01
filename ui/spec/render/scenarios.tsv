@@ -6925,6 +6925,19 @@ held-upgrade-failed-name-gives	hold-other:a-notebook-somebody-else-is-still-writ
 replaced-on-disk-footer	down	4	1280x800
 replaced-on-disk-kept	down,edit-body,type:unsaved words	4	1280x800
 
+# --- REVIEW 2026 item 2 (L2): a notebook whose reads fail, kept read only ---
+#
+# Paul's answer B (2026-12-01), frame l2-b-read-only.svg on the review.
+# `seed/damaged-read-only.sql` leaves `blocks` as a damaged page would
+# (`ScenarioSeed::DAMAGE_BLOCKS`), so the tree opens and reading the
+# selected note's text raises SQLite's own error. Today that ended the
+# window through the crash report.
+#
+#   damaged-read-only  the notebook on screen, the note's body empty, and
+#                      "damaged - read only: database disk image is
+#                      malformed" in the save zone, in the error ink
+damaged-read-only	down	4	1280x800
+
 # --- Plan 285, BUG A1-A3 (in BUG KEEPEDITS): a notebook not at its path ---
 #
 # Paul's answer to the review on note 666 (2026-10-17): (b). The

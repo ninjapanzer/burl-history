@@ -174,6 +174,21 @@ describe "a notebook whose reads raise a SQLite error, in the window" do
     end
   end
 
+  # Found by the render scenario: the window closed and the process then
+  # died at `close_database!`, whose save-on-close asks whether the file
+  # can be written rather than rescuing. A damaged file is skipped there
+  # as a held one is. The file's bytes are not compared: SQLite itself
+  # checkpoints the WAL into the file when the last connection closes,
+  # saved or not (measured: they differ either way). The refused save is
+  # what raised, so the close finishing is the assertion.
+  it "closes without saving, as a held file does" do
+    with_damaged_app do |app, _db, _notes, _note, _crashes|
+      app.run_script_guarded("down")
+      app.damaged?.should be_true
+      app.close_database!
+    end
+  end
+
   # The review's own caveat: the error came from reading, so later frames
   # can raise again. A pane whose read raises on every frame is skipped,
   # every frame, and the panes after it -- the footer among them -- still

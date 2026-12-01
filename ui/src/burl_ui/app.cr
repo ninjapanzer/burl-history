@@ -1885,7 +1885,7 @@ module Burl
           # be left stale on disk (ADR-0011) just because the user switched
           # files instead of quitting. Not when the outgoing file is itself
           # held: `#save` refuses there (`#close_database!`'s own guard).
-          if dirty_needs_save? && !held_elsewhere?
+          if dirty_needs_save? && !held_elsewhere? && !damaged?
             begin
               @db.save
             rescue ex : Burl::WriteRefused | Burl::Database::CheckpointBusy
@@ -2234,7 +2234,7 @@ module Burl
       # coordinator's ruling). The caller holds `#waiting_for_lock`.
       private def write_copy_as!(path : String) : Nil
         flush_body! if @body_autosaver.dirty?
-        @db.save if dirty_needs_save? && !held_elsewhere?
+        @db.save if dirty_needs_save? && !held_elsewhere? && !damaged?
         @db.save_copy_to(path)
       end
 
@@ -2470,7 +2470,7 @@ module Burl
         # Nor while nothing is at the path (lane-awaysave): both refuse
         # with `PathEmptyRefused`, which nothing here would catch, and the
         # quit has already kept what was unwritten (`#keep_edits_for_quit`).
-        if @settings.save_on_close && db_on_disk? && !held_elsewhere? && !replaced_on_disk? && !@db.path_empty?
+        if @settings.save_on_close && db_on_disk? && !held_elsewhere? && !damaged? && !replaced_on_disk? && !@db.path_empty?
           begin
             if @db.needs_compaction?(walk: true)
               @db.compact!
@@ -6541,7 +6541,7 @@ module Burl
         # Open 360: and the whole file is, while another process holds its
         # lock or once it was replaced on disk. Refused here for the archived arm's reason -- the rename
         # would be typed in memory before any write was asked for.
-        return if held_elsewhere? || replaced_on_disk?
+        return if held_elsewhere? || replaced_on_disk? || damaged?
         # And a schema this build does not know, where every write is
         # refused: the title would be typed and then lost (plan 285,
         # UNKNOWNSCHEMA). It flashes, as `#gesture_refused?` does for it.

@@ -95,3 +95,33 @@ describe "a shortcut another machine brought in (D2)" do
     end
   end
 end
+
+class Burl::UI::App
+  def so_image_bytes(attachment : Burl::Attachment) : Bytes?
+    attachment_image_bytes(attachment)
+  end
+end
+
+# burl-coordinator's ruling on D2, 2026-12-01: a drained shortcut used as an
+# inline image is not read from its path either. It reaches the body as the
+# state an unreadable picture already draws (`ImageFailure::Unreadable`,
+# "file missing"), and its texture key does not stat the path.
+describe "a shortcut another machine brought in, as an inline image (D2)" do
+  it "is never read or stat'ed, while one made here still is" do
+    so_app do |app, attachments, note_id, dir|
+      mine_path = File.join(dir, "mine.png")
+      theirs_path = File.join(dir, "theirs.png")
+      File.write(mine_path, "PNG-ish")
+      File.write(theirs_path, "PNG-ish")
+      attachments.add_shortcut(note_id, mine_path)
+      theirs = attachments.add_shortcut(note_id, theirs_path)
+      attachments.@db.exec("UPDATE shortcuts SET origin = 'pauls-mbp' WHERE id = ?", theirs.shortcut_id)
+      listed = attachments.list(note_id).to_h { |a| {a.filename, a} }
+
+      app.so_image_bytes(listed["mine.png"]).should eq("PNG-ish".to_slice)
+      app.so_image_bytes(listed["theirs.png"]).should be_nil
+      Burl::UI::InlineImages::Key.for(listed["mine.png"]).size.should eq(7)
+      Burl::UI::InlineImages::Key.for(listed["theirs.png"]).size.should eq(-1)
+    end
+  end
+end

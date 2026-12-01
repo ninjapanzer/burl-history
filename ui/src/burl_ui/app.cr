@@ -4314,7 +4314,7 @@ module Burl
         # this buffer was built from -- captured here and advanced by
         # `#flush_body!` after each save, it can never describe a buffer
         # other than the one beside it.
-        @body_editor, @body_base = BodyBlocks.load(@notes, @body_note_id, row.try(&.item.body) || "")
+        @body_editor, @body_base = readable_body_blocks(row)
         # #338's marks belong to the note this buffer now holds, and
         # they decide the pane's own geometry (`#body_gutter_w`), so
         # they are re-asked here rather than left to the draw pass. This
@@ -5695,7 +5695,7 @@ module Burl
       # one lets the editor open and refuses each write with a flash, which
       # is its own design.
       private def editor_refused? : Bool
-        archived_selection? || held_elsewhere? || replaced_on_disk? || unknown_schema?
+        archived_selection? || held_elsewhere? || replaced_on_disk? || unknown_schema? || damaged?
       end
 
       # The pane row, laid out by Clay, and the five ivars that are now

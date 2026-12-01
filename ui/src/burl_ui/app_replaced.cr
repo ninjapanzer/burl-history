@@ -536,6 +536,12 @@ module Burl
           @draws_refused += 1
           @draw_refused_frame = @frame
           reset_draw_modes!
+        rescue ex : SQLite3::Exception
+          # A failed read outside the panes, which `#draw_kit_surface`
+          # survives one at a time (`app_damaged.cr`): this frame stops
+          # where it was, and the notebook is read only from here on.
+          raise ex unless latch_damage?(ex)
+          reset_draw_modes!
         end
         # `animation-fixture`: every redraw records the animated draw a
         # bound shader would have, since each one replaces the last's.

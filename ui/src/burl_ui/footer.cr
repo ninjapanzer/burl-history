@@ -174,6 +174,13 @@ module Burl
         "replaced on disk - unsaved text kept in #{folder} - reopen to edit"
       end
 
+      # The save zone's line once a read of the notebook has failed with a
+      # SQLite error, until it is closed: SQLite's own message after the
+      # colon. Paul's words, REVIEW 2026 item 2, answer B (2026-12-01).
+      def self.damaged(reason : String) : String
+        "damaged - read only: #{reason}"
+      end
+
       # The save zone's line while nothing is at the notebook's path, moved
       # or deleted. Paul's answer to the review on BUG A1-A3 (note 666),
       # 2026-10-17: (b), true whether the file was moved or deleted, and it

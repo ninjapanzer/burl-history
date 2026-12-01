@@ -283,10 +283,6 @@ module Burl
           # rewritten as another writer's -- see `#script_attribute_all!`
           # (app_author_card.cr).
           script_attribute_all!(step[14..])
-        elsif step.starts_with?("shortcut-origin:")
-          # D2: every shortcut, as a drain from that machine leaves it --
-          # see `#script_shortcut_origin!` (app_attachments.cr).
-          script_shortcut_origin!(step[16..])
         elsif step == "remark-commit"
           # What Ctrl+Enter and [add] call.
           commit_remark!
@@ -764,6 +760,10 @@ module Burl
         elsif step.starts_with?("attach:")
           # And the offer that confirm opens for an SVG (plan 418 slice 1b).
           attach_file!(step[7..]).try { |svg| offer_svg_pictures!(svg, step[7..]) }
+        elsif step.starts_with?("shortcut-origin:")
+          # D2: every shortcut, as a drain from that machine leaves it --
+          # see `#script_shortcut_origin!` (app_attachments.cr).
+          script_shortcut_origin!(step[16..])
         else
           return run_updates_step?(step)
         end

@@ -99,12 +99,14 @@ module Burl
       # Every name is drawn through `display_name`, as machine names are
       # everywhere else (N1, REVIEW 2026 item 3): a drained copy's write
       # rows carry their `host` and `author` unverified, and a raw one could
-      # draw a second line that reads as burl's own words.
+      # draw a second line that reads as burl's own words. An import's copy
+      # id is drained data as well (burl-coordinator, 2026-12-01).
       def self.card(author : Attribution::LineAuthor?) : Card
         return Card.new(Tone::Grey, [NO_AUTHOR]) unless author
         author = author.copy_with(name: Identity::Link.display_name(author.name),
           host: Identity::Link.display_name(author.host),
-          root_name: author.root_name.try { |name| Identity::Link.display_name(name) })
+          root_name: author.root_name.try { |name| Identity::Link.display_name(name) },
+          copy: author.copy.try { |copy| Identity::Link.display_name(copy) })
         case author.kind
         in .you?
           Card.new(author.signed ? Tone::Green : Tone::Ink, ["you . #{author.name}"])

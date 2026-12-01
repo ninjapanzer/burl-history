@@ -128,6 +128,15 @@ describe Burl::UI::AuthorCard do
     it "draws an honest name exactly as before" do
       card(author(Burl::Attribution::Kind::OtherHost, "pauls-mbp")).should eq({Burl::UI::AuthorCard::Tone::Amber, ["pauls-mbp ?"]})
     end
+
+    # burl-coordinator's ruling, 2026-12-01: the copy id is drained data too.
+    it "cleans an import's copy id, and leaves an honest one as it was" do
+      merged = Burl::UI::AuthorCard.card(author(Burl::Attribution::Kind::Merged, "pauls-mbp", "pauls-mbp", raw))
+      merged.lines.last.should eq("on pauls-mbp . copy #{shown}")
+      merged.import.should eq({"pauls-mbp", shown})
+      honest = Burl::UI::AuthorCard.card(author(Burl::Attribution::Kind::Theirs, "pauls-mbp", "pauls-mbp", "3f9a2c1b"))
+      honest.lines.last.should eq("on pauls-mbp . copy 3f9a2c1b")
+    end
   end
 
   # Plan 411 backlog (burl-support, on 3f9660ee): at 700x190 the

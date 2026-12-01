@@ -69,8 +69,16 @@ module Burl
           nil
         end
         CrashReport.write!(ex, context)
+        @damage_reports += 1
         true
       end
+
+      # Crash reports written for damage, which is one per notebook. Counted
+      # here because the reports cannot count themselves: a folder is named
+      # to the second (`CrashReport.stamp`), so a report a frame would
+      # overwrite one folder and still look like one.
+      @damage_reports = 0
+      getter damage_reports : Int32
 
       # The frame the notebook was marked damaged, so the next frame draws
       # the footer's new line rather than re-presenting an idle one.

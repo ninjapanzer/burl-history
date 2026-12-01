@@ -150,6 +150,7 @@ describe "a notebook whose reads raise a SQLite error, in the window" do
       app.footer_save_error?.should be_true # drawn in the error ink, red in the frame
       db.damaged.should eq(MALFORMED)
       dn_reports(crashes).size.should eq(1) # the crash report, as the record
+      app.damage_reports.should eq(1)
     end
   end
 
@@ -169,6 +170,7 @@ describe "a notebook whose reads raise a SQLite error, in the window" do
       app.footer_save_state.should eq("damaged - read only: #{MALFORMED}")
       File.read(db.path).to_slice.should eq(before)
       dn_reports(crashes).size.should eq(1) # once, not once a frame
+      app.damage_reports.should eq(1) # the folder alone is named to the second
     end
   end
 
@@ -203,6 +205,7 @@ describe "a notebook whose reads raise a SQLite error, in the window" do
       Burl::UI::App.draw_mode_resets.should eq(resets + 60)
       app.footer_save_state.should eq("damaged - read only: #{MALFORMED}")
       dn_reports(crashes).size.should eq(1)
+      app.damage_reports.should eq(1)
     end
   end
 

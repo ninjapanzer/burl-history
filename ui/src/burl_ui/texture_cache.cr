@@ -2,7 +2,7 @@ require "raylib-cr"
 require "burl-backend/burl"
 require "./inline_images"
 require "./lru_budget"
-require "./image_header"
+require "./image_decode"
 
 module Burl
   module UI
@@ -156,10 +156,9 @@ module Burl
       # would be 256 MB of GPU memory on its own -- eight times the whole
       # cache budget -- so an attachment claiming it is refused rather
       # than uploaded. Checked on the size the header declares
-      # (`ImageHeader`) before the decoder is asked, so a small file
+      # (`ImageDecode`) before the decoder is asked, so a small file
       # declaring a huge image allocates nothing, and again on what
-      # decoded, for the formats the header read does not cover (TGA and
-      # the rest raylib takes by extension).
+      # decoded.
       MAX_PIXELS = 64_000_000_i64
 
       def budget : Int64
@@ -240,12 +239,7 @@ module Burl
         return ImageFailure::Unreadable unless raw
         return ImageFailure::Undecodable if raw.empty?
 
-        if declared = ImageHeader.dimensions(raw)
-          w, h = declared
-          return ImageFailure::Undecodable if w <= 0 || h <= 0 || w * h > MAX_PIXELS
-        end
-
-        image = load_image(format_hint(filename), raw)
+        image = ImageDecode.load(format_hint(filename), raw, MAX_PIXELS) || return ImageFailure::Undecodable
         return ImageFailure::Undecodable if image.data.null?
         if image.width <= 0 || image.height <= 0 ||
            image.width.to_i64 * image.height.to_i64 > MAX_PIXELS
@@ -264,12 +258,6 @@ module Burl
         Raylib.unload_image(image)
         return ImageFailure::Undecodable if texture.id.zero?
         ImageTexture.new(texture: texture, natural_w: natural_w, natural_h: natural_h)
-      end
-
-      # The one call that decodes. A method of its own so a spec can count
-      # the times the decoder is reached.
-      protected def load_image(hint : String, raw : Bytes) : Raylib::Image
-        Raylib.load_image_from_memory(hint, raw.to_unsafe, raw.size)
       end
 
       # raylib takes the *extension*, dot included, as its format hint.

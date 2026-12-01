@@ -79,6 +79,96 @@ module Burl
         {le16(b, 6), le16(b, 8)}
       end
 
+      # The formats raylib decodes through stb_image, whatever the file's own
+      # magic: raylib picks the stb branch by this hint, and stb then sniffs.
+      STB_HINTS = {".png", ".bmp", ".tga", ".jpg", ".jpeg", ".gif", ".psd", ".hdr", ".pic", ".pnm", ".ppm", ".pgm"}
+
+      # The size the decoder raylib would pick for `hint` will allocate, read
+      # from the header, or nil when it cannot be read cheaply and surely.
+      # nil is a refusal: the caller does not decode what it cannot size.
+      #
+      # Probed: PNG, JPEG, BMP, GIF, PSD, HDR, PNM (P5 and P6), TGA, QOI,
+      # DDS. Not probed, so refused: PIC, KTX, PKM, PVR, ASTC (GPU and
+      # legacy formats whose headers are not read here), and any extension
+      # raylib has no decoder for.
+      def self.dimensions(bytes : Bytes, hint : String) : {Int64, Int64}?
+        ext = hint.downcase
+        return qoi(bytes) if ext == ".qoi"
+        return dds(bytes) if ext == ".dds"
+        return unless STB_HINTS.includes?(ext)
+        return dimensions(bytes) if PictureCaps.format(bytes)
+        return psd(bytes) if starts?(bytes, "8BPS")
+        return hdr(bytes) if starts?(bytes, "#?RADIANCE") || starts?(bytes, "#?RGBE")
+        return pnm(bytes) if bytes.size >= 3 && bytes[0] == 0x50 && (bytes[1] == 0x35 || bytes[1] == 0x36)
+        return if bytes.size >= 4 && bytes[0, 4] == Bytes[0x53, 0x80, 0xF6, 0x34]
+        tga(bytes)
+      end
+
+      private def self.starts?(b : Bytes, text : String) : Bool
+        b.size >= text.bytesize && b[0, text.bytesize] == text.to_slice
+      end
+
+      private def self.psd(b : Bytes) : {Int64, Int64}?
+        return unless b.size >= 22
+        {be32(b, 18), be32(b, 14)}
+      end
+
+      private def self.qoi(b : Bytes) : {Int64, Int64}?
+        return unless starts?(b, "qoif") && b.size >= 12
+        {be32(b, 4), be32(b, 8)}
+      end
+
+      private def self.dds(b : Bytes) : {Int64, Int64}?
+        return unless starts?(b, "DDS ") && b.size >= 20
+        {le32(b, 16), le32(b, 12)}
+      end
+
+      # TGA has no magic, so this is the last guess for the stb hints: the
+      # 18-byte header's width and height, which stb also reads if it decodes.
+      private def self.tga(b : Bytes) : {Int64, Int64}?
+        return unless b.size >= 18
+        {le16(b, 12), le16(b, 14)}
+      end
+
+      # "-Y height +X width" is the only orientation stb reads, on the line
+      # after the header's blank line.
+      private def self.hdr(b : Bytes) : {Int64, Int64}?
+        head = String.new(b[0, {b.size, 1024}.min])
+        blank = head.index("\n\n") || return
+        line = head[(blank + 2)..].lines.first? || return
+        t = line.split
+        return unless t.size == 4 && t[0] == "-Y" && t[2] == "+X"
+        h = t[1].to_i64? || return
+        w = t[3].to_i64? || return
+        {w, h}
+      end
+
+      private def self.pnm(b : Bytes) : {Int64, Int64}?
+        i = 2
+        nums = [] of Int64
+        while nums.size < 2 && i < b.size
+          c = b[i]
+          if c == 0x23
+            while i < b.size && b[i] != 0x0A
+              i += 1
+            end
+          elsif c == 0x20 || (0x09 <= c <= 0x0D)
+            i += 1
+          elsif 0x30 <= c <= 0x39
+            n = 0_i64
+            while i < b.size && 0x30 <= b[i] <= 0x39
+              n = n * 10 + (b[i] - 0x30)
+              return if n > 0xFFFFFFFF
+              i += 1
+            end
+            nums << n
+          else
+            return
+          end
+        end
+        {nums[0], nums[1]} if nums.size == 2
+      end
+
       private def self.be32(b : Bytes, at : Int32) : Int64
         (b[at].to_i64 << 24) | (b[at + 1].to_i64 << 16) | (b[at + 2].to_i64 << 8) | b[at + 3].to_i64
       end

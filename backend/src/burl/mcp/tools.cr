@@ -17,6 +17,7 @@ require "../search_vocabulary"
 require "../smart_view"
 require "../verbs"
 require "./announcer"
+require "./path_roots"
 
 # The nine sections (#518; `questions.cr` is plan 308's). **This is
 # the only file that requires them**, and `layering-rules.sh` is the

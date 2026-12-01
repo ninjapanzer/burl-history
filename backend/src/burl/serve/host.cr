@@ -7,6 +7,7 @@ require "digest/sha256"
 require "random/secure"
 require "../database"
 require "../import"
+require "../private_temp"
 require "./blobs"
 require "./gate"
 require "./host_key"
@@ -951,7 +952,7 @@ module Burl
       private def spool_upload(source : IO, path : String, digest : OpenSSL::Digest? = nil) : Bool
         written = 0_i64
         aborted = false
-        File.open(path, "wb") do |file|
+        Burl::PrivateTemp.open_write(path) do |file|
           buffer = Bytes.new(64 * 1024)
           while (read = source.read(buffer)) > 0
             written += read

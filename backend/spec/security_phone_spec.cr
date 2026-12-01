@@ -30,3 +30,32 @@ describe "the phone's pairing (plan 1967, pass 6)" do
     end
   end
 end
+
+describe "binding a notebook directory (plan 1967, pass 6, F1)" do
+  it "binds again to the same home, and for another notebook on it" do
+    dir = File.tempname("burl-sec-phone")
+    begin
+      first = paired_with("a" * 64, "1" * 64)
+      Burl::PhoneEngine.bind!(dir, first)
+      Burl::PhoneEngine.bind!(dir, first)
+      again = Burl::PhoneEngine::Paired.new("a" * 64, "home aaaa", Bytes.new(32, 7_u8), "1" * 64,
+        "http://192.0.2.1:7373", Time.utc, "fedcba9876543210fedcba9876543210")
+      Burl::PhoneEngine.bind!(dir, again)
+      Burl::PhoneEngine.bound_home(dir).not_nil!.fingerprint.should eq("a" * 64)
+    ensure
+      FileUtils.rm_rf(dir)
+    end
+  end
+
+  it "names both homes in the refusal" do
+    dir = File.tempname("burl-sec-phone")
+    begin
+      Burl::PhoneEngine.bind!(dir, paired_with("a" * 64, "1" * 64))
+      error = expect_raises(Burl::PhoneEngine::BoundToOther) { Burl::PhoneEngine.bind!(dir, paired_with("b" * 64, "2" * 64)) }
+      error.message.to_s.should contain("a" * 64) # no store here, so the old home reads by fingerprint
+      error.message.to_s.should contain("home bbbb")
+    ensure
+      FileUtils.rm_rf(dir)
+    end
+  end
+end

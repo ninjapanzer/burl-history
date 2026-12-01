@@ -2211,6 +2211,11 @@ module Burl
           # file is being rewritten, and a name dropped anywhere else
           # frees nothing until a `gc!`/`VACUUM` follows it.
           @merkle.prune_consumed_records!(consumed_keep_days)
+          # REVIEW 1989, I1: identity rows that verify against nothing.
+          # Here for the prunes' reason, since the VACUUM below is what turns
+          # their pages back into bytes. It checks a signature per row with
+          # no write lock held; `Identity::Prune` says why that is safe.
+          Identity::Prune.run!(@db)
           @merkle.gc!
           with_exclusive_file do |file|
             # Plan 247 S1: FTS5 merges its segments lazily, so the index

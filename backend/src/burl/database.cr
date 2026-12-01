@@ -2156,13 +2156,21 @@ module Burl
     # #195).
     #
     # `checkpoint_now` is `Merkle#prune_checkpoints!`'s `now`, for a spec.
+    #
+    # `identity_prune: false` skips `Identity::Prune`, and only burl-ui's
+    # autosave passes it. That compaction runs on the UI thread, and the
+    # prune checks a signature per identity row: about 2 ms on burl.burl,
+    # but 24 s with 100,000 junk rows (measured 2026-11-30). Every other
+    # compaction prunes, including burl-ui's on close, after the window
+    # has gone.
     def compact!(history_keep : Int32 = HISTORY_KEEP_COUNT,
                  history_max_age_days : Int32 = HISTORY_KEEP_MAX_DAYS,
                  checkpoint_dense_hours : Int32 = CHECKPOINT_DENSE_HOURS,
                  checkpoint_daily_keep_days : Int32 = CHECKPOINT_DAILY_KEEP_DAYS,
                  checkpoint_monthly_keep_days : Int32 = CHECKPOINT_MONTHLY_KEEP_DAYS,
                  consumed_keep_days : Int32 = CONSUMED_KEEP_DAYS,
-                 checkpoint_now : String = "now") : Nil
+                 checkpoint_now : String = "now",
+                 identity_prune : Bool = true) : Nil
       # `#save`'s argument, in a method whose composition is even less
       # tolerant of an insertion: the span brackets the whole body, so
       # the refusal, the counter and the six-step sequence inside the
@@ -2211,6 +2219,11 @@ module Burl
           # file is being rewritten, and a name dropped anywhere else
           # frees nothing until a `gc!`/`VACUUM` follows it.
           @merkle.prune_consumed_records!(consumed_keep_days)
+          # REVIEW 1989, I1: identity rows that verify against nothing.
+          # Here for the prunes' reason, since the VACUUM below is what turns
+          # their pages back into bytes. It checks a signature per row with
+          # no write lock held; `Identity::Prune` says why that is safe.
+          Identity::Prune.run!(@db) if identity_prune
           @merkle.gc!
           with_exclusive_file do |file|
             # Plan 247 S1: FTS5 merges its segments lazily, so the index

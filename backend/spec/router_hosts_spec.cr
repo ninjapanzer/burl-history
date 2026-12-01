@@ -523,7 +523,9 @@ describe "Burl::Router::Run on the LAN (plan 1629, ROUTER-6)" do
       end
     end
   end
+end
 
+describe "Burl::Router::Hosts#pairs display name (security pass 1, L1)" do
   # L1 (security pass 1): the asker names itself, up to 16 KiB, control
   # characters and all. The listing both consumers read is the cleaned,
   # cut form the Serve pane already shows.

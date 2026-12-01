@@ -2433,8 +2433,10 @@ module Burl
     # no file and so none of these; its objects pass `Merkle#ingest!`'s
     # hash check and the route's closure check instead.
     private def self.source_checks!(scratch : String, from_network : Bool) : Nil
-      refuse_unjudged_file!(scratch, from_network)
       refuse_foreign_identity!(scratch)
+      # After the identity check, so a damaged identity table keeps that
+      # check's own sentence; both read the raw file before any open.
+      refuse_unjudged_file!(scratch, from_network)
       # Unconditionally, and before anything reads a row out of it.
       # `Database.open` runs the probes and caches the schema answer;
       # `#close` forgets it, so the question is asked while it is open.
@@ -2457,6 +2459,17 @@ module Burl
       #
       # Defensive, because this open migrates a file another program wrote
       # (plan 1967, REVIEW 1994 F2; `SchemaTrust`).
+      #
+      # No example can tell this flag is gone today (an equivalent mutant,
+      # kept as defense in depth, as plan 1967 keeps M44's). DEFENSIVE
+      # matters only when a write during this open fires one of the copy's
+      # own triggers, and none does: `.refuse_unjudged_file!` admits only
+      # trigger names `schema.sql` declares, and the migration's one write
+      # that fires a trigger, the superseded sweep's DELETE on `objects`,
+      # runs after `Migrate` has replaced `objects_keep_annotated` with
+      # its own text (`migrate.cr`, the ADR-0056 guard). Any new write here
+      # to a table a copy's trigger watches makes the flag live, and is
+      # where an example to kill this mutant becomes possible.
       copy =
         begin
           Database.open(scratch, defensive: true)

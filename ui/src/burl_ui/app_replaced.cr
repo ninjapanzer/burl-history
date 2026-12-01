@@ -539,8 +539,8 @@ module Burl
         rescue ex : SQLite3::Exception
           # A failed read outside the panes, which `#draw_kit_surface`
           # survives one at a time (`app_damaged.cr`): this frame stops
-          # where it was, and the notebook is read only from here on.
-          raise ex unless latch_damage?(ex)
+          # where it was, and a run of them marks the notebook read only.
+          raise ex unless survive_damage?(ex)
           reset_draw_modes!
         end
         # `animation-fixture`: every redraw records the animated draw a

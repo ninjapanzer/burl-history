@@ -43,18 +43,28 @@ module Burl
     #
     # **Checked with no write lock held, deleted under one.** The signature
     # checks are the slow part and run on the pool, so another writer never
-    # waits on them. A row's verdict depends only on the row, the notebook
-    # id and the set of keys that hash to their fingerprints, so the delete
-    # re-reads that set inside its write transaction and deletes nothing
-    # when it moved: a drain that brought a signer's key in between would
+    # waits on them. A half's, revocation's or certificate's verdict depends
+    # only on the row, the notebook id and the keys in the file, so each
+    # batch of those deletes first checks, inside its write transaction,
+    # that the notebook id is the same and that `identity_keys` has the same
+    # row count and highest rowid as when the plan read it, and deletes
+    # nothing if not: a drain that brought a signer's key in between would
     # otherwise lose the half it was bringing it for. The next compaction
-    # prunes what this one left.
+    # prunes what this one left. Only a prune deletes from `identity_keys`,
+    # and the junk keys are deleted last, so until then an added key always
+    # changes the count. A junk key's verdict depends on nothing else, so
+    # those deletes need no check.
+    #
+    # The check is two aggregates rather than the set of valid keys,
+    # because re-hashing every key per batch was quadratic: with 100,000
+    # junk keys it took 108 s to delete them (measured 2026-11-30 on a copy
+    # of burl.burl).
     module Prune
       # The rows found to verify against nothing, each as its whole primary
-      # key, and what they were judged against.
+      # key, and the shape of `identity_keys` they were judged against.
       record Plan,
         notebook : String?,
-        keys_seen : Set({String, Bytes}),
+        key_rows : {Int64, Int64},
         keys : Array({String, Bytes, String, String}),
         halves : Array({String, String, Bytes}),
         revocations : Array({String, String, Bytes}),
@@ -77,13 +87,20 @@ module Burl
       # Every row that verifies against nothing, read and checked without a
       # write lock.
       def self.plan(db : DB::Database | DB::Connection) : Plan
+        # The shape first: a key added after it changes it, so `.apply!`
+        # deletes nothing that key might have verified.
+        shape = key_shape(db)
         notebook = Link.notebook_of(db)
-        valid = valid_keys(db)
         by_fingerprint = Hash(String, Array(Bytes)).new { |h, k| h[k] = [] of Bytes }
-        valid.each { |(fingerprint, key)| by_fingerprint[fingerprint] << key }
-
-        keys = db.query_all("SELECT fingerprint, public_key, name, kind FROM identity_keys",
-          as: {String, Bytes, String, String}).reject { |row| key_valid?(row[0], row[1]) }
+        keys = [] of {String, Bytes, String, String}
+        db.query_all("SELECT fingerprint, public_key, name, kind FROM identity_keys",
+          as: {String, Bytes, String, String}).each do |row|
+          if key_valid?(row[0], row[1])
+            by_fingerprint[row[0]] << row[1] unless by_fingerprint[row[0]].includes?(row[1])
+          else
+            keys << row
+          end
+        end
 
         halves = [] of {String, String, Bytes}
         revocations = [] of {String, String, Bytes}
@@ -112,47 +129,51 @@ module Burl
           end
         end
 
-        Plan.new(notebook, valid, keys, halves, revocations, certificates)
+        Plan.new(notebook, shape, keys, halves, revocations, certificates)
       end
 
-      # Deletes what `plan` found, in batches, each batch only if the valid
-      # keys and the notebook id are still what the plan judged against.
-      # The number of rows deleted.
+      # Deletes what `plan` found, in batches. Halves, revocations and
+      # certificates go first, each batch only while the notebook id and
+      # `identity_keys`' shape are what the plan judged against; junk keys
+      # go last, unchecked. The number of rows deleted.
       def self.apply!(db : DB::Database, plan : Plan) : Int64
-        deletes = [] of {String, Array(DB::Any)}
-        plan.keys.each do |(fp, key, name, kind)|
-          deletes << {"DELETE FROM identity_keys WHERE fingerprint = ? AND public_key = ? AND name = ? AND kind = ?", [fp, key, name, kind] of DB::Any}
-        end
+        checked = [] of {String, Array(DB::Any)}
         plan.halves.each do |(signer, signed, signature)|
-          deletes << {"DELETE FROM cross_signatures WHERE signer_fingerprint = ? AND signed_fingerprint = ? AND signature = ?", [signer, signed, signature] of DB::Any}
+          checked << {"DELETE FROM cross_signatures WHERE signer_fingerprint = ? AND signed_fingerprint = ? AND signature = ?", [signer, signed, signature] of DB::Any}
         end
         plan.revocations.each do |(revoker, revoked, signature)|
-          deletes << {"DELETE FROM key_revocations WHERE revoker_fingerprint = ? AND revoked_fingerprint = ? AND signature = ?", [revoker, revoked, signature] of DB::Any}
+          checked << {"DELETE FROM key_revocations WHERE revoker_fingerprint = ? AND revoked_fingerprint = ? AND signature = ?", [revoker, revoked, signature] of DB::Any}
         end
         plan.certificates.each do |(alias_fp, root_fp, name, signature)|
-          deletes << {"DELETE FROM alias_certificates WHERE alias_fingerprint = ? AND root_fingerprint = ? AND alias_name = ? AND signature = ?", [alias_fp, root_fp, name, signature] of DB::Any}
+          checked << {"DELETE FROM alias_certificates WHERE alias_fingerprint = ? AND root_fingerprint = ? AND alias_name = ? AND signature = ?", [alias_fp, root_fp, name, signature] of DB::Any}
         end
         deleted = 0_i64
-        deletes.each_slice(BATCH) do |batch|
+        checked.each_slice(BATCH) do |batch|
           stale = false
           WriteTransaction.open(db) do |conn|
-            if Link.notebook_of(conn) != plan.notebook || valid_keys(conn) != plan.keys_seen
+            if Link.notebook_of(conn) != plan.notebook || key_shape(conn) != plan.key_rows
               stale = true
             else
               batch.each { |(sql, args)| deleted += conn.exec(sql, args: args).rows_affected }
             end
           end
-          break if stale
+          return deleted if stale
+        end
+        plan.keys.each_slice(BATCH) do |batch|
+          WriteTransaction.open(db) do |conn|
+            batch.each do |(fp, key, name, kind)|
+              deleted += conn.exec("DELETE FROM identity_keys WHERE fingerprint = ? AND public_key = ? AND name = ? AND kind = ?",
+                fp, key, name, kind).rows_affected
+            end
+          end
         end
         deleted
       end
 
-      # Every (fingerprint, key) pair whose key hashes to its fingerprint:
-      # what `Identity.keys_for` answers from, for the whole file.
-      private def self.valid_keys(db : DB::Database | DB::Connection) : Set({String, Bytes})
-        db.query_all("SELECT DISTINCT fingerprint, public_key FROM identity_keys", as: {String, Bytes})
-          .select { |(fingerprint, key)| key_valid?(fingerprint, key) }
-          .to_set
+      # `identity_keys`' row count and highest rowid: changed by any key a
+      # drain adds, which is what `.apply!` asks.
+      private def self.key_shape(db : DB::Database | DB::Connection) : {Int64, Int64}
+        db.query_one("SELECT count(*), coalesce(max(rowid), 0) FROM identity_keys", as: {Int64, Int64})
       end
 
       private def self.key_valid?(fingerprint : String, key : Bytes) : Bool

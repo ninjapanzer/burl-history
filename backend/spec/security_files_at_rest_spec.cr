@@ -60,7 +60,7 @@ describe "a notebook from elsewhere (plan 1967, pass 4)" do
       replay_sql_script("CREATE VIEW elsewhere_view AS SELECT ('a' REGEXP 'a') AS r;", into: path)
       db = Burl::Database.open(path)
       begin
-        expect_raises(SQLite3::Exception, /unsafe use of regexp/) do
+        expect_raises(SQLite3::Exception, /unsafe use of regexp/i) do
           db.db.scalar("SELECT r FROM elsewhere_view")
         end
       ensure

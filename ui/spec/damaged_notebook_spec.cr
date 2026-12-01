@@ -170,7 +170,7 @@ describe "a notebook whose reads raise a SQLite error, in the window" do
       app.footer_save_state.should eq("damaged - read only: #{MALFORMED}")
       File.read(db.path).to_slice.should eq(before)
       dn_reports(crashes).size.should eq(1) # once, not once a frame
-      app.damage_reports.should eq(1) # the folder alone is named to the second
+      app.damage_reports.should eq(1)       # the folder alone is named to the second
     end
   end
 

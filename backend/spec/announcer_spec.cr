@@ -264,7 +264,11 @@ describe Burl::MCP::Announcer do
       rig.announcer.tick
       rig.announcer.outstanding.should eq(0)
       rig.sent.size.should eq(1)
-      rig.content.lines.first.should eq(%(burl: question closed as stale: "Ship it?" in note #{note.id} "Plan"))
+      # A pointer only, as the answered announce is (security pass 5, L2):
+      # no question title and no note title, which others can write.
+      rig.content.lines.first.should eq("burl: question closed as stale in note #{note.id}")
+      rig.content.should_not contain("Ship it?")
+      rig.content.should_not contain("Plan")
       rig.content.should contain("ask stable_id #{stable_id}")
     end
   end

@@ -339,3 +339,23 @@ describe "1990 D6, widened: the other spools" do
     end
   end
 end
+
+describe "1990 D6, widened: a sync-up-bytes directory that already exists" do
+  it "is made 0700 when bytes arrive, not left as it was" do
+    sdr_with_host do |host, gate, _note, spool|
+      root = File.join(spool, "sync-up-bytes")
+      mine = File.join(root, Digest::SHA256.hexdigest(Burl::Fork::CODE_HOLDER)[0, 16])
+      Dir.mkdir_p(mine)
+      File.write(File.join(mine, "a" * 64), "waiting") # a non-empty directory survives the sweep
+      File.chmod(root, 0o755)
+      File.chmod(mine, 0o755)
+      body = "bytes sent ahead"
+      response = sdr_wide_umask do
+        HTTP::Client.post("#{host.base_url}#{Burl::Serve::Host::SYNC_UP_FILE_ROUTE}?digest=#{Digest::SHA256.hexdigest(body)}",
+          headers: HTTP::Headers{Burl::Serve::Host::CODE_HEADER => gate.code}, body: body)
+      end
+      response.status_code.should eq(204)
+      {root, mine}.each { |dir| (File.info(dir).permissions.value & 0o777).should eq(0o700) }
+    end
+  end
+end

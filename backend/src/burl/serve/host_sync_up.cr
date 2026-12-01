@@ -175,7 +175,12 @@ module Burl
           if waiting_files + 1 > @up_files_cap # rule:upfilescap
             next refuse(context, 413, "files waiting for uploads here would pass #{@up_files_cap}")
           end
-          Dir.mkdir_p(up_bytes_dir(holder), Burl::PrivateTemp::MODE | 0o100) # REVIEW 1990 D6, widened
+          # 0700 whether made now or by an earlier release that left it 0755
+          # (a directory holding a waiting file survives the sweep).
+          {up_bytes_root, up_bytes_dir(holder)}.each do |dir|
+            Dir.mkdir(dir, Burl::PrivateTemp::MODE | 0o100) unless Dir.exists?(dir)
+            File.chmod(dir, Burl::PrivateTemp::MODE | 0o100)
+          end
           File.rename(path, File.join(up_bytes_dir(holder), digest))
           context.response.status_code = 204
           log("204 #{SYNC_UP_FILE_ROUTE} #{digest[0, 12]} #{size} bytes")

@@ -1,4 +1,9 @@
 require "burl-md"
+require "./burl-recipe/ir"
+require "./burl-recipe/lexer"
+require "./burl-recipe/steps"
+require "./burl-recipe/attach"
+require "./burl-recipe/parser"
 
 # burl's recipe language (ADR-0064). A recipe note is a module of
 # blocks -- `Recipe:`, `Verb:`, `Background:` and `Example:` -- whose

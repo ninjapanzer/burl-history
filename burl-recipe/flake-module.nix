@@ -11,11 +11,18 @@
   perSystem = { pkgs, lib, ... }:
     let
       cmark = import ../nix/cmark-gfm.nix { inherit pkgs; };
-      # src/, spec/ and shard.yml only, as burl-md's module narrows its
-      # own: `${./.}` would hash this file too.
+      # src/, spec/ and shard.yml, as burl-md's module narrows its own:
+      # `${./.}` would hash this file too. Plus ADR-0064, whose examples
+      # `spec/grammar_spec.cr` parses, so the record and the parser cannot
+      # drift apart.
       src = lib.fileset.toSource {
-        root = ./.;
-        fileset = lib.fileset.unions [ ./src ./spec ./shard.yml ];
+        root = ../.;
+        fileset = lib.fileset.unions [
+          ./src
+          ./spec
+          ./shard.yml
+          ../docs/adr/0064-a-recipe-note-is-a-module-of-steps-over-named-data-sets.md
+        ];
       };
       burlMdSrc = lib.fileset.toSource {
         root = ../burl-md;
@@ -35,6 +42,7 @@
         nativeBuildInputs = [ pkgs.crystal ];
         buildPhase = ''
           export HOME=$TMPDIR
+          cd burl-recipe
           mkdir -p lib/cmark lib/burl-md
           cp -r ${cmark.src}/. lib/cmark/
           cp -r ${burlMdSrc}/. lib/burl-md/

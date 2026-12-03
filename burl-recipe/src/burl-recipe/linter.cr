@@ -1,0 +1,111 @@
+module BurlRecipe
+  # The marks on a recipe note, or on one ```recipe fence, with a reason a
+  # person can act on (plan 430, slice 2; ADR-0064, slice RL2). It reads
+  # the parser's IR once: the parser's own problems, then each block's
+  # header, meta lines and steps, which verb each step calls and with
+  # which values, and the names each step binds.
+  class Linter
+    DATE_WORDS = %w[today yesterday tomorrow]
+
+    record Binding, kind : Kind, line : Int32
+
+    @problems = [] of Problem
+    @bindings = {} of String => Binding
+    @parsed : NoteModule
+    @lines : Array(String)
+    @first : Int32
+    @locals : Array(Signature)
+
+    # `text` is a recipe note's body, or a fence's lines joined, whose
+    # first line is note line `first`; `fence` says which.
+    def initialize(text : String, @vocabulary : Vocabulary, @graph : Graph,
+                   @note_id : Int64? = nil, @fence = false, @first = 1, title = "")
+      @lines = text.split('\n')
+      @parsed = @fence ? Parser.fence(@lines, @first) : Parser.note(text)
+      @locals = @fence ? [] of Signature : Vocabulary.private_clauses(@parsed, title, @note_id)
+    end
+
+    def run : Array(Problem)
+      @problems.concat(@parsed.problems)
+      headless if !@fence && !@parsed.blocks.first?.try { |b| !b.kind.headless? }
+      @parsed.blocks.each { |block| block(block) }
+      @problems.sort_by! { |p| {p.line, p.start} }
+    end
+
+    def add(line : Int32, start : Int32, stop : Int32, message : String) : Nil
+      @problems << Problem.new(line, start, stop, message)
+    end
+
+    def raw(line : Int32) : String
+      @lines[line - @first]? || ""
+    end
+
+    # A recipe-format note whose first line is no header.
+    private def headless : Nil
+      add(@first, 0, raw(@first).size, "A recipe note starts with \"Recipe: <name>\" or \"Verb: <pattern>\".")
+    end
+
+    private def block(block : Block) : Nil
+      @bindings = {} of String => Binding
+      case block.kind
+      when .recipe?
+        add(block.line, 0, raw(block.line).size, "Name the recipe after \"Recipe:\".") if block.head.empty?
+      when .verb?
+        verb_head(block)
+      end
+      return if block.kind.example? || block.kind.background?
+      lines = block.lines
+      lines.each { |line| line(block, line) }
+    end
+
+    private def line(block : Block, line : Line) : Nil
+      case line
+      in Meta then meta(block, line)
+      in Step then step_line(block, line)
+      in Sample, RunLine, Expect
+        nil # examples are run and checked in a later slice (RL7)
+      end
+    end
+
+    # A recipe's `Schedule:` line, and its `Skip if missed`. Any other
+    # condition is read as a step until conditions are built (slice RL6).
+    private def meta(block : Block, meta : Meta) : Nil
+      return unless block.kind.recipe?
+      tokens = Lexer.tokens(raw(meta.line))
+      case meta.key
+      when "Schedule"
+        @problems.concat(Schedule.check(tokens, meta.line))
+      when "Skip if", "Only if"
+        return skip_missed(block, tokens, meta.line) if meta.key == "Skip if" && meta.value.downcase == "missed"
+        step(block, tokens, nil, meta.line)
+      end
+    end
+
+    private def skip_missed(block : Block, tokens : Array(Token), line : Int32) : Nil
+      return if block.lines.any? { |l| l.is_a?(Meta) && l.key == "Schedule" }
+      add(line, tokens[0].start, tokens[-1].stop, "Skip if missed needs a Schedule: line: there is no schedule to miss.")
+    end
+
+    private def step_line(block : Block, step : Step) : Nil
+      written = step.keyword ? [step.keyword.not_nil!] + step.tokens : step.tokens
+      return old_schedule(block, written, step.line) if Schedule.old_line?(written)
+      return if step.tokens.empty?
+      return not_a_recipe(block, step.tokens, step.line) if Vocabulary.schedule_step?(step.tokens)
+      step(block, step.tokens, step.binding, step.line)
+    end
+
+    private def old_schedule(block : Block, tokens : Array(Token), line : Int32) : Nil
+      return not_a_recipe(block, tokens, line) unless block.kind.recipe?
+      rule = raw(line).strip.lchop("When").strip
+      add(line, tokens[0].start, tokens[-1].stop, "Write this schedule as \"#{Schedule::WORD} #{rule}\".")
+    end
+
+    private def not_a_recipe(block : Block, tokens : Array(Token), line : Int32) : Nil
+      where = block.kind.verb? ? "A verb runs when it is called" : "A fence runs when it is run"
+      add(line, tokens[0].start, tokens[-1].stop, "#{where}; a schedule belongs in a recipe note.")
+    end
+  end
+end
+
+require "./linter_head"
+require "./linter_steps"

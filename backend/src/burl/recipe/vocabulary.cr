@@ -41,25 +41,23 @@ module Burl
         @phrases = @verb_notes.values.compact_map(&.phrase).reject { |p| taken.includes?(p.skeleton) } + builtin
         @calls = {} of Int64 => Array(Call)
         @verb_notes.each_value { |verb| @calls[verb.note_id] = calls_in(verb.doc) }
+        @library = BurlRecipe::Vocabulary.new(verb_bodies, @resolve,
+          built_ins.map { |spec| BurlRecipe::Signature.new(spec.pattern, spec.name, spec.result, BurlRecipe::Origin::BuiltIn) })
       end
 
-      @verb_problems = {} of Int64 => Int32
+      # The same verbs, as burl-recipe reads them. `Recipe.lint` reads
+      # through this one (plan 430, slice RL2); the step reader above stays
+      # for the completer, CALLS and the runner until they move too.
+      getter library : BurlRecipe::Vocabulary
 
       # How many lint problems verb note `id` has as this vocabulary reads
       # it, its own calls' marks included; 0 for a note that is not a verb
-      # note here. Kept, since every line that calls the note asks. The
-      # linter asks it only of a call that reaches no cycle, so it never
-      # comes back to a note it is still linting. If that ever stops
-      # holding, the 1 stored first answers a re-entry as a problem rather
-      # than recursing: it fails closed, refusing the call, as a reach that
+      # note here. Kept, since every line that calls the note asks. A
+      # re-entry while a count is open answers 1, a problem, rather than
+      # recursing: it fails closed, refusing the call, as a reach that
       # cannot be read never accepts (burl-support2's second pass).
       def verb_problems(id : Int64) : Int32
-        if count = @verb_problems[id]?
-          return count
-        end
-        verb = @verb_notes[id]? || return 0
-        @verb_problems[id] = 1
-        @verb_problems[id] = Recipe.lint(verb.doc.lines.join('\n'), FORMAT, self, id).size
+        @library.verb_problems(id)
       end
 
       # The vocabulary of the notebook `notes` reads: every live note of

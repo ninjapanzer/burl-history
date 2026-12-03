@@ -68,7 +68,7 @@ module Burl
       private def verb_runs_of(reads : Array(Burl::Recipe::StepRead)) : Hash(Int32, Array({Int32, Int32, Int64}))
         runs = {} of Int32 => Array({Int32, Int32, Int64})
         reads.each do |read|
-          next unless note = read.phrase.note_id
+          next unless note = read.signature.note_id
           row = read.line - 1
           line = @body_editor.line(row)
           Burl::Recipe.word_runs(line, read.words).each do |(from, to)|

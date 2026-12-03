@@ -17,9 +17,19 @@ module BurlRecipe
         return add(line, tokens[0].start, tokens[-1].stop, "This step reads as #{names}. Say it so only one fits.")
       end
       sig, slots = reading
+      @reads << StepRead.new(line, sig, words(sig, tokens))
       slots.each { |slot, token| value(sig, slot, token, line) }
       calls(block, sig, tokens, line)
       bind(sig, name, line) if name
+    end
+
+    # The columns of a step's own words, the ones its pattern spells out
+    # rather than the values filling its slots: the words CALLS links and
+    # the verb ink draws.
+    private def words(sig : Signature, tokens : Array(Token)) : Array({Int32, Int32})
+      sig.elements.each_with_index.compact_map do |element, k|
+        {tokens[k].start, tokens[k].stop} if element.is_a?(String)
+      end.to_a
     end
 
     # The one reading a step means. Readings with the same words are

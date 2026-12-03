@@ -10,6 +10,7 @@ require "./burl-recipe/vocabulary"
 require "./burl-recipe/graph"
 require "./burl-recipe/schedule"
 require "./burl-recipe/linter"
+require "./burl-recipe/calls"
 
 # burl's recipe language (ADR-0064). A recipe note is a module of
 # blocks -- `Recipe:`, `Verb:`, `Background:` and `Example:` -- whose

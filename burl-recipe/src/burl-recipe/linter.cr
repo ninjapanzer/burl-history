@@ -7,9 +7,15 @@ module BurlRecipe
   class Linter
     DATE_WORDS = %w[today yesterday tomorrow]
 
+    # Each step that read as exactly one verb or clause, after a run: the
+    # readings CALLS lists and the verb ink draws, so they are always the
+    # linter's own.
+    getter reads : Array(StepRead)
+
     record Binding, kind : Kind, line : Int32
 
     @problems = [] of Problem
+    @reads = [] of StepRead
     @bindings = {} of String => Binding
     @parsed : NoteModule
     @lines : Array(String)

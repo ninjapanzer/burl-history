@@ -1,15 +1,4 @@
-      # burl-md vendors cr-cmark-gfm, whose postinstall needs cmake and the
-      # network, so its specs run only in their nix check (nix/cmark-gfm.nix);
-      # burl-recipe depends on burl-md, so the same holds for it.
-      # Arguments cannot reach a sandboxed spec run: refused when the shard
-      # is the one asked for, and said aloud when it is one of all of them.
-      if [ "$shard" = burl-md ] || [ "$shard" = burl-recipe ]; then
-        if [ "$#" -gt 0 ]; then
-          echo "$shard: arguments cannot reach its nix check, so it is not run: $*" >&2
-          [ "$named" = "$shard" ] && rc=1
-          continue
-        fi
-        nix build --no-link -L ".#checks.$(nix eval --raw --impure --expr builtins.currentSystem).$shard-spec" || rc=1# burl's runbook, as recipes instead of as prose.
+# burl's runbook, as recipes instead of as prose.
 #
 # Nothing in this file is new. Every gate below is already written down
 # somewhere -- CLAUDE.md, HANDOFF.md, a comment sitting directly above

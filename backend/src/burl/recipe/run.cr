@@ -48,7 +48,8 @@ module Burl
       # carries that note's id and title and the note's own steps, planned
       # the same way (`inner`); a built-in's step has none.
       record Step, line : Int32, phrase : Phrase, slots : Array({Verbs::Slot, Token}), bind : String?,
-        verb_note : Int64? = nil, verb_title : String = "", inner : Array(Step) = [] of Step
+        verb_note : Int64? = nil, verb_title : String = "", inner : Array(Step) = [] of Step,
+        local_line : Int32? = nil
 
       # What one step did: its outcome, the reason when it failed, the
       # changes its preview named, what it could not predict, the
@@ -142,7 +143,7 @@ module Burl
           case sig.origin
           in .local?
             inner = planned(all.select(&.block.== sig.line), all, vocabulary, own)
-            Step.new(read.line, phrase, slots, bind, own || 0_i64, sig.label, inner)
+            Step.new(read.line, phrase, slots, bind, own || 0_i64, sig.label, inner, local_line: sig.line)
           in .notebook?
             id = sig.note_id || 0_i64
             title = vocabulary.verb_notes[id]?.try(&.title) || sig.name

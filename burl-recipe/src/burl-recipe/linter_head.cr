@@ -39,14 +39,30 @@ module BurlRecipe
     # verbs with the same words and the same kinds cannot be told apart.
     private def private_twin(sig : Signature, block : Block, stop : Int32) : Nil
       @vocabulary.signatures.each do |other|
-        next unless other.origin.built_in? && other.skeleton == sig.skeleton
-        add(block.line, block.head_at, stop, "A verb may not take a built-in's name: #{other.pattern} is burl's own (#{other.name}). Rename this verb.")
+        next unless other.skeleton == sig.skeleton
+        if other.origin.built_in?
+          add(block.line, block.head_at, stop, "A verb may not take a built-in's name: #{other.pattern} is burl's own (#{other.name}). Rename this verb.")
+        elsif other.origin.notebook?
+          shadows(sig, other, block, stop)
+        end
       end
       @locals.each do |other|
         next if other.line >= block.line || other.skeleton != sig.skeleton
         next unless other.slots.map(&.kind) == sig.slots.map(&.kind)
         add(block.line, block.head_at, stop, "This verb reads the same as line #{other.line}'s, with the same kinds. Give one of them other words or other kinds.")
       end
+    end
+
+    # A private verb with a public verb note's words wins inside this note
+    # (ADR-0064, section 1). The information mark says so where the verb
+    # is written, and names where the public one lives (Paul, REVIEW 2114
+    # item 2, frame rl2-03). It is not a problem: it is not counted and the
+    # recipe still runs.
+    private def shadows(sig : Signature, other : Signature, block : Block, stop : Int32) : Nil
+      place = other.note_id.try { |id| @vocabulary.places[id]? }
+      elsewhere = place ? "#{other.name} under #{place}" : "the verb note #{other.name}"
+      @problems << Problem.new(block.line, block.head_at, stop,
+        "This note's own #{sig.label} is used here, in place of #{elsewhere}", info: true)
     end
 
     private def doc_lines(sig : Signature, block : Block, stop : Int32) : Nil

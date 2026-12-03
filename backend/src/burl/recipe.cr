@@ -33,18 +33,32 @@ module Burl
     MAX_DEPTH = BurlRecipe::MAX_DEPTH
 
     # One lint mark: the 1-based note line, the columns it underlines
-    # (half-open, in characters), and the reason, written for a person.
-    record Issue, line : Int32, start : Int32, stop : Int32, message : String
+    # (half-open, in characters), and the reason, written for a person. An
+    # `info` mark is drawn gray and is no problem (REVIEW 2114 item 2).
+    record Issue, line : Int32, start : Int32, stop : Int32, message : String, info : Bool = false
 
-    # The marks on a body, read as a note of `format`: the whole body for
-    # a recipe note, each ```recipe fence for a markdown note, and nothing
-    # for any other format.
+    # The problems on a body, read as a note of `format`: the whole body
+    # for a recipe note, each ```recipe fence for a markdown note, and
+    # nothing for any other format. A recipe with any of them does not
+    # run, and every count of a recipe's problems counts these.
     #
     # burl-recipe's linter reads each document once, through its parser:
     # the note's shape, each block's header and meta lines, and which verb
     # or clause each step calls (plan 430, slices RL1 and RL2). A fence is
     # read as its own lines, numbered from the note.
     def self.lint(body : String, format : String, vocabulary : Vocabulary, note_id : Int64? = nil) : Array(Issue)
+      marks(body, format, vocabulary, note_id).reject(&.info)
+    end
+
+    # The information marks on a body: what is worth seeing and is no
+    # problem, such as a note's own verb shadowing a public one. Only the
+    # editor draws them, in gray.
+    def self.notices(body : String, format : String, vocabulary : Vocabulary, note_id : Int64? = nil) : Array(Issue)
+      marks(body, format, vocabulary, note_id).select(&.info)
+    end
+
+    # Both together, as the editor draws them, read once.
+    def self.marks(body : String, format : String, vocabulary : Vocabulary, note_id : Int64? = nil) : Array(Issue)
       library = vocabulary.library
       graph = BurlRecipe::Graph.new(library)
       problems = case format
@@ -52,7 +66,7 @@ module Burl
                  when "markdown" then fences(body).flat_map { |doc| fence_problems(doc, library, graph, note_id) }
                  else                 [] of BurlRecipe::Problem
                  end
-      problems.map { |p| Issue.new(p.line, p.start, p.stop, p.message) }
+      problems.map { |p| Issue.new(p.line, p.start, p.stop, p.message, p.info) }
     end
 
     private def self.fence_problems(doc : Document, library : BurlRecipe::Vocabulary, graph : BurlRecipe::Graph,

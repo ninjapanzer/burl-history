@@ -16,10 +16,15 @@ module BurlRecipe
     getter calls : Hash(Int64, Array(Call))
     getter resolve : Proc(BurlMd::WikiLinks::Ref, Int64?)
 
+    # Where each verb note sits, as its parent's title, for a mark that
+    # names it. A verb note at the top level has none.
+    getter places : Hash(Int64, String)
+
     # `verb_bodies` is each verb note's id, title and body; `resolve` turns
     # a link into the note it names; `built_ins` is burl's own steps, as
     # the host lists them.
-    def initialize(verb_bodies : Array({Int64, String, String}), @resolve, built_ins : Array(Signature))
+    def initialize(verb_bodies : Array({Int64, String, String}), @resolve, built_ins : Array(Signature),
+                   @places = {} of Int64 => String)
       @verb_notes = {} of Int64 => VerbNote
       @bodies = {} of Int64 => String
       verb_bodies.each do |id, title, body|

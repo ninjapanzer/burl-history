@@ -20,11 +20,13 @@ describe BurlRecipe::Calls do
     ]
   end
 
-  it "reads a call to the note's own private verb, and leaves it out of CALLS" do
+  it "reads a call to the note's own private verb, and lists it apart from verb notes" do
     body = "Recipe: R\n  Sweep [[A]]\n  Tidy [[A]]\n\nVerb: Sweep {x: note}\n  Doc: d\n  x: it\n  Archive x"
     reads = BurlRecipe::Calls.step_reads(body, calls_vocab([PUBLIC_TIDY]), 1_i64)
     reads.find { |r| r.line == 2 }.try(&.signature.origin).should eq BurlRecipe::Origin::Local
-    BurlRecipe::Calls.call_list(reads).verbs.should eq [30_i64]
+    list = BurlRecipe::Calls.call_list(reads)
+    list.verbs.should eq [30_i64]
+    list.locals.map { |s| {s.label, s.line} }.should eq [{"Sweep", 5}]
   end
 
   it "lists each built-in once, in first-call order, after the verb notes" do

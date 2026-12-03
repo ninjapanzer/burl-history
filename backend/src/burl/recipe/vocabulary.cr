@@ -21,8 +21,11 @@ module Burl
       getter resolve : Proc(WikiLinks::Ref, Int64?)
 
       # `verb_bodies` is each verb note as (id, title, body).
+      # `places` is each verb note's parent title, which a mark naming the
+      # note says it is under.
       def initialize(verb_bodies : Array({Int64, String, String}), @resolve,
-                     built_ins : Array(Verbs::Spec) = Verbs::REGISTRY.map(&.verb_spec))
+                     built_ins : Array(Verbs::Spec) = Verbs::REGISTRY.map(&.verb_spec),
+                     places = {} of Int64 => String)
         @verb_notes = {} of Int64 => VerbNote
         verb_bodies.each do |id, title, body|
           doc = Document.new(body.split('\n'))
@@ -42,7 +45,8 @@ module Burl
         @calls = {} of Int64 => Array(Call)
         @verb_notes.each_value { |verb| @calls[verb.note_id] = calls_in(verb.doc) }
         @library = BurlRecipe::Vocabulary.new(verb_bodies, @resolve,
-          built_ins.map { |spec| BurlRecipe::Signature.new(spec.pattern, spec.name, spec.result, BurlRecipe::Origin::BuiltIn) })
+          built_ins.map { |spec| BurlRecipe::Signature.new(spec.pattern, spec.name, spec.result, BurlRecipe::Origin::BuiltIn) },
+          places)
       end
 
       # The same verbs, as burl-recipe reads them. `Recipe.lint` reads
@@ -66,11 +70,15 @@ module Burl
       # vocabulary reads it as it is now, so a verb note being typed is
       # linted against itself as typed.
       def self.of(notes : Notes, editing : {Int64, String}? = nil) : Vocabulary
-        bodies = notes.all.compact_map do |n|
+        all = notes.all
+        bodies = all.compact_map do |n|
           body = editing && editing[0] == n.id ? editing[1] : n.body
           {n.id, n.title, body} if n.format == FORMAT && !n.archived? && Recipe.verb_body?(body)
         end
-        new(bodies, ->(ref : WikiLinks::Ref) { notes.resolve_ref(ref) })
+        titles = all.to_h { |n| {n.id, n.title} }
+        places = {} of Int64 => String
+        all.each { |n| n.parent_id.try { |p| titles[p]?.try { |t| places[n.id] = t } } }
+        new(bodies, ->(ref : WikiLinks::Ref) { notes.resolve_ref(ref) }, places: places)
       end
 
       # A digest of everything a lint against `.of(notes, {except, ...})`
@@ -79,7 +87,8 @@ module Burl
       # (plan 430, recipe-lint perf).
       #
       # `.of` reads each recipe-kind note's id, title, format, archived
-      # flag and body. Its resolver, which the linter follows a recipe's
+      # flag and body, and each note's parent, whose title a mark naming a
+      # verb note quotes. Its resolver, which the linter follows a recipe's
       # links through, reads every row's title and stable id
       # (`Notes#resolve_ref`, views included). So the digest takes those
       # columns from every row and the body only from recipe-kind notes
@@ -91,7 +100,7 @@ module Burl
       def self.inputs_digest(notes : Notes, except : Int64? = nil) : String
         digest = Digest::SHA256.new
         notes.session.query(<<-SQL, FORMAT, except || -1_i64) do |rs|
-          SELECT id, stable_id, title, format, archived,
+          SELECT id, stable_id, title, format, archived, parent_id,
                  CASE WHEN format = :recipe AND id != :except THEN body END
           FROM notes ORDER BY id
           SQL
@@ -101,8 +110,9 @@ module Burl
             title = rs.read(String)
             format = rs.read(String)
             archived = rs.read(Int64)
+            parent = rs.read(Int64?)
             body = rs.read(String?)
-            digest << "#{id}\0#{stable_id}\0#{title.bytesize}:#{title}\0#{format}\0#{archived}\0"
+            digest << "#{id}\0#{stable_id}\0#{title.bytesize}:#{title}\0#{format}\0#{archived}\0#{parent}\0"
             digest << (body ? "#{body.bytesize}:#{body}" : "-") << "\n"
           end
         end

@@ -32,10 +32,14 @@ describe BurlRecipe::Linter do
     lint(body).should be_empty
   end
 
-  it "lets a private verb shadow a public verb note: the note's own wins, with no mark" do
+  it "lets a private verb shadow a public verb note, with an information mark that is no problem" do
     body = "Recipe: R\n  Archive both [[Inbox]] and [[Old]]\n\n" \
            "Verb: Archive both {a: note} and {b: note}\n  Doc: Archives two notes.\n  a: The first.\n  b: The second.\n  Archive a"
-    lint(body, [PUBLIC_ARCHIVE_BOTH]).should be_empty
+    lint(body, [PUBLIC_ARCHIVE_BOTH]).should eq [{4, "This note's own Archive both is used here, in place of the verb note Archive both"}]
+    resolve = ->(ref : BurlMd::WikiLinks::Ref) { TITLES[ref.target]? }
+    vocabulary = BurlRecipe::Vocabulary.new([PUBLIC_ARCHIVE_BOTH], resolve, lint_built_ins, {20_i64 => "Verbs"})
+    marks = BurlRecipe::Linter.new(body, vocabulary, BurlRecipe::Graph.new(vocabulary), 1_i64).run
+    marks.map { |m| {m.message, m.info} }.should eq [{"This note's own Archive both is used here, in place of Archive both under Verbs", true}]
   end
 
   it "marks a private verb named like a built-in" do

@@ -40,6 +40,15 @@ describe BurlRecipe::Lexer do
     kinds("Archive [[Old]]").last.should eq({BurlRecipe::TokenKind::Link, "[[Old]]"})
   end
 
+  # A person typing a link has `[[Sec` on the line before the `]]`. That
+  # is not JSON, and marking it as JSON would flash a wrong reason under
+  # every link while it is typed (render scenarios recipe-complete-same-slot
+  # and recipe-complete-slot-note caught this).
+  it "reads a link still being typed as a word, not JSON" do
+    token = BurlRecipe::Lexer.tokens("  Rename [[Sec").last
+    {token.kind, token.text}.should eq({BurlRecipe::TokenKind::Word, "[[Sec"})
+  end
+
   it "marks JSON that does not parse, and JSON the line ends inside" do
     BurlRecipe::Lexer.tokens(%(Use {"name": })).last.closed.should be_false
     BurlRecipe::Lexer.tokens(%(Use {"name": "Ana")).last.closed.should be_false

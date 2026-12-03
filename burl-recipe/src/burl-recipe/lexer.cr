@@ -5,7 +5,9 @@ module BurlRecipe
   # (`{...}` or `[...]` that is not a link), and words. Links are found by
   # burl-md's lexer, the one every note uses, so a recipe and a note agree
   # on what a link is (ADR-0064, section 9). A transclusion (`![[...]]`)
-  # is not a value, and reads as words.
+  # is not a value, and reads as words. So does a `[[` that is not yet a
+  # link, such as `[[Sec` while a link is being typed: it is never JSON,
+  # which would put a JSON reason under every link mid-typing.
   module Lexer
     def self.tokens(line : String) : Array(Token)
       refs = BurlMd::WikiLinks.extract(line).reject(&.transclude)
@@ -21,7 +23,7 @@ module BurlRecipe
         elsif c == '"'
           out << quoted(line, i)
           i = out.last.stop
-        elsif c == '{' || c == '['
+        elsif c == '{' || (c == '[' && line[i + 1]? != '[')
           out << json(line, i)
           i = out.last.stop
         else

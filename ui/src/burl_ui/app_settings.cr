@@ -1211,7 +1211,7 @@ module Burl
         @wrap_dropdown_open = false unless moved.visible?(settings_slot(SETTINGS_ROW_WRAP_AT))
         @theme_dropdown_open = false unless moved.visible?(settings_slot(SETTINGS_ROW_THEME))
         @animation_stop_dropdown_open = false unless moved.visible?(settings_slot(SETTINGS_ROW_ANIMATION_STOP))
-        @ground_contrast_dropdown_open = false unless moved.visible?(settings_slot(SETTINGS_ROW_GROUND_CONTRAST))
+        close_ground_contrast_dropdown! unless moved.visible?(settings_slot(SETTINGS_ROW_GROUND_CONTRAST))
       end
 
       # This frame's scroll offset, decided before anything is drawn.
@@ -1946,7 +1946,7 @@ module Burl
         @wrap_dropdown_open = false
         @theme_dropdown_open = false
         @animation_stop_dropdown_open = false
-        @ground_contrast_dropdown_open = false
+        close_ground_contrast_dropdown!
       end
 
       protected def toggle_animation_stop_dropdown! : Nil

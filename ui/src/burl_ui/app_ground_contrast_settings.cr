@@ -28,6 +28,13 @@ module Burl
         fit_ground_contrast_dropdown! if @ground_contrast_dropdown_open
       end
 
+      # The panel's scroll and its close-all clear the flag through here, so
+      # every write of it stays in this file (burl-seams, "app state is
+      # written in one file").
+      private def close_ground_contrast_dropdown! : Nil
+        @ground_contrast_dropdown_open = false
+      end
+
       # raygui's list opens only downward, so opening it scrolls the panel
       # far enough for the list to end above the content's floor, as
       # `#fit_animation_stop_dropdown!` does for the row above.

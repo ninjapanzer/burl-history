@@ -213,7 +213,7 @@ module Burl
             rows << RecipeValueRow.new(%(Create note "#{title}"), "", "", title)
           end
         when .date?
-          Burl::Recipe::Linter::DATE_WORDS.each do |word|
+          BurlRecipe::Linter::DATE_WORDS.each do |word|
             rows << RecipeValueRow.new("{#{word}}", "date", %("{#{word}}")) if word.starts_with?(query.lchop('{'))
           end
         end

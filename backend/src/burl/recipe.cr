@@ -28,19 +28,13 @@ module Burl
     # The note format a recipe is (`Note::FORMATS`).
     FORMAT = "recipe"
 
+    # How deep verb notes may call one another before a step is marked:
+    # burl-recipe's limit, named here for the backend's specs and messages.
+    MAX_DEPTH = BurlRecipe::MAX_DEPTH
+
     # One lint mark: the 1-based note line, the columns it underlines
     # (half-open, in characters), and the reason, written for a person.
     record Issue, line : Int32, start : Int32, stop : Int32, message : String
-
-    # "a note", "an attachment", "a date", "text".
-    def self.a(kind : Verbs::Kind) : String
-      case kind
-      in Verbs::Kind::Note       then "a note"
-      in Verbs::Kind::Attachment then "an attachment"
-      in Verbs::Kind::Date       then "a date"
-      in Verbs::Kind::Text       then "text"
-      end
-    end
 
     # The marks on a body, read as a note of `format`: the whole body for
     # a recipe note, each ```recipe fence for a markdown note, and nothing
@@ -78,9 +72,6 @@ require "./recipe/todo_schedule"
 require "./recipe/document"
 require "./recipe/vocabulary"
 require "./recipe/calls"
-require "./recipe/graph"
-require "./recipe/linter"
-require "./recipe/linter_calls"
 require "./recipe/complete"
 require "./recipe/run"
 require "./recipe/acceptance"

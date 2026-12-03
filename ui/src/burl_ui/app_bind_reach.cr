@@ -56,11 +56,13 @@ module Burl
         EdgeBand.binding_region_for(@edge_bindings.merge({picked => ""}), region) == picked
       end
 
-      # Whether the panel shows the row: a pick that reaches, in a panel
-      # with something to choose.
+      # Whether the panel shows the row: a pick that reaches, with a shader
+      # selected. "none" and "+ new shader" have no row, and the panel is
+      # 22 px shorter while either is selected (REVIEW 2053, the reach slider
+      # review, item 2: Paul, 2026-12-03).
       def bind_reach_row? : Bool
         region = @decorate_picked || return false
-        return false if !bind_has_shaders? && @bind_starters.empty?
+        return false unless bind_reach_shader
         EdgeBand::LAYOUT_REACH_EDGES.includes?(region) || Ground.panel?(region) ||
           !Ground.panel_of_border(region).nil?
       end
@@ -114,8 +116,10 @@ module Burl
       # The row as g5-reach-slider draws it: the track 4 px tall at y + 9,
       # filled in the selection's blue up to the value; a tick above it at
       # the shader's own reach; a 10 by 16 knob centered on the value; the
-      # number at x + 278. Grayed, the knob sits at 0 under a wash of the
-      # panel's background, with no tick and no number.
+      # number at x + 278. Grayed, for a shader with no reach line, the knob
+      # sits at 0 under a wash of the panel's background, with no tick, and
+      # the hint is written along the track in place of the number (the
+      # reach slider review on 2053, item 1: Paul, 2026-12-03).
       private def draw_bind_reach_row(x : Int32, ry : Int32) : Nil
         draw_text(BIND_REACH_LABEL, x + 16, ry + 4, 14, Palette.text)
         reach = bind_reach
@@ -141,12 +145,12 @@ module Burl
       end
 
       # The manifest's line for the row: "64 own 64" when live, "0 grayed:
-      # <hint>" or "0 grayed" when not, and "none" with no row.
+      # <hint>" when not, and "none" with no row.
       private def bind_reach_manifest : String
         return "none" unless @mode == Mode::DecorateBind && bind_reach_row?
+        name = bind_reach_shader || return "none"
         reach = bind_reach
-        return "#{reach.value} own #{reach.own}" if reach.live?
-        bind_reach_shader.try { |name| "0 grayed: #{BindReach.hint(name)}" } || "0 grayed"
+        reach.live? ? "#{reach.value} own #{reach.own}" : "0 grayed: #{BindReach.hint(name)}"
       end
     end
   end

@@ -1,3 +1,4 @@
+require "burl-recipe"
 require "./notes"
 require "./verbs"
 

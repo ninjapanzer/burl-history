@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed — 2026-12-03.** Drafted against master `d773a4a77` by burl-recipelang, the session building the recipe language, for burl-coordinator, the session that leads the work and accepts this record. Paul ruled the grammar in conversation on 2026-11-28. That conversation left twelve design points open, and Paul has since ruled each of them by choosing the recommended option. Section 9, the recipe language as its own library, rests on his ruling of 2026-12-03. Three things here are proposed rather than ruled: where the library lives, the interface it asks of the backend, and one lint mark in section 1. Nothing in it is built.
+**Accepted — 2026-12-03, by burl-coordinator.** Drafted against master `d773a4a77` by burl-recipelang, the session building the recipe language, for burl-coordinator, the session that leads the work and accepted this record. Paul ruled the grammar in conversation on 2026-11-28. That conversation left twelve design points open, and Paul has since ruled each of them by choosing the recommended option. Section 9, the recipe language as its own library, rests on his ruling of 2026-12-03. burl-coordinator accepted section 9's mechanics the same day: the `burl-recipe/` path shard beside burl-md, and `WikiLinks` moved into burl-md, with its callers moved in the same slice if an alias cannot keep them unchanged, so there are never two link lexers. Two things stay proposed: the interface the library asks of the backend, which each slice declares as it needs it, and one lint mark in section 1. Nothing in it is built.
 
 Several of Paul's rulings are short answers to numbered questions put to him on plan 430, such as *"1 yes"*, or a choice among written options. Each is quoted beside the statement it accepted. Italics are Paul's own words; an option he chose is quoted in plain quotation marks, because its wording is the reviewer's.
 
@@ -293,7 +293,7 @@ The library declares one module of abstract methods, and the backend provides th
 
     module BurlRecipe
       module Host
-        abstract def resolve(ref : BurlMd::WikiLinks::Ref) : Int64?             # a [[link]] to a note id; links in burl-md as proposed below
+        abstract def resolve(ref : BurlMd::WikiLinks::Ref) : Int64?             # a [[link]] to a note id; links live in burl-md (below)
         abstract def note(id : Int64) : NoteText?                               # title, stable id, format, body
         abstract def modules : Array(NoteText)                                  # every recipe-format note
         abstract def child(parent : Int64, title : String) : NoteText?
@@ -311,9 +311,9 @@ The measured calls behind it are `notes.find` (13 sites), `notes.resolve_ref` (5
 
 A library behind an interface is also what the future note under *Consequences* asks for: each platform's host declares the verbs it implements.
 
-#### Where it lives: a shard in this repo, beside burl-md (proposed)
+#### Where it lives: a shard in this repo, beside burl-md
 
-burl-md is the in-repo library for burl's markdown extensions (questions, tables, boards), and the backend already depends on it the way this library would. Proposed: a top-level directory `burl-recipe/` holding a Crystal shard of that name, module `BurlRecipe`, with its own `src/`, `spec/`, `shard.yml` and `flake-module.nix`. The backend names it as a `path:` dependency, as it already names `todotxt`, `burl-otel` and `burl-md`. The library is wired the way burl-md is:
+burl-md is the in-repo library for burl's markdown extensions (questions, tables, boards), and the backend already depends on it the way this library would. The library is a top-level directory `burl-recipe/` holding a Crystal shard of that name, module `BurlRecipe`, with its own `src/`, `spec/`, `shard.yml` and `flake-module.nix`. The backend names it as a `path:` dependency, as it already names `todotxt`, `burl-otel` and `burl-md`. The library is wired the way burl-md is:
 
 - its own spec check, `burl-recipe-spec`, which compiles without SQLite, raylib or the backend;
 - a layering rule in `nix/arch/layering-check.sh`, "burl-recipe names no burl, ui or raylib module", written like the rule that keeps burl-md apart (rule 6), with a fixture that proves the rule still finds a violation when one is planted;
@@ -321,7 +321,7 @@ burl-md is the in-repo library for burl's markdown extensions (questions, tables
 
 Measured cost: burl-md is named by 48 non-comment lines in 14 files outside its own directory, from `.ameba.yml` to `ui/flake-module.nix`. A second library pays about the same.
 
-**Links come from burl-md (proposed).** The parser needs `[[link]]` syntax, which lives in the backend as `Burl::WikiLinks` (`wiki_links.cr`, 483 lines). That file requires nothing and knows nothing about SQLite or note ids, and 38 other files in the backend and the UI call it. Proposed: move it into burl-md, whose scope is already "burl's markdown extensions as grammar and model", and let the backend and the UI call it there. Whether a Crystal alias keeps the 38 callers unchanged is not measured; if it does not, the slice renames them.
+**Links come from burl-md.** The parser needs `[[link]]` syntax, which lives in the backend as `Burl::WikiLinks` (`wiki_links.cr`, 483 lines). That file requires nothing and knows nothing about SQLite or note ids, and 38 other files in the backend and the UI call it. It moves into burl-md, whose scope is already "burl's markdown extensions as grammar and model", and let the backend and the UI call it there. Whether a Crystal alias keeps the 38 callers unchanged is measured in the first slice; if it does not, the same slice moves every caller, so the backend never holds a second lexer.
 
 Considered for where the library lives:
 

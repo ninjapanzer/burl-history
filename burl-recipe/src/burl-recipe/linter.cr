@@ -14,6 +14,10 @@ module BurlRecipe
 
     record Binding, kind : Kind, line : Int32
 
+    # The names bound so far in the block the run ended in, each with its
+    # kind and line: what the completer offers for a slot.
+    getter bindings : Hash(String, Binding)
+
     @problems = [] of Problem
     @reads = [] of StepRead
     @bindings = {} of String => Binding

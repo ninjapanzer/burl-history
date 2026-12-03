@@ -94,7 +94,9 @@ A verb that only one recipe needs can be written in that recipe's own note, afte
       Rename x to "Done"
       Archive x
 
-A private verb needs a Doc line and a line per slot, as a verb note does. Inside its note it wins over a verb note elsewhere with the same words. It may not take a built-in's pattern. Two private verbs in one note with the same words and the same kinds are marked: `This verb reads the same as line 4's, with the same kinds. Give one of them other words or other kinds.` A private verb whose steps lead back to itself is marked too: `Cycle: this step calls this note's Spin (line 4), which leads back here. Remove one of the calls in the loop.`
+A private verb needs a Doc line and a line per slot, as a verb note does. Inside its note it wins over a verb note elsewhere with the same words, and its `Verb:` line says so in gray: `This note's own Archive both is used here, in place of Archive both under Verbs`. The gray mark is not a problem, and the recipe still runs. It may not take a built-in's pattern. Two private verbs in one note with the same words and the same kinds are marked: `This verb reads the same as line 4's, with the same kinds. Give one of them other words or other kinds.` A private verb whose steps lead back to itself is marked too: `Cycle: this step calls this note's Spin (line 4), which leads back here. Remove one of the calls in the loop.`
+
+A step that calls a private verb draws its words in the verb color, as a call to a verb note does. **CALLS** lists the call as `=> Retire (this note)`. Clicking the row, or the step's verb words, puts the caret on the verb's `Verb:` line in the same note. In step-through, the call reads `this note's verb, line 4` under its line.
 
 ## One verb, several clauses
 

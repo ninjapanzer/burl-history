@@ -75,7 +75,7 @@ module BurlRecipe
     private def self.json_problems(reader : Parser::Reader, n : Int32, tokens : Array(Token)) : Nil
       tokens.each do |t|
         next if !t.kind.json? || t.closed
-        reader.problem(n, t.start, t.stop, "This JSON value does not read: check its brackets, quotes and commas")
+        reader.problem(n, t.start, t.stop, "Fix this JSON value: check its brackets, quotes and commas")
       end
     end
 
@@ -123,13 +123,13 @@ module BurlRecipe
     private def self.misplaced(reader : Parser::Reader, meta : Meta, kind : BlockKind?) : Nil
       header = kind.try(&.verb?) ? "Verb:" : "Recipe:"
       reader.problem(meta.line, meta.at, meta.value_at,
-        "#{meta.key} goes under #{header}, before the steps, as the other meta lines do")
+        "Move this #{meta.key} line up, under #{header} and above the first step")
     end
 
     private def self.sample(reader : Parser::Reader, raw : String, n : Int32) : {Sample, Bool}
       tokens, takes = colon(Lexer.tokens(raw)[1..])
       target = tokens.first?.try { |t| t.kind.link? ? t : nil }
-      reader.problem(n, 0, raw.size, "A sample names its note as a link: Sample [[Title]]:") unless target
+      reader.problem(n, 0, raw.size, "Write the sample's note as a link: Sample [[Title]]:") unless target
       {Sample.new(n, target, nil), takes}
     end
 

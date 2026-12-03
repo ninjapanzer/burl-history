@@ -62,13 +62,13 @@ describe BurlRecipe::Parser do
 
     it "marks a header that does not start its line, and still reads it" do
       m = note("  Recipe: R", "  Archive [[A]]")
-      messages(m).should eq [{1, "A header starts at the start of its line, with nothing before Recipe:"}]
+      messages(m).should eq [{1, "Remove the space before Recipe:, since a header starts at the start of its line"}]
       m.blocks[0].kind.recipe?.should be_true
     end
 
     it "marks a word that reads like a header and is not one" do
       m = note("Recipe: R", "  Archive [[A]]", "Scenario: S", "  Archive [[B]]")
-      messages(m).first.should eq({3, "Scenario: is not a header: a block starts with Recipe:, Verb:, Background: or Example:"})
+      messages(m).first.should eq({3, "Scenario: is not a header. Use Recipe:, Verb:, Background: or Example:, or indent this line as a step"})
     end
 
     it "marks a verb whose pattern starts with Given, When, Then or And" do
@@ -82,7 +82,7 @@ describe BurlRecipe::Parser do
   describe "indentation" do
     it "marks a step that is not indented under its header, and still reads it" do
       m = note("Recipe: R", "Archive [[Old]]")
-      messages(m).should eq [{2, "Indent this line under its header (Recipe:, Verb:, Background: or Example:), as its steps are"}]
+      messages(m).should eq [{2, "Indent this line under its header, like the other lines of its block"}]
       steps(m.blocks[0]).size.should eq 1
     end
 
@@ -99,7 +99,7 @@ describe BurlRecipe::Parser do
 
     it "marks a line shallower than the block's other lines" do
       m = note("Recipe: R", "    Archive [[A]]", "  Archive [[B]]")
-      messages(m)[0][1].should contain "less"
+      messages(m)[0][1].should contain "in its block"
     end
   end
 
@@ -122,7 +122,7 @@ describe BurlRecipe::Parser do
       m = note("Recipe: R", "  Archive [[A]]", "  Schedule: a day starts")
       p = m.problems.first
       {p.line, p.start, p.stop}.should eq({3, 2, 12})
-      p.message.should eq "Schedule goes under Recipe:, before the steps, as the other meta lines do"
+      p.message.should eq "Move this Schedule line up, under Recipe: and above the first step"
       m.blocks[0].lines.last.is_a?(BurlRecipe::Meta).should be_true
     end
 
@@ -171,7 +171,7 @@ describe BurlRecipe::Parser do
 
     it "marks a table row with the wrong number of cells" do
       m = note("Recipe: R", "  Use:", "    | a | b |", "    | 1 |")
-      messages(m).should eq [{4, "This row has 1 cells, and the table's first row names 2 fields"}]
+      messages(m).should eq [{4, "Give this row 2 cells, one for each field the first row names; it has 1"}]
     end
 
     it "gives a step ending in : the text block under it, with its format" do
@@ -185,7 +185,7 @@ describe BurlRecipe::Parser do
 
     it "marks a text block that never closes" do
       m = note("Recipe: R", "  Write into [[Inbox]]:", "    \"\"\"", "    text")
-      messages(m).should eq [{3, "This text block opens with \"\"\" and never closes"}]
+      messages(m).should eq [{3, "Close this text block with a line holding only \"\"\""}]
     end
 
     it "marks a step ending in : with nothing under it" do

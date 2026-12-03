@@ -54,3 +54,20 @@ describe "ADR-0064's examples" do
     end
   end
 end
+
+# The recipes guide shows people what to type, so every recipe in it
+# must read with no mark.
+GUIDE = File.join(__DIR__, "..", "..", "docs", "guide", "recipes.md")
+
+describe "the recipes guide's examples" do
+  it "finds the examples it is meant to check" do
+    recipe_blocks(GUIDE).size.should eq 3
+  end
+
+  recipe_blocks(GUIDE).each do |start, lines|
+    it "parses the example at line #{start} with no problem" do
+      m = BurlRecipe::Parser.note(lines.join('\n'))
+      m.problems.map { |p| "line #{p.line}: #{p.message}" }.should eq [] of String
+    end
+  end
+end

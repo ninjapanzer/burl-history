@@ -17,7 +17,7 @@ module BurlRecipe
       end
       n = reader.number(i)
       reader.problem(n, 0, reader.text(i).size,
-        "This line ends with :, so it takes a table or a \"\"\" text block indented under it, and there is none")
+        "Put a table or a \"\"\" text block under this step, indented deeper, or remove the : at its end")
       {nil, i + 1}
     end
 
@@ -38,7 +38,7 @@ module BurlRecipe
         row = cells(reader.text(j).strip)
         if (fields = rows.first?) && row.size != fields.size
           reader.problem(reader.number(j), 0, reader.text(j).size,
-            "This row has #{row.size} cells, and the table's first row names #{fields.size} fields")
+            "Give this row #{fields.size} #{fields.size == 1 ? "cell" : "cells"}, one for each field the first row names; it has #{row.size}")
         end
         rows << row
         j += 1
@@ -67,7 +67,7 @@ module BurlRecipe
         k += 1
       end
       if k >= reader.size
-        reader.problem(reader.number(j), margin, open.size, "This text block opens with \"\"\" and never closes")
+        reader.problem(reader.number(j), margin, open.size, "Close this text block with a line holding only \"\"\"")
       end
       {DocString.new(reader.number(j), format, body.join('\n')), {k + 1, reader.size}.min}
     end

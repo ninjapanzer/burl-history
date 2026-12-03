@@ -101,11 +101,11 @@ module BurlRecipe
       private def header(i : Int32, indent : Int32, word : String, raw : String) : Nil
         n = number(i)
         if indent > 0
-          problem(n, 0, indent, "A header starts at the start of its line, with nothing before #{word}")
+          problem(n, 0, indent, "Remove the space before #{word}, since a header starts at the start of its line")
         end
         block_kind = HEADERS[word]
         if block_kind.recipe? && (!@blocks.empty? || @open)
-          problem(n, indent, indent + word.size, "Only a note's first block may be Recipe:, so this note's recipe is the first block")
+          problem(n, indent, indent + word.size, "A note holds one recipe, its first block. Make this block a Verb:, or move it to a note of its own")
         end
         rest = raw[(indent + word.size)..]
         head_at = indent + word.size + (rest.size - rest.lstrip.size)
@@ -120,7 +120,7 @@ module BurlRecipe
         word = head.split(limit: 2).first? || return
         return unless Steps::KEYWORDS.includes?(word)
         problem(n, head_at, head_at + word.size,
-          "A step reads past a leading #{word}, so no step can call a verb that starts with it")
+          "Remove #{word} from the start of this pattern: a step reads past a leading #{word}, so no step could call this verb")
       end
 
       # A line at the start of the note's text that reads like a header but
@@ -131,7 +131,7 @@ module BurlRecipe
         m = stripped.match(/\A([A-Z][A-Za-z]*):(\s|\z)/) || return
         return if {"Doc", "Schedule"}.includes?(m[1])
         problem(number(i), 0, m[1].size + 1,
-          "#{m[1]}: is not a header: a block starts with Recipe:, Verb:, Background: or Example:")
+          "#{m[1]}: is not a header. Use Recipe:, Verb:, Background: or Example:, or indent this line as a step")
       end
 
       private def body(i : Int32, indent : Int32, stripped : String) : Int32
@@ -149,12 +149,12 @@ module BurlRecipe
         return if @fence || kind.try(&.headless?)
         n = number(i)
         if indent == 0
-          problem(n, 0, 1, "Indent this line under its header (Recipe:, Verb:, Background: or Example:), as its steps are")
+          problem(n, 0, 1, "Indent this line under its header, like the other lines of its block")
           return
         end
         base = @base ||= indent
         return if indent == base
-        message = indent > base ? "This line is indented deeper than the line above it, and only a table or a \"\"\" text block under a step ending in : goes deeper" : "This line is indented less than the lines above it in its block"
+        message = indent > base ? "Indent this line to match the lines above it. Only a table or a \"\"\" text block goes deeper, under a step ending in :" : "Indent this line to match the lines above it in its block"
         problem(n, 0, indent, message)
       end
 

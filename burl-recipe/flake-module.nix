@@ -12,9 +12,9 @@
     let
       cmark = import ../nix/cmark-gfm.nix { inherit pkgs; };
       # src/, spec/ and shard.yml, as burl-md's module narrows its own:
-      # `${./.}` would hash this file too. Plus ADR-0064, whose examples
-      # `spec/grammar_spec.cr` parses, so the record and the parser cannot
-      # drift apart.
+      # `${./.}` would hash this file too. Plus ADR-0064 and the recipes
+      # guide, whose examples `spec/grammar_spec.cr` parses, so neither the
+      # record nor the guide can drift from the parser.
       src = lib.fileset.toSource {
         root = ../.;
         fileset = lib.fileset.unions [
@@ -22,6 +22,7 @@
           ./spec
           ./shard.yml
           ../docs/adr/0064-a-recipe-note-is-a-module-of-steps-over-named-data-sets.md
+          ../docs/guide/recipes.md
         ];
       };
       burlMdSrc = lib.fileset.toSource {

@@ -35,7 +35,36 @@ module BurlRecipe
       @problems.concat(@parsed.problems)
       headless if !@fence && !@parsed.blocks.first?.try { |b| !b.kind.headless? }
       @parsed.blocks.each { |block| block(block) }
+      local_cycles
       @problems.sort_by! { |p| {p.line, p.start} }
+    end
+
+    # A call to one of this note's private verbs that leads back to the
+    # block it is written in, directly or through other private verbs. A
+    # verb may not reach itself, here as across notes, and the runner
+    # would otherwise plan it forever.
+    private def local_cycles : Nil
+      calls = @reads.select(&.signature.origin.local?)
+      edges = Hash(Int32, Array(Int32)).new { |h, k| h[k] = [] of Int32 }
+      calls.each { |read| edges[read.block] << read.signature.line }
+      calls.each do |read|
+        next unless reaches?(edges, read.signature.line, read.block)
+        add(read.line, read.words.first[0], read.words.last[1],
+          "Cycle: this step calls this note's #{read.signature.label} (line #{read.signature.line}), which leads back here. A verb may not reach itself.")
+      end
+    end
+
+    private def reaches?(edges : Hash(Int32, Array(Int32)), from : Int32, to : Int32) : Bool
+      seen = Set(Int32).new
+      queue = [from]
+      until queue.empty?
+        at = queue.shift
+        return true if at == to
+        next if seen.includes?(at)
+        seen << at
+        queue.concat(edges[at]? || [] of Int32)
+      end
+      false
     end
 
     def add(line : Int32, start : Int32, stop : Int32, message : String) : Nil

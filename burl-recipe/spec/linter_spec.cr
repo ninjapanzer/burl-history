@@ -98,3 +98,10 @@ describe BurlRecipe::Linter do
     lint("Recipe: R\nArchive [[Inbox]]").map(&.[0]).should eq [2]
   end
 end
+
+describe "a private verb that reaches itself" do
+  it "marks the call that closes the cycle" do
+    body = "Recipe: R\n  Spin [[Inbox]]\n\nVerb: Spin {x: note}\n  Doc: d\n  x: it\n  Spin x"
+    lint(body).should eq [{7, "Cycle: this step calls this note's Spin (line 4), which leads back here. A verb may not reach itself."}]
+  end
+end

@@ -17,7 +17,7 @@ module BurlRecipe
         return add(line, tokens[0].start, tokens[-1].stop, "This step reads as #{names}. Say it so only one fits.")
       end
       sig, slots = reading
-      @reads << StepRead.new(line, sig, words(sig, tokens))
+      @reads << StepRead.new(line, sig, words(sig, tokens), block.line, slots, name)
       slots.each { |slot, token| value(sig, slot, token, line) }
       calls(block, sig, tokens, line)
       bind(sig, name, line) if name

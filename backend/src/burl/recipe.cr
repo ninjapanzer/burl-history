@@ -50,14 +50,8 @@ module Burl
       marks(body, format, vocabulary, note_id).reject(&.info)
     end
 
-    # The information marks on a body: what is worth seeing and is no
-    # problem, such as a note's own verb shadowing a public one. Only the
-    # editor draws them, in gray.
-    def self.notices(body : String, format : String, vocabulary : Vocabulary, note_id : Int64? = nil) : Array(Issue)
-      marks(body, format, vocabulary, note_id).select(&.info)
-    end
-
-    # Both together, as the editor draws them, read once.
+    # The problems and the information marks together, read once: what the
+    # editor draws. An information mark (`Issue#info`) is no problem.
     def self.marks(body : String, format : String, vocabulary : Vocabulary, note_id : Int64? = nil) : Array(Issue)
       library = vocabulary.library
       graph = BurlRecipe::Graph.new(library)

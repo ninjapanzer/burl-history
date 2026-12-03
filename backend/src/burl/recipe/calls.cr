@@ -11,16 +11,6 @@ module Burl
     # once, then each built-in once, both in first-use order (frame VL-02).
     alias CallList = BurlRecipe::CallList
 
-    # The documents a body holds steps in: the whole body for a recipe
-    # note, each ```recipe fence for a markdown note, none otherwise.
-    def self.documents(body : String, format : String) : Array(Document)
-      case format
-      when FORMAT     then [Document.new(body.split('\n'))]
-      when "markdown" then fences(body)
-      else                 [] of Document
-      end
-    end
-
     # Every step of `body` that reads as exactly one verb or clause. A
     # line no verb reads, an ambiguous one and a schedule line are left
     # out: the linter marks the first two, and a schedule calls nothing.

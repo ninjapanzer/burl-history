@@ -45,7 +45,7 @@ module BurlRecipe
       @locals.each do |other|
         next if other.line >= block.line || other.skeleton != sig.skeleton
         next unless other.slots.map(&.kind) == sig.slots.map(&.kind)
-        add(block.line, block.head_at, stop, "This verb reads the same as line #{other.line}'s, with the same kinds, so a step could not tell them apart.")
+        add(block.line, block.head_at, stop, "This verb reads the same as line #{other.line}'s, with the same kinds. Give one of them other words or other kinds.")
       end
     end
 

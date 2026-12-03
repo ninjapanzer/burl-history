@@ -94,7 +94,7 @@ A verb that only one recipe needs can be written in that recipe's own note, afte
       Rename x to "Done"
       Archive x
 
-A private verb needs a Doc line and a line per slot, as a verb note does. Inside its note it wins over a verb note elsewhere with the same words. It may not take a built-in's pattern. Two private verbs in one note with the same words and the same kinds are marked: `This verb reads the same as line 4's, with the same kinds, so a step could not tell them apart.` A private verb whose steps lead back to itself is marked too: `Cycle: this step calls this note's Spin (line 4), which leads back here. A verb may not reach itself.`
+A private verb needs a Doc line and a line per slot, as a verb note does. Inside its note it wins over a verb note elsewhere with the same words. It may not take a built-in's pattern. Two private verbs in one note with the same words and the same kinds are marked: `This verb reads the same as line 4's, with the same kinds. Give one of them other words or other kinds.` A private verb whose steps lead back to itself is marked too: `Cycle: this step calls this note's Spin (line 4), which leads back here. Remove one of the calls in the loop.`
 
 ## One verb, several clauses
 

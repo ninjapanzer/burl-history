@@ -48,7 +48,7 @@ describe BurlRecipe::Linter do
     body = "Recipe: R\n  File [[Inbox]]\n\n" \
            "Verb: File {x: note}\n  Doc: d\n  x: it\n  Archive x\n\n" \
            "Verb: File {y: note}\n  Doc: d\n  y: it\n  Archive y"
-    lint(body).should contain({9, "This verb reads the same as line 4's, with the same kinds, so a step could not tell them apart."})
+    lint(body).should contain({9, "This verb reads the same as line 4's, with the same kinds. Give one of them other words or other kinds."})
   end
 
   describe "clauses chosen by kind (ADR-0064, ruling 2)" do
@@ -102,6 +102,6 @@ end
 describe "a private verb that reaches itself" do
   it "marks the call that closes the cycle" do
     body = "Recipe: R\n  Spin [[Inbox]]\n\nVerb: Spin {x: note}\n  Doc: d\n  x: it\n  Spin x"
-    lint(body).should eq [{7, "Cycle: this step calls this note's Spin (line 4), which leads back here. A verb may not reach itself."}]
+    lint(body).should eq [{7, "Cycle: this step calls this note's Spin (line 4), which leads back here. Remove one of the calls in the loop."}]
   end
 end

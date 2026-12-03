@@ -54,7 +54,7 @@ module BurlRecipe
       calls.each do |read|
         next unless reaches?(edges, read.signature.line, read.block)
         add(read.line, read.words.first[0], read.words.last[1],
-          "Cycle: this step calls this note's #{read.signature.label} (line #{read.signature.line}), which leads back here. A verb may not reach itself.")
+          "Cycle: this step calls this note's #{read.signature.label} (line #{read.signature.line}), which leads back here. Remove one of the calls in the loop.")
       end
     end
 

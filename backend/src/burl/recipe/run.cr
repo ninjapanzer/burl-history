@@ -11,6 +11,7 @@ module Burl
     # are the library's.
     class Run < BurlRecipe::Run
       alias Value = BurlRecipe::Run::Value
+      alias Attached = BurlRecipe::Run::Attached
       alias Status = BurlRecipe::Run::Status
       alias Outcome = BurlRecipe::Run::Outcome
       alias Step = BurlRecipe::Run::Step
@@ -112,6 +113,14 @@ module Burl
 
         def child(parent : Int64?, title : String) : Int64?
           @notes.children(parent).find { |n| n.title.compare(title, case_insensitive: true) == 0 }.try(&.id)
+        end
+
+        # The attachment verbs: the note the file is on before, and after.
+        # Rename leaves it where it was; a move puts it on `to`.
+        ATTACHMENT_SLOTS = {"attachment.rename" => {"note", "note"}, "attachment.move" => {"note", "to"}}
+
+        def attachment_slots(verb : String) : {String, String}?
+          ATTACHMENT_SLOTS[verb]?
         end
 
         private def forward(verb : String) : Verbs::VerbForward

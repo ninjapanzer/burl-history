@@ -26,8 +26,14 @@ module BurlRecipe
   # implements it with no notebook at all. The run lives in memory and is
   # gone when the app quits.
   class Run
-    # A value a name holds: a note's id, or text (a date, a filename).
-    alias Value = Int64 | String
+    # An attachment a step named `as x`: its file name, and the note the
+    # file is on after the step (plan 430 backlog (e); Paul, REVIEW 2139:
+    # "the binding carries its note").
+    record Attached, note : Int64, filename : String
+
+    # A value a name holds: a note's id, text (a date, a file name), or an
+    # attachment with its note.
+    alias Value = Int64 | String | Attached
 
     # What a run asks of the notebook it runs in. `verb` is a built-in's
     # registry name. `preview` and `run` raise `Refused` for a step that
@@ -47,6 +53,10 @@ module BurlRecipe
       # The child of `parent` (top level when nil) titled `title`, matched
       # as wiki links match, ignoring case; nil when there is none.
       abstract def child(parent : Int64?, title : String) : Int64?
+      # For a built-in that takes an attachment: the slot naming the note
+      # the file is on before it runs, and the slot naming the note it is
+      # on after; nil for one that takes none.
+      abstract def attachment_slots(verb : String) : {String, String}?
     end
 
     enum Status
@@ -287,8 +297,11 @@ module BurlRecipe
     # -- the note its own note slot named (burl-support F1, F2). Nil when
     # none can be read.
     private def result_value(step : Step, args : JSON::Any, note : Int64?) : Value?
-      if slot = verb_of(step).try { |verb| @host.result_slot(verb) }
-        return args[slot]?.try(&.as_s?)
+      verb = verb_of(step)
+      if slot = verb.try { |v| @host.result_slot(v) }
+        file = args[slot]?.try(&.as_s?) || return nil
+        after = verb.try { |v| @host.attachment_slots(v) }.try { |slots| args[slots[1]]?.try(&.as_i64?) }
+        return after ? Attached.new(after, file) : file
       end
       return note if note
       own = step.signature.slots.find(&.kind.note?) || return nil
@@ -329,7 +342,22 @@ module BurlRecipe
       step.slots.each do |slot, token|
         hash[slot.name] = value(slot, token)
       end
+      check_attached!(step, hash)
       JSON::Any.new(hash)
+    end
+
+    # A step that names an attachment binding on a note it is not on fails
+    # before its verb runs, saying where the file is (REVIEW 2139): "shot is
+    # on Inbox, not Pictures".
+    private def check_attached!(step : Step, args : Hash(String, JSON::Any)) : Nil
+      slots = verb_of(step).try { |verb| @host.attachment_slots(verb) } || return
+      given = args[slots[0]]?.try(&.as_i64?) || return
+      step.slots.each do |slot, token|
+        next unless slot.kind.attachment? && bare?(token)
+        attached = @bindings[token.text]?.as?(Attached) || next
+        next if attached.note == given
+        raise PathMissing.new("#{token.text} is on #{@host.title(attached.note) || "note #{attached.note}"}, not #{@host.title(given) || "note #{given}"}")
+      end
     end
 
     private def value(slot : Slot, token : Token) : JSON::Any
@@ -340,7 +368,11 @@ module BurlRecipe
         JSON::Any.new(id)
       in TokenKind::Word, TokenKind::Json
         bound = @bindings[token.text]? || raise PathMissing.new("#{token.text} has no value")
-        bound.is_a?(Int64) ? JSON::Any.new(bound) : JSON::Any.new(bound)
+        case bound
+        in Int64    then JSON::Any.new(bound)
+        in String   then JSON::Any.new(bound)
+        in Attached then JSON::Any.new(bound.filename)
+        end
       in TokenKind::Quoted
         text = expand(token.text)
         slot.kind.note? ? JSON::Any.new(resolve_path(text)) : JSON::Any.new(text)
@@ -352,9 +384,10 @@ module BurlRecipe
     def expand(text : String) : String
       text.gsub(/\{([^{}]*)\}/) do |whole|
         case bound = @bindings[$~[1]]?
-        when Int64  then @host.title(bound) || whole
-        when String then bound
-        else             whole
+        when Int64    then @host.title(bound) || whole
+        when String   then bound
+        when Attached then bound.filename
+        else               whole
         end
       end
     end

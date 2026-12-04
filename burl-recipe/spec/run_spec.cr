@@ -69,6 +69,10 @@ private class FakeHost < BurlRecipe::Run::Host
   def child(parent : Int64?, title : String) : Int64?
     parent ? nil : @titles.key_for?(title)
   end
+
+  def attachment_slots(verb : String) : {String, String}?
+    nil
+  end
 end
 
 private def run_vocab(verbs = [] of {Int64, String, String}) : BurlRecipe::Vocabulary

@@ -240,7 +240,12 @@ module Burl
 
       private def recipe_binding_lines(bindings : Hash(String, Burl::Recipe::Run::Value), ink : Symbol) : Array({String, Symbol})
         bindings.map do |name, value|
-          shown = value.is_a?(Int64) ? "note   [[#{@notes.find(value).try(&.title)}]]" : "#{name.in?("today", "yesterday", "tomorrow") ? "date" : "text"}   #{value}"
+          shown = case value
+                  in Int64 then "note   [[#{@notes.find(value).try(&.title)}]]"
+                    # An attachment says the note it is on (Paul, REVIEW 2139).
+                  in Burl::Recipe::Run::Attached then "attachment   #{value.filename} on #{@notes.find(value.note).try(&.title)}"
+                  in String                      then "#{name.in?("today", "yesterday", "tomorrow") ? "date" : "text"}   #{value}"
+                  end
           {"#{name.ljust(14)}#{shown}", ink}
         end
       end

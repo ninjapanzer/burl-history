@@ -178,17 +178,11 @@ module Burl
       # verbs moves the caret to its `Verb:` line, so it never leaves the
       # note (Paul, REVIEW 2114 item 1). A recipe note has no reading caret,
       # so the caret is the editor's, opened there as following a link to a
-      # line opens it (`app_burl_links.cr`).
+      # line opens it (`#edit_at_line!`).
       def follow_verb!(target : VerbTarget) : Nil
         case target
-        in Int64 then navigate_to!(target)
-        in LocalVerb
-          if editor_refused?
-            jump_to_line!(target.line)
-          else
-            @mode = Mode::EditBody
-            @body_editor.move_to(RaylibWidgets::TextEditor::Pos.new(target.line - 1, 0))
-          end
+        in Int64     then navigate_to!(target)
+        in LocalVerb then edit_at_line!(target.line - 1)
         end
       end
 

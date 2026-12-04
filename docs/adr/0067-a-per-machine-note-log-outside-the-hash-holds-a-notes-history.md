@@ -40,7 +40,7 @@ Chosen: **A**, under schema v39.
 
 ```sql
 CREATE TABLE note_log (
-    seq           INTEGER PRIMARY KEY AUTOINCREMENT,
+    seq           INTEGER PRIMARY KEY,
     at            TEXT    NOT NULL,
     note          TEXT    NOT NULL,
     kind          TEXT    NOT NULL CHECK (kind IN
@@ -53,7 +53,7 @@ CREATE TABLE note_log (
 CREATE INDEX note_log_note_idx ON note_log (note, seq);
 ```
 
-- `seq` is `AUTOINCREMENT`, so a number freed by retention is never reused, and an entry's `seq` stays its identity.
+- `seq` is the rowid. Retention removes the oldest rows first, so the newest `seq` is never freed and a number is not reused, and an entry's `seq` stays its identity. Not `AUTOINCREMENT`: its `sqlite_sequence` table would cost every notebook a page.
 - `note` is the note's `stable_id`, so a row outlives the note's row in `notes`.
 - `version` is the note object's hash after the change, or NULL when there is none (`purge`).
 - `from_parent` (a `stable_id`, NULL for the top of the tree) and `from_sort_key` are where the note was before a `move` or a `delete`.

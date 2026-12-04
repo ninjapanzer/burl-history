@@ -280,8 +280,8 @@ describe Burl::Recipe do
         .should eq(plain_issues.map { |i| {i.line, i.start, i.stop, i.message} })
       plan = Burl::Recipe::Run.plan("Recipe: r\n" + steps[0, 2].map { |s| "  #{word} #{s}" }.join('\n'), "recipe", recipe_vocab, nil)
         .as(Array(Burl::Recipe::Run::Step))
-      plan.map { |s| {s.line, s.phrase.pattern, s.slots.map { |slot, token| {slot.name, token.text} }, s.bind} }
-        .should eq(plain_plan.map { |s| {s.line, s.phrase.pattern, s.slots.map { |slot, token| {slot.name, token.text} }, s.bind} })
+      plan.map { |s| {s.line, s.signature.pattern, s.slots.map { |slot, token| {slot.name, token.text} }, s.bind} }
+        .should eq(plain_plan.map { |s| {s.line, s.signature.pattern, s.slots.map { |slot, token| {slot.name, token.text} }, s.bind} })
     end
     # In a fence too.
     recipe_lint("```recipe\nThen Archive [[Inbox]]\n```", format: "markdown").should be_empty

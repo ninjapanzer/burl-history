@@ -14,6 +14,7 @@ require "./burl-recipe/linter"
 require "./burl-recipe/calls"
 require "./burl-recipe/accept"
 require "./burl-recipe/effects"
+require "./burl-recipe/run"
 
 # burl's recipe language (ADR-0064). A recipe note is a module of
 # blocks -- `Recipe:`, `Verb:`, `Background:` and `Example:` -- whose

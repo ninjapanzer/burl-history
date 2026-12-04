@@ -39,7 +39,7 @@ module Burl
       # step has nothing to do.
       private def recipe_sight_lines(sight : Burl::Recipe::Run::Foresight,
                                      lines : Array({Int32, String, Symbol})) : Bool
-        lines << {0, "line #{sight.step.line}   #{sight.step.phrase.label}", :bold}
+        lines << {0, "line #{sight.step.line}   #{sight.step.signature.label}", :bold}
         if reason = sight.reason
           lines << {1, reason, reason.starts_with?("would fail") ? :fail : :hint}
           false
@@ -158,7 +158,7 @@ module Burl
                                    entered : Array(Burl::Recipe::Run::Record), depth : Int32,
                                    lines : Array({String, Symbol})) : Nil
         pad = "    " * depth
-        head = "#{depth.zero? ? "line" : "its line"} #{record.step.line}  #{record.step.phrase.label}"
+        head = "#{depth.zero? ? "line" : "its line"} #{record.step.line}  #{record.step.signature.label}"
         if entered.any?(&.same?(record))
           lines << {"#{pad}..  #{head}", :next}
           record.children.each { |child| recipe_step_line(child, upcoming, entered, depth + 1, lines) }

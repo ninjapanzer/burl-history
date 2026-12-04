@@ -74,12 +74,6 @@ module Burl
         @elements.count(&.is_a?(String))
       end
 
-      # The literal words before the first slot -- "Rename attachment" --
-      # which is how a reason names a verb.
-      def label : String
-        @elements.take_while(&.is_a?(String)).join(" ")
-      end
-
       # The pattern with every slot written `{}` and words folded: two
       # verbs with the same skeleton read every step the same way.
       def skeleton : String

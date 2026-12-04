@@ -8,9 +8,11 @@ require "../src/burl_ui/*"
 # array per row. So the cost was matches x rows, every frame, even with
 # nothing changing.
 #
-# This file holds the cost: what one frame of find bands allocates. The
-# band geometry is checked elsewhere: an app with no window measures every
-# glyph as 0 wide, so here no band has any width to draw.
+# This file holds the cost: what one frame of find bands allocates, which
+# rows a frame works out, and when the kept bands are worked out again. The
+# band geometry is checked in `read_bands_spec.cr` and by the render
+# scenarios (`note-find-*`, `read-selection-*`): an app with no window
+# measures every glyph as 0 wide, so here no band has any width to draw.
 class Burl::UI::App
   def rbc_select!(id : Int64) : Nil
     @tree.replace_items(@notes.all)
@@ -52,6 +54,14 @@ class Burl::UI::App
 
   def rbc_scroll_offset : Int32
     @body_scroll.offset
+  end
+
+  def rbc_rows_in_view : Range(Int32, Int32)
+    read_rows_in_view(rbc_lines)
+  end
+
+  def rbc_visible_rows : Int32
+    body_visible_rows
   end
 end
 
@@ -106,5 +116,50 @@ describe "the reading view's find bands (BUG READSEL)" do
       app.rbc_scroll_offset.should be > 0
       app.rbc_frame_bytes.should be < RBC_FRAME_LIMIT
     end
+  end
+
+  # With no window the pane holds one row, so a frame that worked out every
+  # row of the note would still allocate too little for the limit above to
+  # notice. So the rows a frame works out are asked for directly.
+  it "works out the rows in view and no others" do
+    with_rbc_app do |app|
+      app.rbc_find!("the")
+      app.rbc_frame_bytes
+      app.rbc_scroll_by!(400)
+      offset = app.rbc_scroll_offset
+      offset.should be > 0
+      app.rbc_rows_in_view.should eq(offset...(offset + app.rbc_visible_rows))
+    end
+  end
+end
+
+describe Burl::UI::App::ReadBandsMemo do
+  it "works the bands out again only when the lines, the ranges or the rows move" do
+    memo = Burl::UI::App::ReadBandsMemo.new
+    lines = [] of Burl::UI::App::StyledLine
+    ranges = [{0, 4}, {9, 12}]
+    computed = 0
+    fetch = ->(l : Array(Burl::UI::App::StyledLine), r : Array({Int32, Int32}), rows : Range(Int32, Int32)) do
+      memo.fetch(l, r, rows) { computed += 1; [] of Burl::UI::App::ReadBand }
+    end
+
+    fetch.call(lines, ranges, 0...20)
+    fetch.call(lines, ranges.dup, 0...20)
+    computed.should eq 1
+
+    ranges << {20, 22}
+    fetch.call(lines, ranges, 0...20)
+    computed.should eq 2
+    # Kept as a copy: the caller's array changing under it is a move.
+    ranges.pop
+    fetch.call(lines, ranges, 0...20)
+    computed.should eq 3
+
+    fetch.call(lines, ranges, 1...21)
+    computed.should eq 4
+
+    # Equal but not the same array: new lines, laid out again.
+    fetch.call([] of Burl::UI::App::StyledLine, ranges, 1...21)
+    computed.should eq 5
   end
 end

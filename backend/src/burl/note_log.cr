@@ -56,6 +56,22 @@ module Burl
       end
     end
 
+    # Clears `version` on every row of note `id` and every note under it,
+    # just before `Notes#delete` removes them (HV1). Deleted.purge! adds
+    # its `purge` rows after; any other removal, such as undoing a
+    # create, writes no row, but leaves no bytes pinned either.
+    # Otherwise a removed note's `create` row would keep one version a
+    # day past thinning, for good.
+    def self.forget_subtree!(conn : DB::Connection, id : Int64) : Nil
+      conn.exec <<-SQL, id
+        UPDATE note_log SET version = NULL
+         WHERE version IS NOT NULL AND note IN (
+           WITH RECURSIVE sub(id) AS (
+             SELECT ? UNION ALL SELECT n.id FROM notes n JOIN sub ON n.parent_id = sub.id)
+           SELECT stable_id FROM notes WHERE id IN (SELECT id FROM sub))
+        SQL
+    end
+
     # Note `id`'s current hash on `conn`, or nil for a note not hashed
     # yet. `Notes#publishing` reads it either side of a body write, so a
     # write that changed nothing logs no `save`.

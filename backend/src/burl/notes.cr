@@ -2180,6 +2180,9 @@ module Burl
         # `DELETE` that affects no rows (ticket #317).
         in_write_window do |conn|
           guard!(conn, id, ReadOnly::Write::Delete)
+          # ADR-0067, HV1: the note and its subtree leave the file, so the
+          # log keeps none of their bytes, whoever removed them.
+          NoteLog.forget_subtree!(conn, id)
           conn.exec "DELETE FROM notes WHERE id = :id", id
           # #473. `blocks.note_id` is `ON DELETE CASCADE`, so the statement
           # above takes every block of this note and its whole subtree with

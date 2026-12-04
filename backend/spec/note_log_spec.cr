@@ -177,6 +177,20 @@ describe Burl::NoteLog do
     end
   end
 
+  it "keeps no version of a note removed without a purge, such as an undone create (HV1)" do
+    nl_world do |db, notes, parent, child, other|
+      notes.set_body(parent.id, "saved")
+      notes.set_body(child.id, "saved")
+      notes.set_body(other.id, "saved")
+      notes.delete(parent.id)
+      nl_rows(db).map { |r| {r[0], r[2].nil?} }.should eq([
+        {parent.stable_id, true},
+        {child.stable_id, true},
+        {other.stable_id, false},
+      ])
+    end
+  end
+
   it "restores a thinned delete to its old place once the history point is gone (HV1)" do
     nl_world do |db, notes, parent, child, _other|
       Burl::Deleted.trash!(notes, child.id)

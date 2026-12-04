@@ -92,6 +92,8 @@ A fork is built by creating notes in a new file, so `Fork.build` empties that fi
 
 `Deleted.purge!` and `.empty!` set `version` to NULL on every row of every note they remove, subtrees included. A purged note's bytes then live only as long as the `delete` history point does, which is today's retention for Delete for good.
 
+From HV1, `Notes#delete` itself clears `version` on every row of the notes it removes, in its own window and before the `DELETE`. Purge goes through it, and so does every other removal, such as undoing a create or a template. Without that, a removed note's `create` row would keep one version a day past thinning, for good.
+
 ### Retention (HV1)
 
 Paul ruled on REVIEW 2082 Q3: "Every save for 30 days, then one a day". The coordinator ruled how (HV1, 2026-12-04):

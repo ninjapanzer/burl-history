@@ -63,7 +63,7 @@ module Burl
         verb = vocabulary.verb_notes[verb_id]? || return "This note is not a verb note."
         count = vocabulary.verb_problems(verb_id)
         return problems(count) if count > 0
-        slots = verb.phrase.try(&.slots) || [] of Verbs::Slot
+        slots = verb.clauses.first?.try(&.slots) || [] of Verbs::Slot
         new(notes, verb_steps(vocabulary, verb_id), vocabulary, today).preview_given(slots, values)
       end
 

@@ -48,3 +48,25 @@ describe "Burl::Recipe::Complete.steps with the note's own verbs" do
     offers.map { |o| {o.signature.note_id, o.shadowed} }.should eq [{20_i64, false}, {nil, false}]
   end
 end
+
+# Plan 430 RL3d: the completer offers signatures now, and keeps the order
+# and the one row per verb note its phrases had. Both found by mutants
+# that survived every other spec.
+describe "Burl::Recipe::Complete.steps, one row per verb and in name order" do
+  # Predicted: Zap before Zip, by their words, though Zip is written first.
+  it "lists the note's own verbs by their words when they rank alike" do
+    body = "Recipe: R\n  Z\n\nVerb: Zip {x: note}\n  Doc: d\n  x: it\n  Archive x\n\n" \
+           "Verb: Zap {x: note}\n  Doc: d\n  x: it\n  Archive x"
+    offers = Burl::Recipe::Complete.steps("Z", own_vocab, body, 1, 7_i64)
+    offers.compact_map(&.local_line).should eq [9, 4]
+  end
+
+  # Predicted: one row for the verb note File, though it has two clauses.
+  it "offers a verb note with two clauses once" do
+    file = {30_i64, "File", "Verb: File {x: note} into {to: note}\n  Doc: Files it.\n  x: it\n  to: where\n  Archive x\n\n" \
+                            "Verb: File {x: text} into {to: note}\n  Doc: Files a title.\n  x: the title\n  to: where\n  Rename to to x"}
+    offers = Burl::Recipe::Complete.steps("File", own_vocab([file]))
+    offers.count(&.signature.note_id.== 30_i64).should eq 1
+    offers.find!(&.signature.note_id.== 30_i64).signature.pattern.should eq "File {x: note} into {to: note}"
+  end
+end

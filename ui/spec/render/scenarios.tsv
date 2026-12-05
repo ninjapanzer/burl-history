@@ -9340,3 +9340,5 @@ recipe-verb-step-into-date	recipe-accept,recipe-accept-confirm,recipe-step-into,
 recipe-complete-click	edit-body,select-all,clipboard:Recipe: Start my day\n  Schedule: every weekday at 07:00\n  Rename [[Second root note]] to "Done" as today_note\n  Re,paste,frame:2,recipe-complete-click:500:180,recipe-complete-accept	4	1280x800
 # Plan 430 backlog (h), frame h2-01: a gray note under each Archive step.
 recipe-archive-note	recipe-accept	4	1280x800
+# Plan 430 backlog (h), frame e2-01: a scheduled recipe run twice in a day, said in its history.
+recipe-sched-twice	recipe-accept,recipe-schedule	4	1280x800

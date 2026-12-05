@@ -1,6 +1,7 @@
 require "./app"
 require "./app_verbs"
 require "./app_script_decorations"
+require "./script_steps"
 
 module Burl
   module UI
@@ -61,8 +62,8 @@ module Burl
       end
 
       private def run_script_steps(script : String) : Nil
-        script.split(',').each_with_index do |step, index|
-          step = step.strip
+        ScriptSteps.split(script).each_with_index do |step, index|
+          step = ScriptSteps.unescape(step.strip)
           next if step.empty?
           # D1: the frame's Decorate invariant, which `#update` asserts last,
           # asserted here for the step before -- or a scripted exit by link

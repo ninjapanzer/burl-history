@@ -9336,3 +9336,5 @@ recipe-cond-archived	-	4	1280x800
 recipe-cond-today-link	-	4	1280x800
 # Plan 430 backlog (v): a date slot inside a verb frame is shown as a date.
 recipe-verb-step-into-date	recipe-accept,recipe-accept-confirm,recipe-step-into,recipe-step	4	1280x800
+# Plan 430 backlog (k): a click on a row of the recipe completer, after the list is drawn.
+recipe-complete-click	edit-body,select-all,clipboard:Recipe: Start my day\n  Schedule: every weekday at 07:00\n  Archive [[Second root note]] as today_note\n  Re,paste,frame:2,recipe-complete-click:500:180,recipe-complete-accept	4	1280x800

@@ -1,0 +1,5 @@
+# Plan 1857 FLOOR-INK: night-sky on body, the page, under a todo.txt note with done tasks, which draw in
+# Palette.muted (base03), dimmer than the body text the floor is held against.
+mode Tree
+ground body night-sky 380 0 680 780
+ground_floor 4.5

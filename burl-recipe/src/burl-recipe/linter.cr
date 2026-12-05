@@ -191,7 +191,26 @@ module BurlRecipe
         add(line, span[0].start, span[-1].stop, clause)
       when Clause::Missed
         skip_missed(block, key, tokens, line)
+      when Clause::Count, Clause::Child, Clause::Exists, Clause::Line, Clause::Cell
+        condition_note(clause.note, line)
       end
+    end
+
+    # The note a condition names, checked as a step's link is (REVIEW 2192,
+    # Paul, 2026-12-05). One this notebook does not have is a problem, so
+    # the recipe does not run: the condition could never be true, and a
+    # note in another notebook reads the same, since a link names a note
+    # in its own notebook (ADR-0059). An archived one gets a gray note and
+    # the recipe runs. A link with a date word in it names a different note
+    # each day, tomorrow's included, so it is left to the run.
+    private def condition_note(token : Token, line : Int32) : Nil
+      ref = token.ref || return
+      return if DATE_WORDS.any? { |word| ref.target.includes?("{#{word}}") }
+      unless id = @vocabulary.resolve.call(ref)
+        return add(line, token.start, token.stop, "No note is titled \"#{ref.target}\".")
+      end
+      return unless @vocabulary.archived.includes?(id)
+      @problems << Problem.new(line, token.start, token.stop, "#{ref.target} is archived.", info: true)
     end
 
     private def skip_missed(block : Block, key : String, tokens : Array(Token), line : Int32) : Nil

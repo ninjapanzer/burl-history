@@ -188,4 +188,4 @@ telship	internal/run/telemetry.go	s/w\.Ship != nil \{/w.Ship != nil \&\& false {
 telabsent	internal/telemetry/machine.go	s/!m\.OK \|\| //
 telint64	internal/telemetry/telemetry.go	s/strconv\.FormatInt\(x, 10\)/x/
 telgate	internal/telemetry/export.go	s/gate := f\.Enabled/gate := true/
-teloff	cmd/burl-route/trace_cmd.go	s/if !s\.Enabled \{/if false {/
+teloff	cmd/burl-route/trace_cmd.go	s/if !s\.Enabled \{/if !s.Enabled && false {/

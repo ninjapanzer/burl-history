@@ -6,5 +6,5 @@
 # numbers. (The rules reader strips a trailing space, so the slot is
 # filled to give the line an end it can spell.)
 mode EditBody
-body_text Recipe: Start my day\n  Schedule: every weekday at 07:00\n  Archive [[Second root note]] as today_note\n  Remind me "{today}"
+body_text Recipe: Start my day\n  Schedule: every weekday at 07:00\n  Rename [[Second root note]] to "Done" as today_note\n  Remind me "{today}"
 recipe_complete_open false

@@ -9334,3 +9334,5 @@ recipe-cond-no-note	-	4	1280x800
 recipe-cond-other-notebook	-	4	1280x800
 recipe-cond-archived	-	4	1280x800
 recipe-cond-today-link	-	4	1280x800
+# Plan 430 backlog (v): a date slot inside a verb frame is shown as a date.
+recipe-verb-step-into-date	recipe-accept,recipe-accept-confirm,recipe-step-into,recipe-step	4	1280x800

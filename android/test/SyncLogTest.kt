@@ -81,7 +81,8 @@ fun main() {
         check("phone too old, signed sync, line: ${p.take(30)}", signed.line, newerLine)
         val plain = SyncLog.entryFor(10_000, o, null, "nixos", "a", 3, true)
         check("phone too old, no banner, title: ${p.take(30)}", plain.title, newerTitle)
-        check("phone too old, no banner, line: ${p.take(30)}", plain.line, newerLine)
+        // Without a banner an entry's line drops its last period, as every such entry's does.
+        check("phone too old, no banner, line: ${p.take(30)}", plain.line, newerLine.trimEnd('.'))
         check("phone too old, its line elsewhere: ${p.take(30)}", SyncWords.problemLine(p, "nixos"), newerLine)
     }
     // The control: home refusing for the same reason still reads as home's,

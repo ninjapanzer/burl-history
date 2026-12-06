@@ -69,8 +69,9 @@ module Burl
         "panel.import_pick"   => "Import into which notebook?",
         # Plan 418 slice 1b's offer, whose state exists only in its mode:
         # the live panel's title, with no SVG to name.
-        "panel.svg_offer"  => "Copy the SVG's pictures in?",
-        "panel.held_forks" => "Forks held for a phone",
+        "panel.svg_offer"   => "Copy the SVG's pictures in?",
+        "panel.held_forks"  => "Forks held for a phone",
+        "panel.format_move" => "Move this notebook to a newer format?",
         # Plan 411 ID1-ROOT's walkthrough, whose steps exist only in its
         # mode: the first step's title, with no keys to list.
         "panel.identity" => "Set up identity",
@@ -291,6 +292,7 @@ module Burl
         when "panel.import_pick"    then import_pick_bounds
         when "panel.svg_offer"      then svg_offer_bounds
         when "panel.held_forks"     then held_forks_bounds
+        when "panel.format_move"    then format_move_bounds
         when "panel.shader_offer"   then shader_offer_bounds
         when "panel.guidance_offer" then guidance_offer_bounds
         else                             {0, 0, 0, 0}

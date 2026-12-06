@@ -38,6 +38,7 @@ module Burl
         SvgOffer
         PumlView
         HeldForks
+        FormatMove
         Tracing
         Identity
         FileMenu
@@ -84,6 +85,7 @@ module Burl
         in .svg_offer?     then "panel.svg_offer"
         in .puml_view?     then "panel.puml_view"
         in .held_forks?    then "panel.held_forks"
+        in .format_move?   then "panel.format_move"
         in .tracing?       then "panel.tracing"
         in .identity?      then "panel.identity"
         in .file_menu?     then "file_menu"
@@ -132,7 +134,7 @@ module Burl
         in .icon_picker?, .file_menu?, .context_menu?, .view_menu?, .section_menu?, .spell_menu?
           false
         in .file_browser?, .settings?, .theme_editor?, .key_bindings?, .conflicts?, .merge_editor?,
-           .serve?, .merge_preview?, .import_pick?, .svg_offer?, .puml_view?, .held_forks?, .tracing?, .identity?, .bind?, .shader_editor?, .bell?,
+           .serve?, .merge_preview?, .import_pick?, .svg_offer?, .puml_view?, .held_forks?, .format_move?, .tracing?, .identity?, .bind?, .shader_editor?, .bell?,
            .composition?
           true
         end
@@ -150,7 +152,7 @@ module Burl
            .merge_preview?, .tracing?, .identity?, .file_menu?, .context_menu?, .view_menu?,
            .section_menu?, .spell_menu?, .bind?, .bell?, .composition?, .puml_view?
           true
-        in .file_browser?, .conflicts?, .merge_editor?, .import_pick?, .svg_offer?, .held_forks?, .shader_editor?
+        in .file_browser?, .conflicts?, .merge_editor?, .import_pick?, .svg_offer?, .held_forks?, .format_move?, .shader_editor?
           false
         end
       end

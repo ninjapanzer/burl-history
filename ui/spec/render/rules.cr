@@ -664,6 +664,10 @@ class Manifest
   # question open over it ("" when none).
   getter held_forks_rows : Array(String)
   getter held_forks_confirm : String
+  # burl dev's question before it moves a notebook to a newer format
+  # (plan 1507, DEVICON): its title, then each paragraph. Empty when it is
+  # not open.
+  getter format_move : Array(String)
   # Find-as-you-type's model side: the query the results were run
   # against, the scope chip they ran under, and how many hits came back.
   # A manifest that predates find reads as "no query, all scope, no
@@ -1198,6 +1202,8 @@ class Manifest
     held = j["held_forks"]?
     @held_forks_rows = held.try(&.["rows"]?.try(&.as_a.map(&.as_s))) || [] of String
     @held_forks_confirm = held.try(&.["confirm"]?.try(&.as_s?)) || ""
+    move = j["format_move"]?
+    @format_move = move ? [move["title"].as_s] + move["paragraphs"].as_a.map(&.as_s) : [] of String
     preview = j["merge_preview"]?
     @merge_preview_source = preview.try(&.["source"].as_s?) || ""
     @merge_preview_notes = preview.try(&.["notes"].as_i) || 0
@@ -6357,6 +6363,13 @@ class Rules
         rows_want = (line.split(' ', 2)[1]? || "").split(" ; ").reject(&.empty?)
         check "held_forks_rows: expected #{rows_want.inspect}, got #{@manifest.held_forks_rows.inspect}" do
           @manifest.held_forks_rows == rows_want
+        end
+      when "format_move"
+        # `format_move <title> | <paragraph> | ...`: burl dev's question as
+        # drawn; a bare `format_move` says it is not open.
+        move_want = (line.split(' ', 2)[1]? || "").split(" | ").reject(&.empty?)
+        check "format_move: expected #{move_want.inspect}, got #{@manifest.format_move.inspect}" do
+          @manifest.format_move == move_want
         end
       when "held_forks_confirm"
         want = line.split(' ', 2)[1]? || ""

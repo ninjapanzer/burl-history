@@ -1128,6 +1128,9 @@ module Burl
         end
         if (stable_id = target.note_stable_id) &&
            (found = NoteLocator.find(@settings.existing_recent_paths, stable_id))
+          # burl dev's question runs the whole arrival again, so the link
+          # still goes to its note once the file is open (DEVICON).
+          return if format_move_asks?(found) { receive_note_link!(url, target) }
           begin
             open_database!(found)
           rescue ex
@@ -1234,7 +1237,8 @@ module Burl
           # A reopen lands in the tree through `#reset_to!`, and a show of
           # the notebook already open or a switch waiting for exports does
           # not, so the menu this closed is put back to the tree here.
-          @mode = Mode::Tree
+          # Not over burl dev's question (DEVICON), which ends in the tree.
+          @mode = Mode::Tree unless @mode.format_move?
         rescue ex
           # The exception's class as well as its message: what comes back
           # from pointing `Database.open` at a file that is not one is a
@@ -1730,7 +1734,8 @@ module Burl
             # or a switch waiting for exports, does not pass through
             # `#reset_to!`. Without this the mode stays FileBrowser with
             # no browser until `#update_file_browser`'s escape a frame on.
-            @mode = Mode::Tree
+            # Not over burl dev's question (DEVICON), which ends in the tree.
+            @mode = Mode::Tree unless @mode.format_move?
           in BrowsePurpose::ImportCopy
             # The one arm here that decides for itself whether the panel
             # closes. A drain with nothing to do leaves the browser open
@@ -2758,6 +2763,16 @@ module Burl
         @mode = back
       end
 
+      # Plan 1507, DEVICON (`app_format_move.cr`): the same pair, for the
+      # same `checks.burl-seams` reason.
+      private def enter_format_move_mode! : Nil
+        @mode = Mode::FormatMove
+      end
+
+      private def leave_format_move_mode!(back : Mode) : Nil
+        @mode = back
+      end
+
       private def import_pick_browse! : Nil
         start = @import_pick_rows.first?.try { |path| File.dirname(path) } || Path.home.to_s
         open_file_browser!(BrowsePurpose::ImportTarget, start_dir: start)
@@ -2790,6 +2805,11 @@ module Burl
         # The whole import waits for running exports, not only its open:
         # the pull after it must run against the notebook it opens.
         if switch_waits_for_exports?(path) { import_into!(path) }
+          close_file_browser!
+          return
+        end
+        # And burl dev's question (DEVICON) stands in front of all of it.
+        if format_move_asks?(path) { import_into!(path) }
           close_file_browser!
           return
         end

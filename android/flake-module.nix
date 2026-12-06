@@ -10,7 +10,9 @@
 #
 #   checks.burl-android-guards    the APK's build without libburl.so: every
 #                                 JVM test, R8 and the dex's size and keeps,
-#                                 the icon, and the badging read back
+#                                 the icon, and the badging read back,
+#                                 and the dev app's icon read back as the
+#                                 release one mirrored (DEVICON)
 #   checks.burl-android-engine    libburl.so itself, so a change to the backend
 #                                 that the phone's Crystal build (-Dwithout_mt,
 #                                 cross-compiled) cannot compile fails `just check`
@@ -60,6 +62,9 @@
         assert lib.assertMsg (builtins.length parts == 3 && minor < 100 && patch < 100)
           "VERSION ${burlVersion} is not MAJOR.MINOR.PATCH with MINOR and PATCH under 100, so it has no versionCode";
         { name = burlVersion; code = toString (major * 10000 + minor * 100 + patch); };
+
+      # burl dev's icon, ui/assets/burl.svg mirrored left to right (DEVICON).
+      devIcon = import ../ui/icon-mirror.nix { inherit pkgs; svg = ../ui/assets/burl.svg; };
 
       unfreeNames = [
         "android-sdk-build-tools" "android-sdk-cmdline-tools" "android-sdk-ndk"
@@ -194,7 +199,18 @@
       #   "backup"        allowBackup true: the manifest read back fails
       #   "exported-alias" the PendingIntent alias exported: the manifest read back fails
       #   "recreate-on-rotate" no configChanges on the activity: the manifest read back fails
-      mkApkWith = { mutant ? null, dev ? false, guards ? false, fault ? null }: pkgs.stdenv.mkDerivation {
+      #   "unmirrored-dev" the dev peer keeps the release icon: the foreground read back fails
+      mkApkWith = { mutant ? null, dev ? false, guards ? false, fault ? null }:
+        let
+          # The release guards read the dev app's launcher foreground back
+          # out of its APK and hold their own against it (DEVICON): the
+          # same build phase, dev, with no libburl.so. "unmirrored-dev"
+          # passes down to it, so that fault reaches the comparison.
+          devPeer = if guards && !dev
+            then mkApkWith { guards = true; dev = true; fault = if fault == "unmirrored-dev" then fault else null; }
+            else null;
+        in
+        pkgs.stdenv.mkDerivation {
         pname = (if guards then "burl-android-guards" else "burl-android")
           + lib.optionalString (fault != null) "-fault-${fault}"
           + lib.optionalString (mutant != null) "-mutant-${mutant}"
@@ -204,10 +220,14 @@
           root = ./.;
           fileset = lib.fileset.unions [ ./app ./test ];
         };
-        nativeBuildInputs = [ pkgs.kotlin pkgs.jdk17 pkgs.zip pkgs.librsvg pkgs.xmlstarlet ];
+        nativeBuildInputs = [ pkgs.kotlin pkgs.jdk17 pkgs.zip pkgs.unzip pkgs.librsvg pkgs.xmlstarlet ]
+          ++ lib.optionals (devPeer != null) [ pkgs.imagemagick ];
         # burl's one icon (REVIEW 1649): the launcher's layers are made from
-        # it below, so the phone's icon cannot drift from the desktop's.
-        iconSvg = ../ui/assets/burl.svg;
+        # it below, so the phone's icon cannot drift from the desktop's. The
+        # dev app's is the same file mirrored left to right at build time
+        # (DEVICON, ui/icon-mirror.nix), so the two apps sit side by side
+        # told apart by the knot.
+        iconSvg = if dev && fault != "unmirrored-dev" then devIcon else ../ui/assets/burl.svg;
         postPatch = lib.optionalString (mutant != null) ''
           f=app/src/co/burl/droid/MainActivity.kt
           substituteInPlace $f \
@@ -450,6 +470,38 @@
           grep -q "^application: label='${if dev then "burl dev" else "burl"}' icon='res/mipmap-anydpi-v26/ic_launcher.xml'" badging.txt \
             || { echo "the APK names no adaptive launcher icon: $(grep '^application:' badging.txt)"; exit 1; }
           echo "the APK's icon is the adaptive res/mipmap-anydpi-v26/ic_launcher.xml"
+          # DEVICON: the largest launcher foreground, read back out of the
+          # built APK rather than taken from res/, so the comparison below
+          # is of what a phone installs.
+          fg=$(unzip -Z1 burl.apk | grep -E '^res/mipmap-xxxhdpi[^/]*/ic_launcher_foreground\.png$' || true)
+          [ "$(echo "$fg" | grep -c .)" = 1 ] \
+            || { echo "the APK holds no single xxxhdpi launcher foreground: '$fg'"; exit 1; }
+          unzip -p burl.apk "$fg" > foreground.png
+        '' + lib.optionalString (devPeer != null) ''
+          # The release foreground against the dev app's, as each APK holds
+          # it (DEVICON): they differ, and the dev one is this one mirrored
+          # left to right. `magick compare -metric AE` prints "N (fraction)"
+          # on stderr; the fraction is of all the pixels. Measured on the
+          # 432 px layers, 2026-12-06: 16.9% of pixels differ at 10% fuzz
+          # between the two, and 0 differ at 5% fuzz between the dev one and
+          # this one flopped (2282 at no fuzz: the antialiasing of a render
+          # mirrored in the svg is not that of a raster flopped after it).
+          # compare exits 1 when the images differ, which is the expected
+          # answer for the first pair, so its status is not the verdict:
+          # an empty fraction is.
+          export MAGICK_THREAD_LIMIT=1
+          frac() { { magick compare -metric AE -fuzz "$1" "$2" "$3" null: 2>&1 || true; } | sed -n 's/^[0-9.e+]* (\([0-9.e+-]*\)).*/\1/p'; }
+          apart=$(frac 10% foreground.png ${devPeer}/foreground.png)
+          magick foreground.png -flop flopped.png
+          mirror=$(frac 5% flopped.png ${devPeer}/foreground.png)
+          [ -n "$apart" ] && [ -n "$mirror" ] \
+            || { echo "magick compare printed no fraction for the two foregrounds"; exit 1; }
+          awk -v f="$apart" 'BEGIN { exit !(f > 0.10) }' \
+            || { echo "the dev app's launcher foreground is the release one's (only $apart of pixels differ): burl dev would look like burl"; exit 1; }
+          awk -v f="$mirror" 'BEGIN { exit !(f < 0.001) }' \
+            || { echo "the dev app's launcher foreground is not the release one mirrored ($mirror of pixels differ from the flop)"; exit 1; }
+          echo "the dev app's launcher foreground is the release one mirrored: $apart of pixels differ, $mirror from the flop"
+        '' + ''
           # Plan 1967, pass 6, L1 to L3, read back off the built APK: only the
           # dev app is debuggable, nothing is backed up, and burl's own
           # PendingIntents come in through a non-exported alias of the
@@ -472,7 +524,7 @@
           echo "the activity keeps itself through a rotation (configChanges $changes)"
         '';
         installPhase = if guards
-          then "mkdir -p $out && { echo \"classes.dex: $dex bytes\"; grep -E '^(package|application):' badging.txt; } > $out/guards.txt"
+          then "mkdir -p $out && { echo \"classes.dex: $dex bytes\"; grep -E '^(package|application):' badging.txt; } > $out/guards.txt && cp foreground.png $out/"
           else "mkdir -p $out && cp burl.apk $out/ && cp aligned.apk $out/burl-unsigned.apk";
       };
       mkApk = mutant: dev: mkApkWith { inherit mutant dev; };
@@ -546,7 +598,7 @@
       });
       apkDev = mkApk null true;
       guards = (mkApkWith { guards = true; }).overrideAttrs (_: {
-        passthru.faults = lib.genAttrs [ "big-dex" "dropped-keep" "failing-test" "wrong-badging" "debuggable" "backup" "exported-alias" "recreate-on-rotate" ]
+        passthru.faults = lib.genAttrs [ "big-dex" "dropped-keep" "failing-test" "wrong-badging" "debuggable" "backup" "exported-alias" "recreate-on-rotate" "unmirrored-dev" ]
           (fault: mkApkWith { guards = true; inherit fault; });
       });
     in

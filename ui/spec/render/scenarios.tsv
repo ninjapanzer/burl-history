@@ -9372,3 +9372,11 @@ rt-settings-cannot	settings,recipe-timer-on
 rt-open-after-closed-runs	recipe-accept	4	1280x800
 rt-history-closed-runs	recipe-accept,recipe-schedule	4	1280x800
 rt-open-could-not-run	expand-all	4	1280x800
+# Plan 1507, DEVICON (REVIEW 2253): burl dev's question before it moves a
+# notebook in an older format to its own. `format-move-ask` asks about an
+# older.burl beside the scenario's notebook, with no file on disk, so the
+# question draws in this build, which is not burl dev. The second is the
+# same question cancelled: the tree is back, the question is gone, and the
+# status line says the file stays as it was.
+format-move-ask	format-move-ask	4	1280x800
+format-move-cancel	format-move-ask,format-move-cancel	4	1280x800

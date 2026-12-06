@@ -1504,6 +1504,108 @@
         version = burlVersion;
       };
 
+      # burl dev (plan 1507, DEVICON; Paul, 2026-12-06: "mirrored, and the
+      # desktop gets a dev build too"): this tree's burl, installed beside
+      # the released one without replacing any of its files. Paul tries
+      # master in it while burl stays on the release his notebooks are in.
+      #
+      # - `bin/burl-dev`, a burl-ui compiled with `BURL_UI_DEV=1`
+      #   (`Burl::UI::DEV`): its window is "burl dev", and it asks before it
+      #   moves a notebook to a newer format (REVIEW 2253).
+      # - Linux: `burl-dev.desktop` ("burl dev" in the menu) and the icon
+      #   `burl-dev`, ui/assets/burl.svg mirrored left to right at build time
+      #   (ui/icon-mirror.nix), as hicolor's scalable and raster sizes.
+      # - darwin: `burl dev.app`, its own bundle id and burl-dev.icns.
+      #
+      # It claims neither .burl files nor burl:// links, as the dev APK
+      # does not: two apps answering them would split which one opens
+      # Paul's notebooks. So "Open with" is the way to hand burl dev a
+      # file, or `burl-dev <path>`. No burl-backend, burl-mcp or router
+      # comes with it: each would migrate a notebook with no question.
+      #
+      # Its build checks the claim it exists for: no file it installs is at
+      # a path burl's own package installs.
+      packages.burl-ui-dev = config.packages.burl-ui.overrideAttrs (_: {
+        pname = "burl-ui-dev";
+        # Read by `{{ env("BURL_UI_DEV") }}` in burl_ui/version.cr during
+        # the compile, as BURL_VERSION is.
+        BURL_UI_DEV = "1";
+      });
+      packages.burl-icns-dev = import ./icns.nix {
+        inherit lib pkgs;
+        svg = config.packages.burl-dev-svg;
+        version = burlVersion;
+      };
+      packages.burl-dev-svg = import ./icon-mirror.nix { inherit pkgs; svg = ./assets/burl.svg; };
+      packages.burl-dev = let
+        ui = config.packages.burl-ui-dev;
+        svg = config.packages.burl-dev-svg;
+      in pkgs.runCommand "burl-dev-${burlVersion}" {
+        nativeBuildInputs = [ pkgs.xmlstarlet ] ++ lib.optionals isLinux [ pkgs.librsvg pkgs.desktop-file-utils ];
+        meta = {
+          description = "burl dev: a build of burl that installs beside burl";
+          mainProgram = "burl-dev";
+          platforms = config.packages.burl-ui.meta.platforms;
+        };
+      } (''
+        set -euo pipefail
+        fail() { echo "burl-dev: $*" >&2; exit 1; }
+        cmp -s ${svg} ${./assets/burl.svg} && fail "the dev icon is burl's own"
+        mkdir -p $out/bin
+      '' + lib.optionalString isLinux ''
+        ln -s ${ui}/bin/burl-ui $out/bin/burl-dev
+
+        # burl.desktop made burl dev's: its name, its command, its icon and
+        # its window class, and no MimeType line (no .burl, no burl://).
+        install -Dm644 ${./assets/burl.desktop} $out/share/applications/burl-dev.desktop
+        substituteInPlace $out/share/applications/burl-dev.desktop \
+          --replace-fail 'Name=burl' 'Name=burl dev' \
+          --replace-fail 'Icon=burl' 'Icon=burl-dev' \
+          --replace-fail 'StartupWMClass=burl' 'StartupWMClass=burl dev' \
+          --subst-var-by exec burl-dev
+        sed -i '/^MimeType=/d' $out/share/applications/burl-dev.desktop
+        desktop-file-validate $out/share/applications/burl-dev.desktop
+        grep -qx 'Exec=burl-dev %u' $out/share/applications/burl-dev.desktop || fail "the launcher does not run burl-dev"
+        ! grep -q '^MimeType=' $out/share/applications/burl-dev.desktop || fail "the launcher claims a file type or a scheme"
+
+        install -Dm644 ${svg} $out/share/icons/hicolor/scalable/apps/burl-dev.svg
+        for size in 16 24 32 48 64 128 256; do
+          install -d $out/share/icons/hicolor/''${size}x''${size}/apps
+          rsvg-convert -w $size -h $size ${svg} -o $out/share/icons/hicolor/''${size}x''${size}/apps/burl-dev.png
+        done
+      '' + lib.optionalString isDarwin ''
+        app="$out/Applications/burl dev.app"
+        mkdir -p $out/Applications
+        cp -R ${ui}/Applications/burl.app "$app"
+        chmod -R u+w "$app"
+        rm "$app/Contents/Resources/burl.icns"
+        install -m644 ${config.packages.burl-icns-dev} "$app/Contents/Resources/burl-dev.icns"
+        # Its own name, bundle id and icon; and no document, type or URL
+        # claims, for the reason above.
+        plist="$app/Contents/Info.plist"
+        k() { echo "//key[.='$1']/following-sibling::*[1]"; }
+        xmlstarlet ed -P \
+          -u "$(k CFBundleName)" -v 'burl dev' \
+          -u "$(k CFBundleDisplayName)" -v 'burl dev' \
+          -u "$(k CFBundleIdentifier)" -v 'ht.sr.ninjapanzer.burl.dev' \
+          -u "$(k CFBundleIconFile)" -v 'burl-dev.icns' \
+          -d "$(k UTExportedTypeDeclarations)" -d "//key[.='UTExportedTypeDeclarations']" \
+          -d "$(k CFBundleDocumentTypes)" -d "//key[.='CFBundleDocumentTypes']" \
+          -d "$(k CFBundleURLTypes)" -d "//key[.='CFBundleURLTypes']" \
+          "$plist" > plist.new
+        mv plist.new "$plist"
+        grep -q 'ht.sr.ninjapanzer.burl.dev' "$plist" || fail "the bundle id is not burl dev's"
+        ! grep -qE 'CFBundleURLTypes|CFBundleDocumentTypes|UTExportedTypeDeclarations|burl\.icns' "$plist" \
+          || fail "burl dev.app still claims a type, a scheme or burl's icon"
+        ln -s "../Applications/burl dev.app/Contents/MacOS/burl" $out/bin/burl-dev
+      '' + ''
+        # Beside burl without colliding: no path here is one burl installs.
+        burl=${config.packages.burl-ui}
+        clash=$(cd $out && find . ! -type d | while read -r p; do [ -e "$burl/$p" ] || [ -L "$burl/$p" ] && echo "$p"; done || true)
+        [ -z "$clash" ] || fail "installs over burl's own: $clash"
+        echo "burl-dev: $(cd $out && find . ! -type d | wc -l) files, none at a path burl installs"
+      '');
+
       # `nix build` leaves burl.app in the store, which is read-only and
       # is not a directory Finder, Spotlight or the Dock look in. Getting
       # it into /Applications is a copy, and this is that copy:

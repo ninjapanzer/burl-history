@@ -568,6 +568,12 @@ manifest_path = ENV["BURL_UI_MANIFEST"]?.try { |p| File.expand_path(p) }
 # the fixture is made and seeded first, because a lock needs a file, and
 # the lock is taken before the open meets it.
 hold_lock = Burl::UI::HoldLock.from_env
+# burl dev (plan 1507, DEVICON) starts on an untitled notebook instead of
+# moving a file in an older format to its own, and asks first, below.
+# Everything between here and the question sees a launch with no path.
+if Burl::UI::DEV && (asked = path) && Burl::UI::App.format_behind(asked)
+  format_move_path, path = asked, nil
+end
 initial_db = begin
   if path.nil?
     Burl::Database.in_memory(Burl::UI::App.untitled_path)
@@ -620,6 +626,7 @@ cold_import_link.try { |link| app.arrive_cold_import_link!(link) }
 # Followed before the first frame, as a scripted `follow-link` is.
 note_link_to_follow.try { |link| app.follow_burl_link!(link) }
 unheld_note_link.try { |link| app.arrive_unheld_note_link!(link) }
+format_move_path.try { |asked| app.ask_format_move_at_launch!(asked) }
 
 # The other end of the handoff above (#520). Bound after the database is
 # open, because until then this process is not yet the holder and a

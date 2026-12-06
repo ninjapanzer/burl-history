@@ -433,6 +433,8 @@ module Burl
         panel.held_forks
         panel.held_forks.border
         panel.held_forks.question
+        panel.format_move
+        panel.format_move.border
         panel.tracing
         panel.tracing.border
         panel.tracing.field

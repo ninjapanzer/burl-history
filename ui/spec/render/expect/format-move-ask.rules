@@ -1,0 +1,6 @@
+# Plan 1507, DEVICON (REVIEW 2253, frame devmigrate-dialog): burl dev asks
+# before it moves a notebook in an older format to its own. The words are
+# the frame's, with this build's format (Migrate::CURRENT_VERSION, 39) and
+# the one before it. A migration moves both numbers here.
+mode FormatMove
+format_move Move older.burl to a newer format? | older.burl is in format 38. burl dev uses format 39, and it can only open the notebook after moving it to format 39. | You can't move it back, and an older burl may not be able to save changes to it afterward.

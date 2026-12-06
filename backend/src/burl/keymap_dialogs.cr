@@ -298,6 +298,11 @@ module Burl
         # update_held_forks. Esc closes the question first, then the panel.
         row rows, Chain::HeldForksCommit, 0, Key::Escape, "held-forks-escape", N, ANY
 
+        # update_format_move (plan 1507, DEVICON): burl dev's question before
+        # it moves a notebook to a newer format. Esc is Cancel, and no key
+        # agrees: the move is never one stray key away.
+        row rows, Chain::FormatMoveCommit, 0, Key::Escape, "format-move-cancel", N, ANY
+
         # update_identity. Its keys need Accel up: with Accel held, the
         # name field answers.
         row rows, Chain::IdentityCommit, 0, Key::Escape, "escape", N, ANY

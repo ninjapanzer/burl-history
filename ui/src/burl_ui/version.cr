@@ -23,6 +23,12 @@ module Burl
     # exactly what an unpackaged build should say.
     VERSION = {{ env("BURL_VERSION") || "dev" }}
 
+    # Is this burl dev, the build of master that installs beside burl
+    # (plan 1507, DEVICON; `packages.burl-dev` sets `BURL_UI_DEV=1` for its
+    # compile)? Baked in like `VERSION`, so no environment at run time can
+    # turn the installed burl into burl dev or back.
+    DEV = {{ env("BURL_UI_DEV") == "1" }}
+
     # What to call the accelerator modifier when telling a person which
     # key to press (ticket #118).
     #

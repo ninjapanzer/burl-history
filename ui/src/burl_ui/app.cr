@@ -267,6 +267,9 @@ module Burl
         # from the File menu, each with a Forget (REVIEW 1589). See
         # `app_held_forks.cr`.
         HeldForks
+        # Plan 1507, DEVICON: burl dev asks before it moves a notebook to a
+        # newer format (REVIEW 2253). See `app_format_move.cr`.
+        FormatMove
         # The personal dictionary's word list (#252): what this `.burl`
         # has learned, and the only place a word can be taken back out.
         # It is not an overlay -- it replaces the outline column's
@@ -1448,7 +1451,7 @@ module Burl
         # `#import_pick_actions` (#520 S3) are the picker's own names,
         # kept beside the picker rather than in `#build_actions`' table --
         # the direction Paul chose for that table on 2026-09-22.
-        @actions = build_actions.merge!(import_pick_actions).merge!(svg_offer_actions).merge!(puml_view_actions).merge!(held_forks_actions).merge!(read_actions)
+        @actions = build_actions.merge!(import_pick_actions).merge!(svg_offer_actions).merge!(puml_view_actions).merge!(held_forks_actions).merge!(format_move_actions).merge!(read_actions)
 
         reset_to!(@notes, @db)
       end
@@ -1864,6 +1867,10 @@ module Burl
           @raise_requested = true
           return
         end
+        # burl dev asks before it opens a file in an older format, and opens
+        # it on a yes (plan 1507, DEVICON; `app_format_move.cr`). burl never
+        # asks. A caller with more to do after the open asks first itself.
+        return if format_move_asks?(path) { open_database!(path, outgoing_save_optional) }
         # The guidance box is written before the swap, which resets the
         # mode, and a refused leave keeps it and opens nothing (plan 285,
         # GUIDEHIDESTRAND). The body is flushed below; guidance never was.
@@ -3119,8 +3126,10 @@ module Burl
       end
 
       # What `ui.cr` passes to `Raylib.init_window`, and the title of a
-      # window with no note open and no file.
-      DEFAULT_TITLE = "burl"
+      # window with no note open and no file. GLFW takes the X11 class from
+      # the title `init_window` gets, so burl dev's class is "burl dev",
+      # which burl-dev.desktop's StartupWMClass names.
+      DEFAULT_TITLE = DEV ? "burl dev" : "burl"
 
       # The longest window title, in characters, the ellipsis included.
       TITLE_MAX = 200

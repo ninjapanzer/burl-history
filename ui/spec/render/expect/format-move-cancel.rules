@@ -1,0 +1,7 @@
+# Plan 1507, DEVICON (REVIEW 2253, frame devmigrate-cancel-at-launch): Cancel
+# opens nothing and puts back the tree, and the status line says the file
+# stays in its format. The absence control for format-move-ask: the same
+# script with Cancel, so the question's words are gone.
+mode Tree
+format_move
+footer_file older.burl was not opened, and stays in format 38.

@@ -70,6 +70,7 @@ module Burl
       SvgOffer
       PumlView
       HeldForks
+      FormatMove
       Identity
       Decorate
       DecoratePanels
@@ -147,6 +148,7 @@ module Burl
       SvgOfferCommit
       PumlViewCommit
       HeldForksCommit
+      FormatMoveCommit
       IdentityCommit
       IdentityKeys
       DecorateCommit
@@ -208,6 +210,7 @@ module Burl
         in SvgOfferCommit                                                        then Mode::SvgOffer
         in PumlViewCommit                                                        then Mode::PumlView
         in HeldForksCommit                                                       then Mode::HeldForks
+        in FormatMoveCommit                                                      then Mode::FormatMove
         in IdentityCommit, IdentityKeys                                          then Mode::Identity
         in DecorateCommit, DecorateKeys                                          then Mode::Decorate
         in DecoratePanelsKeys                                                    then Mode::DecoratePanels

@@ -606,6 +606,12 @@ module Burl
           # write raises what a busy file raises. A step, not an action,
           # so no person can arm it -- see `GuidanceWriteFault`.
           arm_guidance_write_fault!
+        when "format-move-ask"
+          # Plan 1507, DEVICON: burl dev's question about an older notebook
+          # beside this one, drawn in any build -- see
+          # `#script_format_move_ask!`. A step, not an action, so no person
+          # is asked about a file that is not there.
+          script_format_move_ask!
         when .starts_with?("serve-fork:")
           # Plan 280, ORPHANFORKS: `serve-fork:<title>[:drained]`, a fork of
           # the note as a serve makes one for a phone -- see

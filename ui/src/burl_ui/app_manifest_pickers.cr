@@ -96,6 +96,8 @@ module Burl
         if @mode == Mode::HeldForks
           held_forks_manifest(j)
         end
+        # Plan 1507, DEVICON: burl dev's question, as drawn.
+        format_move_manifest(j) if @mode == Mode::FormatMove
         merge_preview_manifest(j)
         j.field "link_picker" do
           j.object do

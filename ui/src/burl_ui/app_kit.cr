@@ -189,6 +189,7 @@ module Burl
         in Mode::SvgOffer     then kit_panel(HostPanel::Id::SvgOffer)
         in Mode::PumlView     then kit_panel(HostPanel::Id::PumlView)
         in Mode::HeldForks    then kit_panel(HostPanel::Id::HeldForks)
+        in Mode::FormatMove   then kit_panel(HostPanel::Id::FormatMove)
         in Mode::Tracing      then kit_panel(HostPanel::Id::Tracing)
         in Mode::Identity     then kit_panel(HostPanel::Id::Identity)
         in Mode::FileMenu     then kit_panel(HostPanel::Id::FileMenu)
@@ -391,7 +392,7 @@ module Burl
         in .composition?  then KitLayer::AboveContext
         in .file_browser? then KitLayer::AboveFooter
         in .icon_picker?, .settings?, .theme_editor?, .key_bindings?, .conflicts?, .merge_editor?,
-           .serve?, .merge_preview?, .import_pick?, .svg_offer?, .puml_view?, .held_forks?, .tracing?, .identity?, .file_menu?, .context_menu?, .bind?, .shader_editor?, .bell?
+           .serve?, .merge_preview?, .import_pick?, .svg_offer?, .puml_view?, .held_forks?, .format_move?, .tracing?, .identity?, .file_menu?, .context_menu?, .bind?, .shader_editor?, .bell?
           KitLayer::Floating
         end
       end
@@ -501,6 +502,7 @@ module Burl
         in .svg_offer?     then svg_offer_bounds
         in .puml_view?     then puml_view_bounds
         in .held_forks?    then held_forks_bounds
+        in .format_move?   then format_move_bounds
         in .tracing?       then tracing_panel_bounds
         in .identity?      then identity_panel_bounds
         in .file_menu?     then popup_bounds(@file_menu)
@@ -530,6 +532,7 @@ module Burl
         in .svg_offer?     then draw_svg_offer
         in .puml_view?     then draw_puml_view
         in .held_forks?    then draw_held_forks
+        in .format_move?   then draw_format_move
         in .tracing?       then draw_tracing_panel
         in .identity?      then draw_identity_panel
         in .file_menu?     then draw_file_menu
@@ -559,6 +562,7 @@ module Burl
         in .svg_offer?     then update_svg_offer
         in .puml_view?     then update_puml_view
         in .held_forks?    then update_held_forks
+        in .format_move?   then update_format_move
         in .tracing?       then update_tracing
         in .identity?      then update_identity
         in .file_menu?     then update_file_menu

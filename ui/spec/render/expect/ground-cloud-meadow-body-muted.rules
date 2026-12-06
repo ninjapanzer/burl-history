@@ -1,0 +1,5 @@
+# Plan 1857 FLOOR-INK item 6: cloud-meadow on body, the page, under a todo.txt list long enough that
+# done tasks (Palette.muted) are drawn over its hills at the foot of the page.
+mode Tree
+ground body cloud-meadow 380 0 680 780
+ground_floor 4.5

@@ -9320,3 +9320,15 @@ recipe-cond-step	recipe-accept,recipe-step	4	1280x800
 recipe-cond-history	recipe-accept,recipe-schedule	4	1280x800
 ground-night-sky-body-muted	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
 ground-dusk-wash-body-muted	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
+ground-cloud-meadow-body-muted	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
+adapt-night-sky-text	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
+adapt-night-sky-nofloor	edge-shader:drift,shader-feature-on,ground-floor-off,expand-all,down	30	1280x800
+adapt-night-sky-empty	edge-shader:drift,shader-feature-on,ground-floor-off,expand-all,down	30	1280x800
+adapt-cloud-meadow-text	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
+adapt-cloud-meadow-nofloor	edge-shader:drift,shader-feature-on,ground-floor-off,expand-all,down	30	1280x800
+adapt-cloud-meadow-empty	edge-shader:drift,shader-feature-on,ground-floor-off,expand-all,down	30	1280x800
+adapt-dusk-wash-text	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
+adapt-dusk-wash-nofloor	edge-shader:drift,shader-feature-on,ground-floor-off,expand-all,down	30	1280x800
+adapt-dusk-wash-empty	edge-shader:drift,shader-feature-on,ground-floor-off,expand-all,down	30	1280x800
+adapt-plain-text	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
+adapt-bands-empty	edge-shader:drift,shader-feature-on,ground-floor-off,expand-all,down	30	1280x800

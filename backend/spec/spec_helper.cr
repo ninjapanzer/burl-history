@@ -1,6 +1,7 @@
 require "spec"
 require "file_utils"
 require "../src/burl"
+require "../src/burl/instance"
 require "./support/store"
 
 # Installs `Burl::WriteAudit`'s hook on every database this suite opens
@@ -364,7 +365,60 @@ end
 # Inherited by a child process the spec starts (`concurrency_spec.cr`
 # re-runs this binary as the second writer): a fresh home per process
 # would put the two writers' locks in two places, which is #416 itself.
-Burl::Paths.account_home_override = (ENV["BURL_SPEC_ACCOUNT_HOME"] ||= File.tempname("bh").tap { |home| Dir.mkdir_p(home) })
+#
+# **Short, and under /tmp rather than TMPDIR** (plan 281, ACCOUNTSITE).
+# Both this and the cache below hold handoff sockets, and a socket path
+# is capped at 107 bytes (`Instance::SOCKET_PATH_MAX`). As `File.tempname`s
+# under `just spec`'s TMPDIR, a /dev/shm directory with `nix develop`'s
+# nix-shell directory inside it, the account site's socket was 125 bytes:
+# `Instance.addressable?` went false and two specs failed on a laptop
+# only. `/tmp/bh<6 hex>` puts it at 69 bytes whatever TMPDIR is.
+#
+# The run that makes a site removes it when its examples end, passed or
+# failed; a child that inherits one leaves it to its parent.
+module SpecSites
+  class_getter made = [] of String
+
+  def self.make(prefix : String) : String
+    loop do
+      dir = "/tmp/#{prefix}#{Random::Secure.hex(3)}"
+      begin
+        Dir.mkdir(dir, 0o700)
+      rescue File::AlreadyExistsError
+        next
+      end
+      made << dir
+      if report = ENV["BURL_SPEC_SITES_REPORT"]? # spec_sites_spec.cr's children
+        File.open(report, "a", &.puts(dir))
+      end
+      return dir
+    end
+  end
+
+  def self.remove : Nil
+    made.each { |dir| FileUtils.rm_rf(dir) }
+    made.clear
+  end
+
+  # Refuses, rather than lets a handoff spec fail for its path: a socket
+  # in `dir` this long has nowhere to bind.
+  def self.refuse_unless_socket_fits(dir : String) : Nil
+    socket = File.join(dir, "#{"0" * 32}.sock")                  # Instance's form: 32 hex of an identity's sha256
+    return if socket.bytesize <= Burl::Instance::SOCKET_PATH_MAX # rule:sitefits
+    remove
+    STDERR.puts "spec_helper: REFUSING -- a handoff socket under #{dir} would be " \
+                "#{socket.bytesize} bytes, over the kernel's cap of " \
+                "#{Burl::Instance::SOCKET_PATH_MAX} (Instance::SOCKET_PATH_MAX), so the " \
+                "handoff specs would fail for the path, not the code. Leave " \
+                "BURL_SPEC_ACCOUNT_HOME and BURL_SPEC_CACHE unset, or point them at " \
+                "shorter directories."
+    exit 2
+  end
+end
+
+Spec.after_suite { SpecSites.remove } # rule:siteremove
+
+Burl::Paths.account_home_override = (ENV["BURL_SPEC_ACCOUNT_HOME"] ||= SpecSites.make("bh"))
 
 # The same for the environment's cache (plan 284, the lock-file backlog):
 # every `Database#save` takes its locks under `XDG_CACHE_HOME`, and with
@@ -375,7 +429,10 @@ Burl::Paths.account_home_override = (ENV["BURL_SPEC_ACCOUNT_HOME"] ||= File.temp
 # it to read the default, restores this one afterwards
 # (`spec_cache_spec.cr` checks it is in place).
 # Inherited by a child process for the same reason as the account home.
-ENV["XDG_CACHE_HOME"] = (ENV["BURL_SPEC_CACHE"] ||= File.tempname("bc").tap { |cache| Dir.mkdir_p(cache) })
+ENV["XDG_CACHE_HOME"] = (ENV["BURL_SPEC_CACHE"] ||= SpecSites.make("bc"))
+
+SpecSites.refuse_unless_socket_fits(Burl::Database.lock_dir)
+SpecSites.refuse_unless_socket_fits(File.join(Burl::Paths.account_cache_dir.not_nil!, "locks"))
 
 # ADR-0067, HV1: every create and save keeps its version in the note log
 # for 30 days, and one a day after that. A spec about what collection,

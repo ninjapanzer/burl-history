@@ -37,7 +37,7 @@ The notes themselves and the code are never announced. Routers do not forward th
 
 When you click **Stop**, burl tells the network it has stopped, and other burls with the list open drop your notebook from it about a second later. Opening another notebook or quitting burl stops serving the same way. If burl stops without telling the network, for instance because it crashed, other lists mark it **not answering** within about 40 seconds instead.
 
-If your computer's address changes while burl serves, as when a laptop joins another Wi-Fi network or a dock, burl announces the new address within about 5 seconds, and other lists show your notebook at it. While your computer has no network, burl announces nothing, and starts again when the network returns. A computer on two networks at once, such as Wi-Fi and a dock, is announced on both, each at its address there, and a VPN does not take the announcement off your local network.
+If your computer's address changes while burl serves, as when a laptop joins another Wi-Fi network or a dock, burl announces the new address within about 5 seconds, and other lists show your notebook at it. While your computer has no network, burl announces nothing, and starts again when the network returns. A computer on two networks at once, such as Wi-Fi and a dock, is announced on both, each at its address there, and a VPN does not take the announcement off your local network. On a network with IPv6, burl also announces over IPv6, and a burl found only that way is listed at its IPv6 address.
 
 If the LAN box is unticked, or you never serve, burl announces nothing. No setting serves on the network without announcing. On a shared or public network, leave the LAN box unticked: the transfer is not encrypted, and ticking it also tells everyone on the network the notebook's name.
 
@@ -49,7 +49,7 @@ In the same panel, type the host's address and code and click **Pull**, then **F
 
 ![The Serve, pull or send panel with nothing typed yet. Under the address and code fields, the On this network list reads "next look in 12 s" beside a Look again button, and lists three rows: "burl on pauls-mbp (Qm9u)", "notes on nixos (ab12)" and "notes on nixos (c7E0)", each with its address and port 7373 below it and the tags LAN and unverified at the right.](img/serve-on-this-network.png)
 
-**On this network** lists the burls announcing on your network. It also lists each host you have pulled from before, if the host answers when burl tries it. A row such as "notes on nixos (ab12)" gives the notebook's file name, the computer's name, and the first four characters of its serve key's fingerprint. The line under it is the address and port. The list asks the network over and over while it is open, and each round of asking is called a look.
+**On this network** lists the burls announcing on your network. It also lists each host you have pulled from before, if the host answers when burl tries it. A row such as "notes on nixos (ab12)" gives the notebook's file name, the computer's name, and the first four characters of its serve key's fingerprint. The line under it is the address and port. An IPv6 address is in brackets, such as [fd97::2]:7373, and one that starts with fe80 ends with the name of the network connection it was heard on, which it can be reached only through. The list asks the network over and over while it is open, and each round of asking is called a look.
 
 The tags at the right say where a row came from, and whether it still answers:
 

@@ -296,6 +296,19 @@ module Burl
           nil, nil, nil, address, nil)
       end
 
+      # An IPv6 address record (plan 411 slice D4). A zone (`%eth0`) is
+      # this host's name for an interface and means nothing on the wire,
+      # so it is left off.
+      def self.aaaa(name : String, address : String, ttl : UInt32) : Record_
+        bare = address.partition('%').first
+        addr = (Socket::IPAddress.new(bare, 0).@addr rescue nil)
+        raise Refused.new("#{address.inspect} is not an IPv6 address") unless addr.is_a?(LibC::In6Addr)
+        six : LibC::In6Addr = addr
+        rdata = Slice.new(pointerof(six).as(UInt8*), 16).dup
+        Record_.new(name, TYPE_AAAA, CLASS_IN, true, ttl, rdata, nil,
+          nil, nil, nil, bare, nil)
+      end
+
       def self.question(name : String, type : UInt16, unicast : Bool = false) : Question
         Question.new(name, type, CLASS_IN, unicast)
       end

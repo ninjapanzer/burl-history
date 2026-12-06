@@ -88,6 +88,13 @@ module Burl
       # difference between an error somebody reads and a loop that never
       # receives anything.
       def open(bind_address : String = "0.0.0.0", port : Int32 = PORT) : Nil
+        @socket6 = open6(port) unless @interfaces6.empty?
+        # An interface with IPv6 and no IPv4 anywhere: nothing to join on
+        # IPv4, so announce over IPv6 alone.
+        if @interfaces.empty? && @socket6
+          announce
+          return
+        end
         socket = UDPSocket.new(Socket::Family::INET)
         socket.reuse_address = true
         # Both, and neither is optional: `SO_REUSEADDR` alone is not
@@ -116,11 +123,12 @@ module Burl
       # address, and a goodbye would withdraw that instance.
       def close(goodbye say_goodbye : Bool = true) : Nil
         @running = false
+        (goodbye rescue nil) if say_goodbye && (@socket || @socket6)
         if socket = @socket
-          (goodbye rescue nil) if say_goodbye
           socket.close
           @socket = nil
         end
+        close6
       end
 
       # An unsolicited response, which is how anything already browsing
@@ -128,10 +136,12 @@ module Burl
       # ask again.
       def announce : Nil
         each_interface { |advert| send(response_packet(advert, TTL)) }
+        announce6(TTL)
       end
 
       def goodbye : Nil
         each_interface { |advert| send(response_packet(advert, GOODBYE_TTL)) }
+        announce6(GOODBYE_TTL)
       end
 
       # Joins on every interface. One that refuses is logged and left
@@ -186,7 +196,8 @@ module Burl
       # one lost datagram does not hide a host for an hour.
       def start : Nil
         @running = true
-        spawn { run }
+        spawn { run6 } if @socket6
+        spawn { run } if @socket
         spawn do
           sleep ANNOUNCE_GAP
           announce if @running
@@ -254,7 +265,7 @@ module Burl
         log("could not answer #{from}: #{ex.message}")
       end
 
-      private def response_packet(advert : Advert, ttl : UInt32) : Message::Packet
+      protected def response_packet(advert : Advert, ttl : UInt32) : Message::Packet
         answers, additionals = advert.records(ttl)
         Message.response(answers, additionals)
       end

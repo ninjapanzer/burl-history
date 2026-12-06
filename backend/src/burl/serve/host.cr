@@ -418,7 +418,8 @@ module Burl
       # ephemeral one, which is what the specs use: a test that needs a
       # fixed port is a test that fails when somebody else is running one.
       def bind(address : String = DEFAULT_BIND, port : Int32 = 0) : Socket::IPAddress
-        bound = @server.bind_tcp(address, port)
+        # `::` is every address, IPv4 included (`TimedServer#bind_lan`).
+        bound = address == "::" ? @server.bind_lan(port) : @server.bind_tcp(address, port)
         @address = bound
         @advert = advert_for(bound)
         bound
@@ -461,6 +462,7 @@ module Burl
         make = @responder_for
         responder = make ? make.call(advert) : Discovery::Responder.new(advert, log: @log)
         responder.interfaces = @joined
+        responder.interfaces6 = @joined6
         begin
           responder.open
           responder.start
@@ -485,7 +487,7 @@ module Burl
       def base_url : String
         addr = @address
         raise "not bound yet" unless addr
-        "http://#{addr.address}:#{addr.port}"
+        "http://#{Discovery::Listing.url_host(addr.address)}:#{addr.port}"
       end
 
       # `path` without this host's mount, which is the route it names, or

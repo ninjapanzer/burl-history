@@ -127,7 +127,9 @@ describe "router set-lan" do
       Burl::Router::Settings.new.lan!(true)
       with_served(dir, nil) do |control|
         status = JSON.parse(control.call("status").to_json)
-        status["bind"].as_s.should eq("0.0.0.0")
+        # `::`, IPv4 and IPv6 on one socket (plan 411 slice D4), or
+        # `0.0.0.0` on a stack with IPv6 switched off.
+        ["::", "0.0.0.0"].should contain(status["bind"].as_s)
         status["all_interfaces"].as_bool.should be_true
         status["lan_saved"].as_bool.should be_true
       end

@@ -1746,7 +1746,7 @@ module Burl
         # What `burl-backend code` asks for the code (N4 part D).
         code_socket = Serve::CodeSocket.new(gate, File.realpath(positional[0]), address.port).start
 
-        stdout.puts "serving #{positional[0]} on http://#{address.address}:#{address.port}"
+        stdout.puts "serving #{positional[0]} on http://#{Burl::Discovery::Listing.url_host(address.address)}:#{address.port}"
         # What a fetch hands over beyond the notes (#420, #433), the
         # line after the address as plan 285's sheet 6 drew it, and only
         # when there is something to say.

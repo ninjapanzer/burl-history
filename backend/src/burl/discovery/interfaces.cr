@@ -18,6 +18,44 @@ module Burl
       end
     end
 
+    # One interface `ff02::fb` is joined on (plan 411 slice D4): its index,
+    # which IPv6 joins and sends by; the address announced on it; its
+    # link-local address, which its multicast leaves from; and its wider
+    # prefixes, for telling an asker on the link from one beyond it.
+    record Interface6, name : String, index : Int32, address : String, link_local : String?,
+      prefixes : Array({Bytes, Int32}) = [] of {Bytes, Int32} do
+      # An interface for a spec: `address` on a /64.
+      def self.at(address : String, name : String = "spec0", index : Int32 = 1) : Interface6
+        link = address.downcase.starts_with?("fe80") ? address : nil
+        new(name, index, address, link, link ? [] of {Bytes, Int32} : [{bytes(address), 64}])
+      end
+
+      # Whether an asker's address is on this interface: any link-local
+      # address heard on it, or an address inside one of its prefixes.
+      def on_link?(from : Socket::IPAddress) : Bool
+        return from.zone_id == index if from.link_local?
+        mine = Interface6.bytes(from.address)
+        prefixes.any? { |(network, length)| Interface6.same_prefix?(mine, network, length) }
+      end
+
+      def self.bytes(address : String) : Bytes
+        addr = Socket::IPAddress.new(address, 0).@addr
+        raise ArgumentError.new("#{address} is not IPv6") unless addr.is_a?(LibC::In6Addr)
+        # A variable of the struct's own type: `pointerof` on the union
+        # would point at its type tag, not the address.
+        six : LibC::In6Addr = addr
+        Slice.new(pointerof(six).as(UInt8*), 16).dup
+      end
+
+      def self.same_prefix?(a : Bytes, b : Bytes, length : Int32) : Bool
+        full, rest = length.divmod(8)
+        return false unless a[0, full] == b[0, full]
+        return true if rest == 0 || full >= 16
+        mask = (0xFF_u8 << (8 - rest)) & 0xFF_u8
+        (a[full] & mask) == (b[full] & mask)
+      end
+    end
+
     # Which interfaces discovery uses (plan 411 slice D3).
     #
     # Joining the group with no interface named lets the routing table
@@ -36,12 +74,67 @@ module Burl
       # An interface left out, and why, for the span that reports the choice.
       record Skipped, name : String, reason : String
 
-      record Choice, joined : Array(Interface), skipped : Array(Skipped)
+      # `joined6` is the IPv6 half (plan 411 slice D4): an interface with
+      # no IPv4 address can be in it, which is why it is a list of its own.
+      record Choice, joined : Array(Interface), skipped : Array(Skipped),
+        joined6 : Array(Interface6) = [] of Interface6
+
+      # One IPv6 entry from getifaddrs.
+      record Entry6, name : String, flags : UInt32, address : Socket::IPAddress, prefix : Int32
 
       # The interfaces to use, and those left out, from this host's
       # getifaddrs.
       def self.current : Choice
-        choose(entries)
+        v4 = choose(entries)
+        Choice.new(v4.joined, v4.skipped, choose6(entries6))
+      end
+
+      # The IPv6 rule: the same flags as IPv4's, and one address announced
+      # per interface, a unique-local or global one before link-local,
+      # because a link-local address is reachable only through the
+      # interface it is on.
+      def self.choose6(entries : Array(Entry6), index : Proc(String, Int32) = ->(name : String) { LibC.if_nametoindex(name).to_i }) : Array(Interface6)
+        entries.group_by(&.name).compact_map do |name, mine|
+          next if refusal(mine.first)
+          link = mine.find(&.address.link_local?)
+          wide = mine.reject(&.address.link_local?)
+          chosen = wide.first? || link
+          next unless chosen
+          number = index.call(name)
+          next unless number > 0
+          prefixes = wide.map { |e| {Interface6.bytes(e.address.address), e.prefix} }
+          Interface6.new(name, number, chosen.address.address, link.try(&.address.address), prefixes)
+        end
+      end
+
+      # This host's IPv6 entries, in getifaddrs' order.
+      def self.entries6 : Array(Entry6)
+        result = [] of Entry6
+        return result unless LibIfaddrs.getifaddrs(out head) == 0
+        begin
+          entry = head
+          while entry
+            ifa = entry.value
+            address = ifa.ifa_addr
+            if !address.null? && address.value.sa_family == LibC::AF_INET6
+              ip = Socket::IPAddress.from(address, sizeof(LibC::SockaddrIn6))
+              prefix = ifa.ifa_netmask.null? ? 128 : prefix_length(ifa.ifa_netmask)
+              result << Entry6.new(String.new(ifa.ifa_name), ifa.ifa_flags, ip, prefix)
+            end
+            entry = ifa.ifa_next
+          end
+        ensure
+          LibIfaddrs.freeifaddrs(head)
+        end
+        result
+      end
+
+      # Bits set in an IPv6 netmask. On darwin a mask can arrive trimmed
+      # (see `OnLink.ipv4_from`); missing bytes are zero.
+      private def self.prefix_length(mask : LibC::Sockaddr*) : Int32
+        length = {% if flag?(:darwin) %} mask.value.sa_len.to_i {% else %} sizeof(LibC::SockaddrIn6) {% end %}
+        bytes = Slice.new(mask.as(UInt8*), sizeof(LibC::SockaddrIn6))
+        (8...24).sum(0) { |i| i < length ? bytes[i].popcount.to_i : 0 }
       end
 
       # The rule. An interface is used when it is up, carries multicast,
@@ -66,7 +159,7 @@ module Burl
         Choice.new(joined, skipped)
       end
 
-      private def self.refusal(entry : Entry) : String?
+      private def self.refusal(entry : Entry | Entry6) : String?
         flags = entry.flags
         return "down" if flags & OnLink::IFF_UP == 0
         return "loopback" if flags & IFF_LOOPBACK != 0
@@ -107,6 +200,19 @@ module Burl
         request.imr_interface = in_addr(interface.address)
         option = join ? LibC::IP_ADD_MEMBERSHIP : LibC::IP_DROP_MEMBERSHIP
         if LibC.setsockopt(socket.fd, LibC::IPPROTO_IP, option, pointerof(request).as(Void*), sizeof(LibC::IpMreq)) != 0
+          raise Socket::Error.from_errno("#{join ? "joining" : "leaving"} #{group} on #{interface.name}")
+        end
+      end
+
+      # Joins or leaves `ff02::fb` on one interface, named by its index.
+      def self.membership6(socket : UDPSocket, group : String, interface : Interface6, join : Bool) : Nil
+        request = LibC::Ipv6Mreq.new
+        addr = Socket::IPAddress.new(group, 0).@addr
+        raise Socket::Error.new("#{group} is not IPv6") unless addr.is_a?(LibC::In6Addr)
+        request.ipv6mr_multiaddr = addr
+        request.ipv6mr_interface = interface.index.to_u32
+        option = join ? LibC::IPV6_JOIN_GROUP : LibC::IPV6_LEAVE_GROUP
+        if LibC.setsockopt(socket.fd, LibC::IPPROTO_IPV6, option, pointerof(request).as(Void*), sizeof(LibC::Ipv6Mreq)) != 0
           raise Socket::Error.from_errno("#{join ? "joining" : "leaving"} #{group} on #{interface.name}")
         end
       end

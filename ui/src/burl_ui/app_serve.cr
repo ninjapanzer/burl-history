@@ -389,7 +389,7 @@ module Burl
         @serve_error = nil
         begin
           host = serve_host_for(Burl::Serve::Gate.new, Burl::Serve::HostKey.load)
-          bind = @serve_lan ? "0.0.0.0" : Burl::Serve::Host::DEFAULT_BIND
+          bind = @serve_lan ? "::" : Burl::Serve::Host::DEFAULT_BIND
           host.bind(bind, Burl::Serve::Host::DEFAULT_PORT)
           spawn { host.listen }
           @serve_host = host

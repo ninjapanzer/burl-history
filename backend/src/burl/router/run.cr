@@ -49,7 +49,7 @@ module Burl
         # (`Serve::TimedServer`, READTIMEOUT).
         server = Serve::TimedServer.new(read_timeout, ->(context : HTTP::Server::Context) { hosts.call(context); nil })
         address = begin
-          server.bind_tcp(bind, port)
+          bind == "::" ? server.bind_lan(port) : server.bind_tcp(bind, port)
         rescue ex : Socket::BindError
           service.close
           hosts.close
@@ -92,7 +92,7 @@ module Burl
                      signals : Bool = true, print_code : Bool = false) : Int32
         # An explicit bind wins; with none, the saved LAN choice picks every
         # interface, and the default is loopback (ADR-0034 §6).
-        bind ||= service.lan_saved? ? "0.0.0.0" : DEFAULT_BIND
+        bind ||= service.lan_saved? ? "::" : DEFAULT_BIND
         stopped = Channel(Nil).new(1)
         ask = -> {
           select
@@ -143,7 +143,7 @@ module Burl
       end
 
       private def self.announce(address : Socket::IPAddress, service : Service, stdout : IO) : Nil
-        stdout.puts "router on http://#{address.address}:#{address.port}, control socket #{service.socket_path}"
+        stdout.puts "router on http://#{Discovery::Listing.url_host(address.address)}:#{address.port}, control socket #{service.socket_path}"
         unless address.loopback?
           stdout.puts "this is reachable from the network; the transfer is not encrypted"
         end

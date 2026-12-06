@@ -253,7 +253,9 @@ assistant: *burl-mcp*(1) offers no tool that merges or resolves.
 	needs to reach this database (ADR-0034). Listens on port 7373
 	unless *--port* names another, and binds 127.0.0.1 unless *--bind*
 	names something else -- reaching the LAN is a second,
-	explicit decision. Serves read-only unless *--receive=true*, which
+	explicit decision. *--bind=::* listens on every IPv4 and IPv6
+	address, as the Serve panel's LAN box and *router lan on* do;
+	*--bind=0.0.0.0* listens on IPv4 alone. Serves read-only unless *--receive=true*, which
 	also lets other devices post a *.burl* back (one holding the code,
 	or one paired with this host), to be merged into _PATH_. The host's key lives in *serve_host_key* (see
 	FILES) and outlives the session; its fingerprint is what a client
@@ -311,12 +313,12 @@ assistant: *burl-mcp*(1) offers no tool that merges or resolves.
 
 	*serve* writes "burl-serve: advertising" and the address to stderr
 	when the announcement starts, or "burl-serve: not advertising:" and
-	the reason when it cannot. With *--bind=0.0.0.0* and no multicast
+	the reason when it cannot. With *--bind=::* or *--bind=0.0.0.0* and no multicast
 	route when it starts, it announces nothing and prints neither line
 	until a route appears. In every case
 	it keeps serving, and clients can still type the address.
 
-	With *--bind=0.0.0.0*, *serve* checks every 5 seconds which address
+	With *--bind=::* or *--bind=0.0.0.0*, *serve* checks every 5 seconds which address
 	it would announce. When that address changes, as on another Wi-Fi
 	network or a dock, it writes "burl-serve: address changed from" the
 	old address, or "none", "to" the new one, and announces the new

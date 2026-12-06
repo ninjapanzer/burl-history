@@ -70,7 +70,12 @@ module Burl
       # Binds and joins. Raises `Socket::Error` when this stack has no
       # multicast route (ENODEV on the join), which the caller reports as
       # "no route" rather than as a failure.
+      #
+      # IPv6 opens first (`browser_ipv6.cr`); when it is up, an IPv4 half
+      # that will not join is logged and left out, so a network with
+      # IPv6 alone is still asked.
       def open : Nil
+        open6 if Browser.multicast?(@group)
         socket = UDPSocket.new(Socket::Family::INET)
         socket.reuse_address = true
         # Beside a responder in this process or another, and beside Avahi.
@@ -86,9 +91,12 @@ module Burl
           socket.multicast_hops = 1
         rescue ex
           socket.close
-          raise ex
+          raise ex unless @socket6
+          log("not listening over IPv4: #{ex.message}")
+          socket = nil
         end
         @socket = socket
+        start_inbox if @socket6
       end
 
       # 224.0.0.0/4, or ff00::/8 for an IPv6 browser (plan 411, gap G, not
@@ -103,6 +111,7 @@ module Burl
       # question went out from.
       @joined = [] of Interface
       @sources = [] of String
+      @unheard = Set(Socket::Family).new
       @reported = false
 
       # Joins on every interface, or as the routing table picks when there
@@ -134,7 +143,7 @@ module Burl
       end
 
       def open? : Bool
-        !@socket.nil?
+        !@socket.nil? || !@socket6.nil?
       end
 
       def close : Nil
@@ -142,28 +151,23 @@ module Burl
           @socket = nil
           socket.close
         end
+        close6
       end
 
       # Sends one question to the group. Returns false, sending nothing,
       # when there is no route.
       def ask : Bool
         socket = @socket
-        return false unless socket
+        return false unless socket || @socket6
         @heard_self = false
         bytes = Message.encode(Message.query([Message.question(Discovery.service_name, Message::TYPE_PTR)]))
         @asked = bytes
-        rejoin(socket) if Browser.multicast?(@group) && !@joined.empty?
-        return ask_routed(socket, bytes) if @joined.empty?
-        # Once out of each interface, so every network this computer is
-        # on hears it; each copy loops back from its own address.
-        @sources = @joined.compact_map do |interface|
-          socket.multicast_interface(Socket::IPAddress.new(interface.address, 0))
-          socket.send(bytes, to: Socket::IPAddress.new(@group, @port))
-          interface.address
-        rescue ex : Socket::Error
-          log("could not ask on #{interface.name}: #{ex.message}")
-          nil
-        end
+        sources = socket ? ask4(socket, bytes) : [] of String
+        @sources = sources + ask6(bytes)
+        # Heard only once its copy is back over every family it went out on:
+        # a firewall that drops mDNS over one of them is still a firewall
+        # dropping it (netns arms 5 and 6, which drop IPv4 alone).
+        @unheard = @sources.map { |s| s.includes?(':') ? Socket::Family::INET6 : Socket::Family::INET }.to_set
         @source = @sources.first?
         !@source.nil?
       rescue Socket::Error
@@ -173,20 +177,33 @@ module Burl
         false
       end
 
+      # The IPv4 half of a question; the addresses it went out from.
+      private def ask4(socket : UDPSocket, bytes : Bytes) : Array(String)
+        rejoin(socket) if Browser.multicast?(@group) && !@joined.empty?
+        return ask_routed(socket, bytes) if @joined.empty?
+        # Once out of each interface, so every network this computer is
+        # on hears it; each copy loops back from its own address.
+        @joined.compact_map do |interface|
+          socket.multicast_interface(Socket::IPAddress.new(interface.address, 0))
+          socket.send(bytes, to: Socket::IPAddress.new(@group, @port))
+          interface.address
+        rescue ex : Socket::Error
+          log("could not ask on #{interface.name}: #{ex.message}")
+          nil
+        end
+      end
+
       # One question as the routing table sends it, from the address it
       # picks; false, sending nothing, when there is no route.
-      private def ask_routed(socket : UDPSocket, bytes : Bytes) : Bool
+      private def ask_routed(socket : UDPSocket, bytes : Bytes) : Array(String)
         source = Discovery.source_address(@group, @port)
-        @source = source
-        @sources = source ? [source] : [] of String
-        return false unless source
+        return [] of String unless source
         socket.send(bytes, to: Socket::IPAddress.new(@group, @port))
-        true
+        [source]
       rescue Socket::Error
         # Also a socket `#close` shut between taking it and sending: that
         # send fails EBADF (measured 2026-10-16, Crystal 1.21.0).
-        @source = nil
-        false
+        [] of String
       end
 
       # Whether the looped-back copy of the last question has come back.
@@ -198,24 +215,31 @@ module Burl
       # or nil for a timeout, a refusal, our own question or anything that
       # is not about `_burl._tcp`. Raises `IO::Error` once closed.
       def receive(timeout : Time::Span) : Heard?
-        socket = @socket
-        raise IO::Error.new("the browser is closed") unless socket
-        socket.read_timeout = timeout
-        buffer = Bytes.new(Message::MAX_PACKET)
-        begin
-          size, from = socket.receive(buffer)
-        rescue IO::TimeoutError
-          return nil
+        if inbox = @inbox
+          got = receive_inbox(inbox, timeout)
+          return nil unless got
+          bytes, from = got
+        else
+          socket = @socket
+          raise IO::Error.new("the browser is closed") unless socket
+          socket.read_timeout = timeout
+          buffer = Bytes.new(Message::MAX_PACKET)
+          begin
+            size, from = socket.receive(buffer)
+          rescue IO::TimeoutError
+            return nil
+          end
+          bytes = buffer[0, size]
         end
         @packets += 1
-        bytes = buffer[0, size]
         if (asked = @asked) && bytes == asked && @sources.includes?(from.address)
-          @heard_self = true
+          @unheard.delete(from.family)
+          @heard_self = @unheard.empty?
           return nil
         end
         begin
           advert = Advert.from_packet?(Message.decode(bytes))
-          advert ? Heard.new(advert, from) : nil
+          advert ? Heard.new(zoned(advert, from), from) : nil
         rescue ex : Refused
           # Counted and dropped: a browser anybody on the segment could
           # stop with a bad packet is not a browser.

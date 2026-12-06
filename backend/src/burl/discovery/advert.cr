@@ -146,7 +146,7 @@ module Burl
         # An address if there is one, because `<host>.local` needs an
         # mDNS resolver the client may not have -- the whole point of the
         # A record riding along in the additional section.
-        "http://#{@addresses.first? || @host}:#{@port}#{@path}"
+        "http://#{Listing.url_host(@addresses.first? || @host)}:#{@port}#{@path}"
       end
 
       def withdrawn? : Bool
@@ -156,8 +156,12 @@ module Burl
       # The same advert at another address: what a responder announces on
       # each interface, which names that interface's own address (RFC 6762
       # §15).
-      def at(address : String) : Advert
-        Advert.new(@instance, @host, @port, [address], @display_name, @fingerprint, @path, @ttl)
+      def at(*addresses : String) : Advert
+        Advert.new(@instance, @host, @port, addresses.to_a, @display_name, @fingerprint, @path, @ttl)
+      end
+
+      def with_addresses(addresses : Array(String)) : Advert
+        Advert.new(@instance, @host, @port, addresses, @display_name, @fingerprint, @path, @ttl)
       end
 
       # What a served notebook publishes. The instance is
@@ -208,7 +212,9 @@ module Burl
           Message.srv(service_instance, @host, @port, ttl),
           Message.txt(service_instance, txt_strings, ttl),
         ]
-        @addresses.each { |address| additionals << Message.a(@host, address, ttl) }
+        @addresses.each do |address|
+          additionals << (address.includes?(':') ? Message.aaaa(@host, address, ttl) : Message.a(@host, address, ttl))
+        end
         {answers, additionals}
       end
 
@@ -262,9 +268,11 @@ module Burl
           raise Refused.new("#{instance_name.inspect} speaks #{KEY_VERSION}=#{version.inspect}, and this build reads #{TXT_VERSION}")
         end
 
-        addresses = packet.records.compact_map do |rr|
-          rr.address if rr.type == Message::TYPE_A && Name.equal?(rr.name, target)
-        end
+        # IPv4 first, so a host heard both ways is listed at its IPv4
+        # address, as the frame disc6-ipv6-rows draws it.
+        named = packet.records.select { |rr| Name.equal?(rr.name, target) }
+        addresses = named.compact_map { |rr| rr.address if rr.type == Message::TYPE_A } +
+                    named.compact_map { |rr| compressed(rr.address) if rr.type == Message::TYPE_AAAA }
 
         new(
           instance: Name.labels(instance_name).first,
@@ -276,6 +284,15 @@ module Burl
           path: pairs[KEY_PATH]?,
           ttl: ptr.ttl,
         )
+      end
+
+      # The AAAA decoder writes all eight groups; a row shows the short
+      # form (RFC 5952), as `ip` and every browser do.
+      private def self.compressed(address : String?) : String?
+        return nil unless address
+        Socket::IPAddress.new(address, 0).address
+      rescue Socket::Error
+        nil
       end
 
       # RFC 6763 §6.4, and the three rules in it that a naive `split("=")`

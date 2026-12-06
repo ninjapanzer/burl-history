@@ -656,7 +656,7 @@ module Burl
       # transfer's progress, the last answer or the name's age applies.
       private def disc_detail(r : Burl::Discovery::Listing::Row, moving : String?,
                               snap : Burl::Discovery::Listing::Snapshot) : String
-        base = "#{r.address}:#{r.port}"
+        base = "#{Burl::Discovery::Listing.url_host(r.address)}:#{r.port}"
         if moving == "sending"
           "#{base} · #{send_row_detail}"
         elsif moving && @pull_rebuilding

@@ -13,6 +13,13 @@ module Burl
       # The panel re-asks this often while it stays open (frame 03a).
       REASK = 15.seconds
 
+      # An address as a URL's host: an IPv6 one in brackets, its zone
+      # (`%eth0`, a link-local address's interface) kept as written, as a
+      # person types it and as `fetch` takes it (plan 411 slice D4).
+      def self.url_host(address : String) : String
+        address.includes?(':') ? "[#{address}]" : address
+      end
+
       # A row is "not answering" after this many looks in a row with no
       # answer (frame 06).
       MISSES_BEFORE_QUIET = 2
@@ -83,7 +90,7 @@ module Burl
 
         # What the Pull field is filled with when the row is clicked.
         def base_url : String
-          "http://#{@address}:#{@port}#{@path}"
+          "http://#{Listing.url_host(@address)}:#{@port}#{@path}"
         end
 
         # The `(ab12)` after the name: the first four characters after

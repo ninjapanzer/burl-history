@@ -110,7 +110,9 @@ require "./discovery/message"
 require "./discovery/advert"
 require "./discovery/on_link"
 require "./discovery/responder"
+require "./discovery/responder_ipv6"
 require "./discovery/browser"
+require "./discovery/browser_ipv6"
 require "./discovery/listing"
 require "./discovery/lister"
 
@@ -127,6 +129,8 @@ module Burl
     # required not to forward, which is the whole reason mDNS is a LAN
     # mechanism and not an internet one.
     GROUP_V4 = "224.0.0.251"
+    # Its IPv6 group, link-local by its ff02 scope (plan 411 slice D4).
+    GROUP_V6 = "ff02::fb"
     PORT     = 5353
 
     # ADR-0034 §8 reserved this, and reserving it is what makes this file

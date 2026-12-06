@@ -20,6 +20,11 @@ module Burl
       MAC  = L::Row.new("burl on pauls-mbp", "pauls-mbp", "192.168.1.23", 7373_u16, L::Sources::Lan, fp("Qm9u"), last_answered: AT)
       AB12 = L::Row.new("notes on nixos", "nixos", "192.168.1.40", 7373_u16, L::Sources::Lan, fp("ab12"), last_answered: AT)
       C7E0 = L::Row.new("notes on nixos", "nixos", "192.168.1.57", 7373_u16, L::Sources::Lan, fp("c7E0"), last_answered: AT)
+      # Frame disc6-ipv6-rows (plan 411 slice D4, REVIEW 2230 item 1): a host
+      # found only over IPv6, then one with only a link-local address, named
+      # with the interface it was heard on.
+      V6   = L::Row.new("notes on nixos", "nixos", "fd97::2", 7373_u16, L::Sources::Lan, fp("ab12"), last_answered: AT)
+      V6LL = L::Row.new("notes on lab-pi", "lab-pi", "fe80::41:1e16:ad51:ac0e%wlp0s20f3", 7373_u16, L::Sources::Lan, fp("c7E0"), last_answered: AT)
 
       def self.snapshot(name : String) : L::Snapshot?
         looked = AT - 3.seconds
@@ -40,6 +45,8 @@ module Burl
           L::Snapshot.new(L::State::Nothing, looked_at: looked, taken_at: AT)
         when "lan"
           L::Snapshot.new(L::State::Listed, [MAC, AB12, C7E0], looked_at: looked, taken_at: AT)
+        when "lan-ipv6"
+          L::Snapshot.new(L::State::Listed, [MAC, V6, V6LL], looked_at: looked, taken_at: AT)
         when "recent"
           L::Snapshot.new(L::State::NoRoute, [
             L::Row.new("burl on pauls-mbp", "pauls-mbp", "192.168.1.23", 7373_u16, L::Sources::Recent, fp("Qm9u"),

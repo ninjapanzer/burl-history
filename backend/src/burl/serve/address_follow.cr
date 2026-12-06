@@ -18,6 +18,9 @@ module Burl
       # on (plan 411 slice D3).
       @followed : String? = nil
       @joined = [] of Discovery::Interface
+      # Only for a serve bound to `::`, the one an IPv6 address reaches
+      # (plan 411 slice D4).
+      @joined6 = [] of Discovery::Interface6
 
       # For a host a router mounts, which never binds: the router tells it
       # what it bound, and it advertises as `listen` would, at its own
@@ -61,17 +64,19 @@ module Burl
         return unless bound && bound.unspecified?
         was = @followed
         choice = @interfaces.call
-        now = Host.addresses_of(choice.joined)
+        six = bound.family.inet6? ? choice.joined6 : [] of Discovery::Interface6
+        now = Host.addresses_of(choice.joined, six)
         return if now == was
         report(choice)
         @followed = now
         @joined = choice.joined
+        @joined6 = six
         if responder = @responder
           @responder = nil
           responder.close(goodbye: now.nil?)
         end
-        first = choice.joined.first?
-        @advert = first ? advert_at(first.address, bound.port) : nil
+        first = choice.joined.first?.try(&.address) || six.first?.try(&.address)
+        @advert = first ? advert_at(first, bound.port) : nil
         if now
           log("address changed from #{was || "none"} to #{now}")
           advertise
@@ -82,8 +87,10 @@ module Burl
 
       # The addresses of the interfaces in use, as the log names them, or
       # nil for none.
-      def self.addresses_of(interfaces : Array(Discovery::Interface)) : String?
-        interfaces.empty? ? nil : interfaces.map(&.address).join(", ")
+      def self.addresses_of(interfaces : Array(Discovery::Interface),
+                            interfaces6 : Array(Discovery::Interface6) = [] of Discovery::Interface6) : String?
+        all = interfaces.map(&.address) + interfaces6.map(&.address)
+        all.empty? ? nil : all.join(", ")
       end
 
       # The routed address is what announcing on one interface, as
@@ -99,9 +106,11 @@ module Burl
           choice = @interfaces.call
           report(choice)
           @joined = choice.joined
-          @followed = Host.addresses_of(@joined)
-          return nil unless first = @joined.first?
-          address = first.address
+          @joined6 = bound.family.inet6? ? choice.joined6 : [] of Discovery::Interface6
+          @followed = Host.addresses_of(@joined, @joined6)
+          first = @joined.first?.try(&.address) || @joined6.first?.try(&.address)
+          return nil unless first
+          address = first
         end
         advert_at(address, bound.port)
       end

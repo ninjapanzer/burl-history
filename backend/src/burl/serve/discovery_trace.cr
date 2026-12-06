@@ -21,6 +21,10 @@ module Burl
         }
         attributes["burl.discovery.joined"] = choice.joined.map(&.name.as(Burl::OTel::AttributeValue))
         attributes["burl.discovery.skipped"] = choice.skipped.map { |s| "#{s.name}: #{s.reason}".as(Burl::OTel::AttributeValue) }
+        # The IPv6 half (plan 411 slice D4): which interfaces have IPv6, and
+        # how many announce only a link-local address.
+        attributes["burl.discovery.joined_v6"] = choice.joined6.map(&.name.as(Burl::OTel::AttributeValue))
+        attributes["burl.discovery.v6_link_local_only"] = choice.joined6.count { |i| i.address == i.link_local }
         routed_interface = routed && choice.joined.find { |i| i.address == routed }
         attributes["burl.discovery.routed_joined"] = !routed_interface.nil?
         attributes["burl.discovery.routed_would_miss"] = choice.joined.size - (routed_interface ? 1 : 0)

@@ -4,4 +4,4 @@
 # script with Cancel, so the question's words are gone.
 mode Tree
 format_move
-footer_file older.burl was not opened, and stays in format 38.
+footer_file older.burl was not opened, and stays in format {format-1}.

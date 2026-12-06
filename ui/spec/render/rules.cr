@@ -668,6 +668,9 @@ class Manifest
   # (plan 1507, DEVICON): its title, then each paragraph. Empty when it is
   # not open.
   getter format_move : Array(String)
+  # The format the build writes (`Migrate::CURRENT_VERSION`), for the
+  # `{format}` and `{format-1}` placeholders `#with_formats` fills in.
+  getter build_format : Int64
   # Find-as-you-type's model side: the query the results were run
   # against, the scope chip they ran under, and how many hits came back.
   # A manifest that predates find reads as "no query, all scope, no
@@ -1202,6 +1205,7 @@ class Manifest
     held = j["held_forks"]?
     @held_forks_rows = held.try(&.["rows"]?.try(&.as_a.map(&.as_s))) || [] of String
     @held_forks_confirm = held.try(&.["confirm"]?.try(&.as_s?)) || ""
+    @build_format = j["build_format"]?.try(&.as_i64) || 0_i64
     move = j["format_move"]?
     @format_move = move ? [move["title"].as_s] + move["paragraphs"].as_a.map(&.as_s) : [] of String
     preview = j["merge_preview"]?
@@ -1598,6 +1602,13 @@ class Rules
   @covered_by_design = [] of {String, String, Int32, String}
 
   def initialize(@manifest : Manifest, @frame : Frame)
+  end
+
+  # A rule's text with `{format}` and `{format-1}` read off the build
+  # (`build_format` in the manifest), so a rule about the format a notebook
+  # moves to is not edited at every migration (plan 1507, DEVICON).
+  def with_formats(text : String) : String
+    text.gsub("{format-1}", (@manifest.build_format - 1).to_s).gsub("{format}", @manifest.build_format.to_s)
   end
 
   def check(description : String, &block : -> Bool)
@@ -5730,7 +5741,7 @@ class Rules
         # particular *state* rather than merely some text of about the
         # right width: `writing 20.0 KB...` and `saved 14:32` are two
         # frames apart and a golden alone cannot say which one it caught.
-        footer_want = line.split(' ', 2)[1]? || ""
+        footer_want = with_formats(line.split(' ', 2)[1]? || "")
         got = case parts[0]
               when "footer_file" then @manifest.footer_file
               when "footer_save" then @manifest.footer_save
@@ -6367,7 +6378,7 @@ class Rules
       when "format_move"
         # `format_move <title> | <paragraph> | ...`: burl dev's question as
         # drawn; a bare `format_move` says it is not open.
-        move_want = (line.split(' ', 2)[1]? || "").split(" | ").reject(&.empty?)
+        move_want = with_formats(line.split(' ', 2)[1]? || "").split(" | ").reject(&.empty?)
         check "format_move: expected #{move_want.inspect}, got #{@manifest.format_move.inspect}" do
           @manifest.format_move == move_want
         end

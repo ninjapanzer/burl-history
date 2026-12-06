@@ -571,7 +571,7 @@ hold_lock = Burl::UI::HoldLock.from_env
 # burl dev (plan 1507, DEVICON) starts on an untitled notebook instead of
 # moving a file in an older format to its own, and asks first, below.
 # Everything between here and the question sees a launch with no path.
-if Burl::UI::DEV && (asked = path) && Burl::UI::App.format_behind(asked)
+if (asked = path) && Burl::UI::App.launch_asks?(asked)
   format_move_path, path = asked, nil
 end
 initial_db = begin

@@ -42,6 +42,11 @@ module Burl
       @format_move : FormatMoveAsk? = nil
       # Paths agreed to, each only while its open runs again.
       @format_move_agreed = Set(String).new
+      # Whether this window asks at all: burl dev does and burl does not
+      # (`DEV`, baked in at compile time). A property so a spec, which is
+      # never built as burl dev, can ask the question of a real file and
+      # prove what Cancel leaves on disk (format_move_spec.cr).
+      property? asks_before_format_move : Bool = DEV
 
       private def format_move_actions : Hash(String, Proc(Nil))
         verb_table({
@@ -73,8 +78,15 @@ module Burl
       # now, and then `resume` runs if the person agrees. Always false in
       # burl, and for a path agreed to, whose open is the one running again.
       def format_move_asks?(path : String, &resume : -> Nil) : Bool
-        return false unless DEV
+        return false unless asks_before_format_move?
         ask_format_move?(path, resume)
+      end
+
+      # Does a launch with `path` start untitled and ask, rather than open it?
+      # Only in burl dev (`asks`), and only for a file behind this build.
+      # `ui.cr` decides with this before it opens anything.
+      def self.launch_asks?(path : String?, asks : Bool = DEV) : Bool
+        asks && !path.nil? && !format_behind(path).nil?
       end
 
       # The launch's open of a notebook behind this build: burl dev starts

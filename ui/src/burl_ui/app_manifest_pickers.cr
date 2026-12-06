@@ -98,6 +98,9 @@ module Burl
         end
         # Plan 1507, DEVICON: burl dev's question, as drawn.
         format_move_manifest(j) if @mode == Mode::FormatMove
+        # The format this build writes, so a rule can name it and the one
+        # before it without a number that the next migration makes wrong.
+        j.field "build_format", Burl::Migrate::CURRENT_VERSION
         merge_preview_manifest(j)
         j.field "link_picker" do
           j.object do

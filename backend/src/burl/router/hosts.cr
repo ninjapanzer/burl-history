@@ -71,7 +71,7 @@ module Burl
         database = Database.open(notebook.path)
         begin
           notebook_id = Identity::Link.notebook_of(database.db)
-          gate = Serve::Gate.new
+          gate = Serve::Gate.new(who: "router")
           host = Serve::Host.new(database, gate, log: @log, host_key: @host_key,
             # A pair request waits here until `router accept` (or the
             # window) answers it over the control socket, which is where

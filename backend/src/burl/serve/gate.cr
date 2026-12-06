@@ -3,6 +3,7 @@ require "openssl/hmac"
 require "crypto/subtle"
 require "random/secure"
 require "../totp"
+require "../trace"
 
 module Burl
   module Serve
@@ -57,12 +58,17 @@ module Burl
       getter secret : Bytes
       getter max_attempts : Int32
       getter session_idle : Time::Span
+      # Which server this gate answers for, "serve" or "router", on each
+      # sign-in span. Never the notebook it serves: a name is content
+      # (ADR-0044 §3).
+      getter who : String
 
       # `clock` is read for session times only. The code's own times are
       # the `at` arguments below, as before. A spec passes a clock it can
       # move.
       def initialize(@secret : Bytes = Totp.secret, @max_attempts : Int32 = MAX_ATTEMPTS,
-                     @session_idle : Time::Span = SESSION_IDLE, @clock : Proc(Time) = -> { Time.utc })
+                     @session_idle : Time::Span = SESSION_IDLE, @clock : Proc(Time) = -> { Time.utc },
+                     @who : String = "serve")
         @failures = Hash(Int64, Int32).new(0)
         # A live session's nonce => when it was last seen.
         @session_seen = {} of String => Time
@@ -88,22 +94,30 @@ module Burl
 
       def admit(code : String?, at : Time = Time.utc) : Verdict
         step = Totp.counter_at(at)
+        verdict, name, failures = decide(code, step, at)
+        report(name, {"burl.signin.failures" => failures.to_i64})
+        verdict
+      end
+
+      # `#admit`'s answer, the span's name for it, and the step's failures
+      # after it.
+      private def decide(code : String?, step : Int64, at : Time) : {Verdict, String, Int32}
         @mutex.synchronize do
           forget_steps_before(step - Totp::SKEW_STEPS - 1)
-          return Verdict::Throttled if @failures[step] >= @max_attempts
+          return {Verdict::Throttled, "code_throttled", @failures[step]} if @failures[step] >= @max_attempts
 
           # A request that carries no code is not a guess: it can never be
           # admitted, so counting it defends nothing, and it would let any
           # stranger spend the step's attempts and lock the right code out
           # (security pass 1, S1). burl's own Serve panel sends such a
           # request to every recent host on each look.
-          return Verdict::Denied unless code
+          return {Verdict::Denied, "code_missing", @failures[step]} unless code
 
           if Totp.valid?(@secret, code, at: at)
-            Verdict::Admitted
+            {Verdict::Admitted, "code_admitted", @failures[step]}
           else
             @failures[step] += 1
-            Verdict::Denied
+            {Verdict::Denied, "code_denied", @failures[step]}
           end
         end
       end
@@ -144,10 +158,13 @@ module Burl
       def mint_session : String
         nonce = Random::Secure.hex(16)
         now = @clock.call
-        @mutex.synchronize do
+        held = @mutex.synchronize do
           @session_seen.reject! { |_, seen| now - seen > @session_idle }
           @session_seen[nonce] = now
+          @session_seen.size
         end
+        report("session_started", {"burl.signin.sessions_held" => held.to_i64,
+                                   "burl.signin.idle_limit_s"  => @session_idle.total_seconds.to_i64})
         "#{nonce}.#{session_mac(nonce)}"
       end
 
@@ -162,20 +179,32 @@ module Burl
       # already applies to a *correct* code -- the client that holds a
       # cookie already paid for it once, at the code prompt.
       def valid_session?(token : String?) : Bool
-        return false unless token
+        name, idle = session_verdict(token)
+        numbers = {"burl.signin.idle_limit_s" => @session_idle.total_seconds.to_i64}
+        # How idle the session was, when the gate knew it: the number the
+        # limit decided on.
+        numbers["burl.signin.idle_s"] = idle.total_seconds.to_i64 if idle # rule:signinidle
+        report(name, numbers)
+        name == "session_held"
+      end
+
+      # `#valid_session?`'s verdict, as its span names it, and how long
+      # the session had been idle when the gate knew it.
+      private def session_verdict(token : String?) : {String, Time::Span?}
+        return {"session_missing", nil} unless token
         nonce, sep, mac = token.partition('.')
-        return false if sep.empty? || nonce.empty? || mac.empty?
-        return false unless Crypto::Subtle.constant_time_compare(mac, session_mac(nonce))
+        return {"session_forged", nil} if sep.empty? || nonce.empty? || mac.empty?
+        return {"session_forged", nil} unless Crypto::Subtle.constant_time_compare(mac, session_mac(nonce))
         now = @clock.call
         @mutex.synchronize do
           seen = @session_seen[nonce]?
-          return false unless seen
+          return {"session_unknown", nil} unless seen
           if now - seen > @session_idle
             @session_seen.delete(nonce)
-            return false
+            return {"session_expired", now - seen}
           end
           @session_seen[nonce] = now
-          true
+          {"session_held", now - seen}
         end
       end
 
@@ -183,6 +212,18 @@ module Burl
       # the spec that checks idle ones are dropped.
       def sessions_held : Int32
         @mutex.synchronize { @session_seen.size }
+      end
+
+      # One sign-in decision as a `burl.serve.signin` span (SIGNINSPANS,
+      # plan 411): its verdict, this gate's `who`, and the numbers that
+      # decided it. Never the code, the token or the secret (ADR-0044 §3).
+      private def report(verdict : String, numbers : Hash(String, Int64)) : Nil
+        attributes = Burl::OTel::Attributes{
+          "burl.signin.verdict" => verdict,
+          "burl.signin.who"     => @who,
+        }
+        numbers.each { |key, value| attributes[key] = value }
+        Trace.tracer.span("burl.serve.signin", attributes) { }
       end
 
       private def session_mac(nonce : String) : String

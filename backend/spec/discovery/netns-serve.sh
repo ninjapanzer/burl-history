@@ -43,6 +43,10 @@
 #      still lists B at its own. 10b puts a full-tunnel VPN on B's default
 #      route, so the group routes into the tunnel, and A and D still list
 #      B; 10c has B still list A behind it (plan 411 slice D3).
+#  11. IPv6 only: with no IPv4 address on A or B, A lists B at B's
+#      unique-local address and pulls from it with the code; 11b does the
+#      same with only link-local addresses, the row naming the interface
+#      A heard B on (plan 411 slice D4).
 #
 # Run by `checks.burl-discovery-netns` and by `just discovery397`. It
 # refuses rather than skips when the namespaces are unavailable, for the
@@ -481,7 +485,43 @@ watch_b 6 >"$OUT/10c-b.txt"
 check "10c with the VPN on B's default route, B lists A at its LAN address" grep -q 'http://10.97.0.1:7373 sources=Lan' "$OUT/10c-b.txt"
 stop "$a_pid"
 
-for f in "$OUT"/[0-9]-*.txt "$OUT"/10*-*.txt; do echo "--- $(basename "$f")"; cat "$f"; done
+# 11. IPv6 only. A and B lose every IPv4 address, and the VPN goes, so
+# the link between them carries IPv6 alone: first a unique-local address
+# each, then only the link-local address every interface has. B serves on
+# `::`, as a ticked LAN box does. A lists B at B's IPv6 address, the
+# link-local one with the interface A heard it on, and pulls from it with
+# the code (plan 411 slice D4, frame disc6-ipv6-rows).
+inb ip link del wg-vpn || exit 1
+ip -4 addr flush dev veth-a && ip -4 addr flush dev veth-ac || exit 1
+inb ip -4 addr flush dev veth-b && inb ip -4 addr flush dev veth-bd || exit 1
+ip -6 addr add fd97::1/64 dev veth-a nodad || exit 1
+inb ip -6 addr add fd97::2/64 dev veth-b nodad || exit 1
+check "11 setup: neither A nor B has an IPv4 address on its link" bash -c \
+  "! ip -4 -o addr show dev veth-a | grep -q inet && ! nsenter --net=/proc/$bpid/ns/net --preserve-credentials ip -4 -o addr show dev veth-b | grep -q inet"
+serve b "$OUT/11-b-serve.log" --bind=:: || exit 1
+b_pid=$last_pid
+code="$(sed -n 's/^code \([0-9]*\).*/\1/p' "$OUT/11-b-serve.log" | tail -n 1)"
+watch_a 6 >"$OUT/11-a.txt"
+check "11 A lists B at its unique-local IPv6 address" grep -q 'http://\[fd97::2\]:7373 sources=Lan' "$OUT/11-a.txt"
+XDG_CONFIG_HOME="$OUT/a/config" "$BACKEND" fetch 'http://[fd97::2]:7373' "$OUT/a/pulled-v6.burl" --code="$code" \
+  >"$OUT/11-a-fetch.log" 2>&1
+check "11 and pulls from it with the code" grep -q 'sha256 verified' "$OUT/11-a-fetch.log"
+
+# 11b. Only link-local is left. The address needs the interface it is
+# reached through, so A's row names A's own veth-a.
+inb ip -6 addr del fd97::2/64 dev veth-b || exit 1
+ip -6 addr del fd97::1/64 dev veth-a || exit 1
+ll_b="$(nsenter --net=/proc/$bpid/ns/net --preserve-credentials ip -6 -o addr show dev veth-b scope link | awk '{ sub(/\/.*/, "", $4); print $4; exit }')"
+check "11b setup: B has a link-local address ($ll_b)" test -n "$ll_b"
+# B re-reads its interfaces every 5 s; the watch outlasts that.
+watch_a 12 >"$OUT/11b-a.txt"
+check "11b A lists B at its link-local address, through veth-a" grep -qF "http://[$ll_b%veth-a]:7373 sources=Lan" "$OUT/11b-a.txt"
+XDG_CONFIG_HOME="$OUT/a/config" "$BACKEND" fetch "http://[$ll_b%veth-a]:7373" "$OUT/a/pulled-ll.burl" --code="$code" \
+  >"$OUT/11b-a-fetch.log" 2>&1
+check "11b and pulls from it with the code" grep -q 'sha256 verified' "$OUT/11b-a-fetch.log"
+stop "$b_pid"
+
+for f in "$OUT"/[0-9]-*.txt "$OUT"/1[0-9]*-*.txt; do echo "--- $(basename "$f")"; cat "$f"; done
 if [ "$fails" -eq 0 ]; then
   echo "netns-serve: ok -- every arm passed"
   exit 0

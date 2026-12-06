@@ -42,6 +42,7 @@ module Burl
 
       getter last_outcome : Serve::Compaction::Outcome? = nil
       @last_said : String? = nil
+      @stopped = false
 
       def initialize(@db : Database, @lock : Mutex, @tick : Time::Span = TICK,
                      @idle : Time::Span = IDLE, @log : IO = STDERR,
@@ -59,6 +60,14 @@ module Burl
         end
       end
 
+      # Ends the compactor for good: no later tick asks the gate, so no
+      # compaction begins once the server is on its way out (plan 411
+      # MCPTERM-SPANS; `Server#run`). One already running holds the lock,
+      # and `Server#run` waits for it.
+      def stop : Nil
+        @stopped = true
+      end
+
       # A request arrived. `Server#run` calls this for every line.
       def touch : Nil
         @last_activity = @clock.call
@@ -68,6 +77,7 @@ module Burl
       # has been idle for `IDLE`. Answers the outcome, or nil when it did
       # not ask.
       def tick : Serve::Compaction::Outcome?
+        return nil if @stopped
         return nil if @db.saves_issued == @saves_asked
         return nil if @clock.call - @last_activity < @idle
         run

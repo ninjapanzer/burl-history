@@ -103,11 +103,12 @@ module Burl
       end
 
       # The `format-move-ask` script step: the question about an older
-      # notebook beside the open one, without one on disk, so a scenario can
-      # draw it in a build that is not burl dev. Agreeing opens nothing.
+      # notebook, without one on disk, so a scenario can draw it in a build
+      # that is not burl dev. Agreeing opens nothing. The path is fixed, not
+      # beside the scenario's notebook, whose directory is new each run and
+      # would move the golden's pixels.
       def script_format_move_ask! : Nil
-        path = File.join(File.dirname(File.expand_path(@db.path)), "older.burl")
-        ask!(path, Burl::Migrate::CURRENT_VERSION.to_i64 - 1, -> { nil })
+        ask!("/home/you/notes/older.burl", Burl::Migrate::CURRENT_VERSION.to_i64 - 1, -> { nil })
       end
 
       private def agree_format_move! : Nil
@@ -188,10 +189,14 @@ module Burl
 
       # --- drawing ---------------------------------------------------------
 
+      # The frame dims the whole window behind the box. No panel here draws
+      # outside its own region, and the render rules hold every panel to
+      # that, so the box stands out as Held forks' question does: a muted
+      # edge one pixel outside its outline.
       private def draw_format_move : Nil
         ask = @format_move || return
-        Raylib.draw_rectangle(0, 0, @window_w, @window_h, Raylib::Color.new(r: 0, g: 0, b: 0, a: 89))
         x, y, w, h = format_move_bounds
+        Raylib.draw_rectangle(x - 1, y - 1, w + 2, h + 2, Palette.muted)
         Raylib.draw_rectangle(x, y, w, h, Palette.background)
         draw_thin_outline(x, y, w, h, file_browser_border_color)
         record_thin_outline("panel.format_move.border", x, y, w, h)

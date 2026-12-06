@@ -481,11 +481,12 @@
           # The release foreground against the dev app's, as each APK holds
           # it (DEVICON): they differ, and the dev one is this one mirrored
           # left to right. `magick compare -metric AE` prints "N (fraction)"
-          # on stderr; the fraction is of all the pixels. Measured on the
-          # 432 px layers, 2026-12-06: 16.9% of pixels differ at 10% fuzz
+          # on stderr; the fraction is of all the pixels. Measured off the two
+          # APKs' 432 px layers, 2026-12-06: 13.3% of pixels differ at 10% fuzz
           # between the two, and 0 differ at 5% fuzz between the dev one and
-          # this one flopped (2282 at no fuzz: the antialiasing of a render
-          # mirrored in the svg is not that of a raster flopped after it).
+          # this one flopped (on raw renders, 2282 differ at no fuzz: the
+          # antialiasing of a render mirrored in the svg is not that of a
+          # raster flopped after it).
           # compare exits 1 when the images differ, which is the expected
           # answer for the first pair, so its status is not the verdict:
           # an empty fraction is.

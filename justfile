@@ -1957,6 +1957,15 @@ release version notes:
       exit 1
     fi
 
+    # burl dev (plan 1507, DEVICON) must build at every release, so no
+    # release ships with it broken. It is no flake check (the coordinator,
+    # 2026-12-06: a second full burl-ui compile in every batch costs too
+    # much), so this is where it is built. Built, not pushed: the tag build
+    # does not make it, and nobody substitutes it.
+    nix build --no-link .#packages.x86_64-linux.burl-dev \
+      || { echo "packages.burl-dev did not build for x86_64-linux. Not tagged." >&2; exit 1; }
+    echo "burl dev: built for x86_64-linux"
+
     # The tag build on builds.sr.ht substitutes from the burl cache
     # (.builds/release.yml's NIX_CONFIG) rather than compiling: built
     # from source there, crystal-1.21.0 is killed for memory (#1910803,
@@ -1990,6 +1999,19 @@ release version notes:
     # not a failed release: it prints "darwin: NOT pushed" and the tag goes on. A build, copy or push that fails
     # once the Mac answered does stop the tag. nix/dist/cache-darwin.sh says how and why.
     bash nix/dist/cache-darwin.sh . || { echo "the darwin push to $cache failed. Not tagged." >&2; exit 1; }
+
+    # And burl dev for the Mac (burl dev.app), on the same terms as the push above: under the lock mac-dist and the
+    # push take, a Mac that does not answer is a message and the tag goes on, and a build that fails once it
+    # answered stops the tag. It is a second burl-ui compile on Paul's working machine.
+    mac=${BURL_MAC_STORE:-ssh-ng://macbuilder}
+    if timeout 30 nix store info --store "$mac" >/dev/null 2>&1; then
+      flock -w 3600 "${XDG_RUNTIME_DIR:-/tmp}/burl-mac-dist.lock" \
+        nix build --eval-store auto --store "$mac" --no-link .#packages.aarch64-darwin.burl-dev \
+        || { echo "packages.burl-dev did not build for aarch64-darwin on $mac. Not tagged." >&2; exit 1; }
+      echo "burl dev: built for aarch64-darwin on $mac"
+    else
+      echo "burl dev: NOT built for darwin: the Mac builder $mac did not answer" >&2
+    fi
 
     git tag -a --cleanup=verbatim -F "$notes" "$tag" || exit 1
 

@@ -4,3 +4,8 @@
 # the one before it. A migration moves both numbers here.
 mode FormatMove
 format_move Move older.burl to a newer format? | older.burl is in format 38. burl dev uses format 39, and it can only open the notebook after moving it to format 39. | You can't move it back, and an older burl may not be able to save changes to it afterward.
+# The box's four edges at 1280x800, read off the first render's manifest.
+region panel.format_move.border 340 240 600 1
+region panel.format_move.border 340 539 600 1
+region panel.format_move.border 340 241 1 298
+region panel.format_move.border 939 241 1 298

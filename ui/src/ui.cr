@@ -626,7 +626,7 @@ cold_import_link.try { |link| app.arrive_cold_import_link!(link) }
 # Followed before the first frame, as a scripted `follow-link` is.
 note_link_to_follow.try { |link| app.follow_burl_link!(link) }
 unheld_note_link.try { |link| app.arrive_unheld_note_link!(link) }
-format_move_path.try { |asked| app.ask_format_move_at_launch!(asked) }
+format_move_path.try { |behind| app.ask_format_move_at_launch!(behind) }
 
 # The other end of the handoff above (#520). Bound after the database is
 # open, because until then this process is not yet the holder and a

@@ -255,7 +255,10 @@ assistant: *burl-mcp*(1) offers no tool that merges or resolves.
 	names something else -- reaching the LAN is a second,
 	explicit decision. *--bind=::* listens on every IPv4 and IPv6
 	address, as the Serve panel's LAN box and *router lan on* do;
-	*--bind=0.0.0.0* listens on IPv4 alone. Serves read-only unless *--receive=true*, which
+	*--bind=0.0.0.0* listens on IPv4 alone. Over IPv6, *--bind=::* lets in
+	only this network: link-local and unique-local addresses, and those in
+	this computer's own prefixes; any other connection is closed unanswered
+	and logged. Serves read-only unless *--receive=true*, which
 	also lets other devices post a *.burl* back (one holding the code,
 	or one paired with this host), to be merged into _PATH_. The host's key lives in *serve_host_key* (see
 	FILES) and outlives the session; its fingerprint is what a client

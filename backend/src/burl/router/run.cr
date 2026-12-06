@@ -43,11 +43,11 @@ module Burl
       # with which code, and returns. A bind that fails gives the socket
       # back first.
       def self.start(bind : String, port : Int32, stdout : IO, hosts : Hosts, service : Service,
-                     read_timeout : Time::Span = Serve::Host::READ_TIMEOUT) : Running
+                     read_timeout : Time::Span = Serve::Host::READ_TIMEOUT, log : IO? = nil) : Running
         service.start
         # Every accepted socket's reads are bound, as a single host's are
         # (`Serve::TimedServer`, READTIMEOUT).
-        server = Serve::TimedServer.new(read_timeout, ->(context : HTTP::Server::Context) { hosts.call(context); nil })
+        server = Serve::TimedServer.new(read_timeout, ->(context : HTTP::Server::Context) { hosts.call(context); nil }, log)
         address = begin
           bind == "::" ? server.bind_lan(port) : server.bind_tcp(bind, port)
         rescue ex : Socket::BindError
@@ -103,7 +103,7 @@ module Burl
         }
         service.on_stop = ask
         running = begin
-          start(bind, port, stdout, hosts, service)
+          start(bind, port, stdout, hosts, service, log: log)
         rescue ex : AlreadyRunning
           # Another service holds the control socket (started from the menu or the window, then launchd started this
           # one at login). Nothing to start and nothing wrong, so exit 0: launchd restarts only after a failure.

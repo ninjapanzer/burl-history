@@ -46,7 +46,9 @@
 #  11. IPv6 only: with no IPv4 address on A or B, A lists B at B's
 #      unique-local address and pulls from it with the code; 11b does the
 #      same with only link-local addresses, the row naming the interface
-#      A heard B on (plan 411 slice D4).
+#      A heard B on; 11c has B turn away a connection from outside its
+#      IPv6 prefixes and take the same pull from inside them (plan 411
+#      slice D4, REVIEW 2230 item 3).
 #
 # Run by `checks.burl-discovery-netns` and by `just discovery397`. It
 # refuses rather than skips when the namespaces are unavailable, for the
@@ -519,6 +521,30 @@ check "11b A lists B at its link-local address, through veth-a" grep -qF "http:/
 XDG_CONFIG_HOME="$OUT/a/config" "$BACKEND" fetch "http://[$ll_b%veth-a]:7373" "$OUT/a/pulled-ll.burl" --code="$code" \
   >"$OUT/11b-a-fetch.log" 2>&1
 check "11b and pulls from it with the code" grep -q 'sha256 verified' "$OUT/11b-a-fetch.log"
+
+# 11c. Only this network may connect (Paul, REVIEW 2230 item 3). B takes a
+# global address on 2001:db8:96::/64 and A one on 2001:db8:97::/64, a
+# prefix B does not have, so A's connection comes from outside B's
+# network: B closes it without a word and logs it. Then A takes an address
+# on B's prefix too, and the same pull goes through, which shows B was
+# there all along.
+inb ip -6 addr add 2001:db8:96::2/64 dev veth-b nodad || exit 1
+ip -6 addr add 2001:db8:97::1/64 dev veth-a nodad || exit 1
+ip -6 route add 2001:db8:96::/64 dev veth-a || exit 1
+inb ip -6 route add 2001:db8:97::/64 dev veth-b || exit 1
+# B re-reads its own prefixes at most once a second (`LanPeer::PREFIXES_FOR`);
+# without the wait, the read 11b left behind has no 2001:db8:96::/64 in it.
+sleep 2
+XDG_CONFIG_HOME="$OUT/a/config" "$BACKEND" fetch 'http://[2001:db8:96::2]:7373' "$OUT/a/pulled-outside.burl" --code="$code" \
+  >"$OUT/11c-a-fetch-outside.log" 2>&1
+check "11c A, from outside B's IPv6 prefixes, is turned away" bash -c \
+  "! grep -q 'sha256 verified' '$OUT/11c-a-fetch-outside.log' && ! test -s '$OUT/a/pulled-outside.burl'"
+check "11c and B logs the connection it turned away" grep -q 'turned away 2001:db8:97::1, outside this network' "$OUT/11-b-serve.log"
+ip -6 route del 2001:db8:96::/64 dev veth-a || exit 1
+ip -6 addr add 2001:db8:96::1/64 dev veth-a nodad || exit 1
+XDG_CONFIG_HOME="$OUT/a/config" "$BACKEND" fetch 'http://[2001:db8:96::2]:7373' "$OUT/a/pulled-inside.burl" --code="$code" \
+  >"$OUT/11c-a-fetch-inside.log" 2>&1
+check "11c from inside B's own prefix, A pulls with the code" grep -q 'sha256 verified' "$OUT/11c-a-fetch-inside.log"
 stop "$b_pid"
 
 for f in "$OUT"/[0-9]-*.txt "$OUT"/1[0-9]*-*.txt; do echo "--- $(basename "$f")"; cat "$f"; done

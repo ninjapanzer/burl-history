@@ -400,7 +400,7 @@ module Burl
         # signature, for home's "Admitted without a code" rows. In memory:
         # "never" after a restart means never since this serve began.
         @signed_seen = {} of String => Time
-        @server = TimedServer.new(@read_timeout, ->(context : HTTP::Server::Context) { handle(context); nil })
+        @server = TimedServer.new(@read_timeout, ->(context : HTTP::Server::Context) { handle(context); nil }, @log)
       end
 
       getter mount : String

@@ -9320,3 +9320,4 @@ recipe-cond-step	recipe-accept,recipe-step	4	1280x800
 recipe-cond-history	recipe-accept,recipe-schedule	4	1280x800
 ground-night-sky-body-muted	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
 ground-dusk-wash-body-muted	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800
+ground-cloud-meadow-body-muted	edge-shader:drift,shader-feature-on,expand-all,down	30	1280x800

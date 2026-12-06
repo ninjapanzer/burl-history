@@ -93,6 +93,8 @@ module Burl
       FLOOR_INK   = "burl_floor_ink"
       FLOOR_FILL  = "burl_floor_fill"
       FLOOR_RATIO = "burl_floor_ratio"
+      FLOOR_DIM_INK   = "burl_floor_dim_ink"
+      FLOOR_DIM_RATIO = "burl_floor_dim_ratio"
 
       # The ground's `main`, renamed so the floor's `main` can call it.
       FLOOR_MAIN = "burl_ground_main"
@@ -141,6 +143,8 @@ module Burl
         uniform vec4 #{FLOOR_INK};
         uniform vec4 #{FLOOR_FILL};
         uniform float #{FLOOR_RATIO};
+        uniform vec4 #{FLOOR_DIM_INK};
+        uniform float #{FLOOR_DIM_RATIO};
         vec3 burl_floor_linear(vec3 c) {
             c = clamp(c, 0.0, 1.0);
             return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
@@ -163,6 +167,13 @@ module Burl
             float target = dark_ink
                 ? #{FLOOR_RATIO} * (li + 0.05) - 0.05
                 : (li + 0.05) / #{FLOOR_RATIO} - 0.05;
+            float ld = burl_floor_luminance(burl_floor_linear(#{FLOOR_DIM_INK}.rgb));
+            if (#{FLOOR_DIM_RATIO} > 0.0 && (ld <= lf) == dark_ink) {
+                float td = dark_ink
+                    ? #{FLOOR_DIM_RATIO} * (ld + 0.05) - 0.05
+                    : (ld + 0.05) / #{FLOOR_DIM_RATIO} - 0.05;
+                target = dark_ink ? max(target, td) : min(target, td);
+            }
             if (dark_ink ? lg < target : lg > target) {
                 float span = lf - lg;
                 float t = abs(span) < 1e-6 ? 1.0 : clamp((target - lg) / span, 0.0, 1.0);

@@ -131,6 +131,14 @@ module Burl
         Raylib.set_shader_value(shader, locs[0], ink.to_unsafe.as(Void*), vec4)
         Raylib.set_shader_value(shader, locs[1], fill.to_unsafe.as(Void*), vec4)
         Raylib.set_shader_value(shader, locs[2], pointerof(ratio), Raylib::ShaderUniformDataType::Float.to_i)
+        # PROTOTYPE (FLOOR-INK option A): muted ink is held at the setting,
+        # at most 3:1, and at most what it keeps on the plain fill.
+        muted = Palette.muted
+        dim_ink = color_vec4(muted)
+        plain = Theme::RGB.new(muted.r, muted.g, muted.b).contrast(Theme::RGB.new(pending.bg.r, pending.bg.g, pending.bg.b))
+        dim_ratio = {ratio, 2.5f32, plain.to_f32}.min
+        Raylib.set_shader_value(shader, Raylib.get_shader_location(shader, Ground::FLOOR_DIM_INK), dim_ink.to_unsafe.as(Void*), vec4)
+        Raylib.set_shader_value(shader, Raylib.get_shader_location(shader, Ground::FLOOR_DIM_RATIO), pointerof(dim_ratio), Raylib::ShaderUniformDataType::Float.to_i)
       end
 
       # The `ground-floor-off` step: grounds drawn without the floor.

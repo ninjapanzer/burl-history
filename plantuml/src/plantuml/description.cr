@@ -19,6 +19,7 @@ require "./description/frames"
 require "./description/shaped"
 require "./description/java_random"
 require "./description/cloud"
+require "./description/usecase"
 
 # PlantUML's description diagrams (plan 1277; formal-spec
 # `12-description-diagrams.md`): the subset C4's `C4_Context` writes, laid

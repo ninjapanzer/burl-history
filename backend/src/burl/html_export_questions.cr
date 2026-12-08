@@ -138,7 +138,7 @@ module Burl
         io << "<section class=\"burl-question\""
         io << " data-burl-note=\"" << note_id << "\" data-burl-question=\"" << ordinal << "\"" if site.answerable
         io << ">\n"
-        io << "<h" << level << ">" << inline_html(question.title, note_id, site)
+        io << "<h" << level << sourcepos(question.line, site) << ">" << inline_html(question.title, note_id, site)
         io << "<span class=\"burl-question-kind\">" << HTML.escape(question_tag(question)) << "</span>"
         io << "</h" << level << ">\n"
       end
@@ -147,13 +147,27 @@ module Burl
         question.items.each_with_index do |item, index|
           io << "<li" << (item.checked? ? " class=\"burl-question-chosen\"" : "")
           io << " data-burl-option=\"" << index << "\"" if site.answerable
-          io << ">"
+          io << sourcepos(item.line, site) << ">"
           io << "<span class=\"burl-question-mark\">" << question_mark(question.kind, item.checked?) << "</span>"
           io << question_option(item, note_id, site) << "</li>\n"
         end
         io << "</ul>\n</section>\n"
       end
       QuestionCard.new(head, list)
+    end
+
+    # The phone's page names each block's source line, so a remark can
+    # find it and a line can show its marks (slice REMARKS). A card
+    # replaces its sentinel paragraphs whole, and their `data-sourcepos`
+    # with them, so the card names its own lines: the heading's, and each
+    # option's (QREMARK; Paul, 2026-12-08). `line` is BurlMd's 0-based line
+    # in the body before its sentinels, which `map_attachments` leaves on the
+    # note's own lines. The cards go in after `.remap_sourcepos`, so this
+    # names the note's line directly. The phone reads only the line, so the
+    # columns are 1. The desktop's publish names no lines.
+    private def self.sourcepos(line : Int32, site : Site) : String
+      return "" unless site.answerable
+      %( data-sourcepos="#{line + 1}:1-#{line + 1}:1")
     end
 
     # "pick one · answered", as burl-ui's question tag reads, with a middle

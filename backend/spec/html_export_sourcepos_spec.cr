@@ -59,6 +59,50 @@ describe "Burl::Database#export_html, source lines on the phone's page (slice RE
     end
   end
 
+  # QREMARK (plan 1507 backlog; Paul, 2026-12-08: "I cannot remark on
+  # question text on the phone. I can on the ui and the ui is right."). A
+  # question's card replaces its sentinel paragraphs whole, so it named no
+  # line: the phone found no `data-sourcepos` above a selection in the
+  # heading, an option or a field, and refused the remark. Each now names
+  # its own line, the line desktop burl-ui remarks on.
+  it "names a question card's heading and each option's own line" do
+    with_test_db do |db|
+      body = [
+        "# Watering",              # 1
+        "",                        # 2
+        "## Who waters? {single}", # 3
+        "",                        # 4
+        "- [ ] The neighbor",      # 5
+        "- [ ] A drip timer",      # 6
+        "- [ ] Other: ___",        # 7
+        "",                        # 8
+        "After the question.",     # 9
+      ].join("\n")
+      note = Burl::Notes.new(db.db).create(nil, "Watering", body: body)
+      with_scratch_path(".html-export") do |dir|
+        page = page_of(db, note, dir, answerable: true)
+        page.should contain("burl-question") # drawn as a card, not as a list
+        line_of(page, "Who waters?").should eq(3)
+        line_of(page, "The neighbor").should eq(5)
+        line_of(page, "A drip timer").should eq(6)
+        line_of(page, "Other: ").should eq(7)
+        line_of(page, "After the question.").should eq(9)
+      end
+    end
+  end
+
+  it "names no lines on the desktop's publish of a question card" do
+    with_test_db do |db|
+      body = "## Who waters? {single}\n\n- [ ] The neighbor\n- [ ] Other: ___"
+      note = Burl::Notes.new(db.db).create(nil, "Watering", body: body)
+      with_scratch_path(".html-export") do |dir|
+        page = page_of(db, note, dir, answerable: false)
+        page.should contain("burl-question")
+        page.should_not contain("data-sourcepos")
+      end
+    end
+  end
+
   it "names no lines on the desktop's publish" do
     with_test_db do |db|
       note = Burl::Notes.new(db.db).create(nil, "Plain", body: "one line\n\nanother")
